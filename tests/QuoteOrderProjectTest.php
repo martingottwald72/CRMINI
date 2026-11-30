@@ -255,4 +255,45 @@ return [
         T::notContains('Kunde Alpha GmbH', $page, 'kein Firmenname ohne company.read');
         T::notContains('AU-' . gmdate('Y'), $r->get("/t/alpha/opportunities/$won")->body, 'auch nicht auf der Chance');
     },
+    'Angebotsannahme setzt Chance auf Gewonnen; danach Auftrag direkt möglich' => function () {
+        extract(qop_setup());
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        $br->post('/t/alpha/quotes', ['opportunity_id' => (string)$open, 'title' => 'A', 'amount' => '3.000', 'currency' => 'EUR']);
+        $qid = (int)$env->db->value('SELECT id FROM quotes');
+        qop_status($env, $br, $qid, 'sent');
+        T::eq((int)$stage($t, 'Angebot'), (int)$env->db->value('SELECT stage_id FROM opportunities WHERE id = ?', [$open]), 'Versand ändert Phase nicht');
+        qop_status($env, $br, $qid, 'accepted');
+        $o = $env->db->one('SELECT * FROM opportunities WHERE id = ?', [$open]);
+        T::eq((int)$stage($t, 'Gewonnen'), (int)$o['stage_id'], 'Chance gewonnen');
+        T::eq(100, (int)$o['probability'], 'Wahrscheinlichkeit 100 %');
+        T::ok($o['won_at'] !== null && $o['closed_at'] !== null, 'won_at/closed_at gesetzt');
+        T::contains('angenommen', $br->get("/t/alpha/opportunities/$open")->body, 'Verlauf nennt Annahme');
+        T::eq(303, $br->post("/t/alpha/opportunities/$open/order")->status, 'Auftrag direkt anlegbar');
+        T::eq(300000, (int)$env->db->value('SELECT amount_cents FROM orders WHERE opportunity_id = ?', [$open]), 'Auftragswert aus Angebot');
+    },
+    'Angebotsannahme: verlorene Chance bleibt verloren, ohne Recht an der Chance keine Änderung' => function () {
+        extract(qop_setup());
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        // verlorene Chance
+        $br->post('/t/alpha/quotes', ['opportunity_id' => (string)$open, 'title' => 'A', 'amount' => '1', 'currency' => 'EUR']);
+        $qid = (int)$env->db->value('SELECT id FROM quotes');
+        qop_status($env, $br, $qid, 'sent');
+        $env->db->run('UPDATE opportunities SET stage_id = ?, lost_reason = ? WHERE id = ?', [$stage($t, 'Verloren'), 'Preis', $open]);
+        qop_status($env, $br, $qid, 'accepted');
+        T::eq((int)$stage($t, 'Verloren'), (int)$env->db->value('SELECT stage_id FROM opportunities WHERE id = ?', [$open]), 'verloren bleibt verloren');
+        // Berater: Angebot gehört ihm, Chance nicht → Angebot angenommen, Chance unverändert
+        $env->db->run('UPDATE opportunities SET stage_id = ?, lost_reason = NULL, owner_user_id = ? WHERE id = ?', [$stage($t, 'Angebot'), $admin, $open]);
+        $br->post('/t/alpha/quotes', ['opportunity_id' => (string)$open, 'title' => 'B', 'amount' => '1', 'currency' => 'EUR']);
+        $q2 = (int)$env->db->value("SELECT id FROM quotes WHERE title = 'B'");
+        $env->db->run('UPDATE quotes SET owner_user_id = ? WHERE id = ?', [$cons, $q2]);
+        $cb = $env->browser();
+        $cb->login('berater@alpha.de');
+        qop_status($env, $cb, $q2, 'sent');
+        $r = qop_status($env, $cb, $q2, 'accepted');
+        T::eq(303, $r->status, 'Annahme erfolgreich');
+        T::eq('accepted', $env->db->value('SELECT status FROM quotes WHERE id = ?', [$q2]), 'Angebot angenommen');
+        T::eq((int)$stage($t, 'Angebot'), (int)$env->db->value('SELECT stage_id FROM opportunities WHERE id = ?', [$open]), 'Chance ohne Recht unverändert');
+    },
 ];

@@ -49,7 +49,7 @@ Geplant (Ausbau): `tags`, `taggings`, `custom_fields`, `custom_values`, `saved_v
 
 **Lead:** `new → contacted → qualified → converted`; aus jedem offenen Status `→ disqualified`; `disqualified → new` (Reaktivierung). `converted` ist endgültig.
 **Chance:** Phase frei innerhalb der Pipeline; Wechsel in `won`-Phase setzt `won_at/closed_at`, in `lost`-Phase verlangt Verlustgrund.
-**Angebot:** `draft → sent → accepted | rejected`, `sent → draft` (Überarbeitung). Neue Version nur in `draft`/`sent`, setzt `draft`. `accepted`/`rejected` endgültig.
+**Angebot:** `draft → sent → accepted | rejected`, `sent → draft` (Überarbeitung). Neue Version nur in `draft`/`sent`, setzt `draft`. `accepted`/`rejected` endgültig; `accepted` setzt eine offene Chance auf die `won`-Phase.
 **Auftrag:** nur aus Chance in `won`-Phase; legt in einer Transaktion Auftrag, Projekt und zwei Übergabeaufgaben an; `open → in_progress → completed`, `cancelled` aus offenen Zuständen.
 **Projekt:** `planned`, `active`, `on_hold`, `completed`, `cancelled` frei wählbar; `completed` setzt `completed_at`.
 **Konvertierung Lead → Chance:** Transaktion; legt fehlendes Unternehmen/Kontakt an; setzt `converted_opportunity_id`; wiederholter Aufruf liefert dieselbe Chance.

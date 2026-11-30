@@ -143,20 +143,51 @@ final class QuoteController
             throw new HttpException(422, 'Dieser Statuswechsel ist nicht möglich.');
         }
         $now = utc_now();
-        // Optimistische Sperre: Status gilt nur für die Fassung, die die Person gesehen hat
-        $n = $c->db()->update('quotes', [
-            'status' => $to, 'sent_at' => $to === 'sent' ? $now : $q['sent_at'],
-            'decided_at' => in_array($to, ['accepted', 'rejected'], true) ? $now : null,
-            'version' => (int)$q['version'] + 1, 'updated_at' => $now,
-        ], 'tenant_id = ? AND id = ? AND status = ? AND version = ?', [$c->tenantId(), $q['id'], $q['status'], (int)$c->req->input('version')]);
-        if ($n !== 1) {
-            $c->flash('error', 'Das Angebot wurde zwischenzeitlich geändert. Bitte die aktuelle Version prüfen und erneut entscheiden.');
-            return $c->redirect($c->t('/quotes/' . $q['id']));
-        }
-        Support::history($c, ['opportunity_id' => $q['opportunity_id'], 'company_id' => $q['company_id']],
-            "Angebot {$q['number']} (Version {$q['current_version']}): " . self::STATUS[$to]);
+        $tid = $c->tenantId();
+        // Annahme setzt die Chance automatisch auf „Gewonnen“ (Entscheidung Martin, E-010) – nur mit Änderungsrecht an der Chance
+        $opp = $to === 'accepted' ? $c->db()->one('SELECT * FROM opportunities WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$tid, $q['opportunity_id']]) : null;
+        $canWin = $opp && $c->authz()->can('opportunity', 'update', $opp);
+        $won = $c->db()->tx(function (Db $db) use ($c, $q, $to, $now, $tid, $opp, $canWin): ?string {
+            // Optimistische Sperre: Status gilt nur für die Fassung, die die Person gesehen hat
+            $n = $db->update('quotes', [
+                'status' => $to, 'sent_at' => $to === 'sent' ? $now : $q['sent_at'],
+                'decided_at' => in_array($to, ['accepted', 'rejected'], true) ? $now : null,
+                'version' => (int)$q['version'] + 1, 'updated_at' => $now,
+            ], 'tenant_id = ? AND id = ? AND status = ? AND version = ?', [$tid, $q['id'], $q['status'], (int)$c->req->input('version')]);
+            if ($n !== 1) {
+                throw new HttpException(409, 'Das Angebot wurde zwischenzeitlich geändert. Bitte die aktuelle Version prüfen und erneut entscheiden.');
+            }
+            Support::history($c, ['opportunity_id' => $q['opportunity_id'], 'company_id' => $q['company_id']],
+                "Angebot {$q['number']} (Version {$q['current_version']}): " . self::STATUS[$to]);
+            if (!$canWin) {
+                return null;
+            }
+            $current = $db->one('SELECT * FROM pipeline_stages WHERE tenant_id = ? AND id = ?', [$tid, $opp['stage_id']]);
+            if ($current['kind'] !== 'open') {
+                return $current['kind'];                      // bereits gewonnen oder verloren → unverändert lassen
+            }
+            $wonStage = $db->one("SELECT * FROM pipeline_stages WHERE tenant_id = ? AND pipeline_id = ? AND kind = 'won' ORDER BY position LIMIT 1", [$tid, $opp['pipeline_id']]);
+            if (!$wonStage) {
+                return null;
+            }
+            $db->run('UPDATE opportunities SET stage_id = ?, probability = ?, won_at = ?, closed_at = ?, lost_reason = NULL, version = version + 1, updated_at = ?
+                      WHERE tenant_id = ? AND id = ?', [$wonStage['id'], (int)$wonStage['probability'], $now, $now, $now, $tid, $opp['id']]);
+            Support::history($c, ['opportunity_id' => $opp['id'], 'company_id' => $opp['company_id']],
+                'Phase: ' . $current['name'] . ' → ' . $wonStage['name'] . " (Angebot {$q['number']} angenommen)");
+            Support::audit($c, 'opportunity.stage', 'opportunity', (int)$opp['id'], ['stage' => (int)$wonStage['id'], 'via' => 'quote.accepted']);
+            return 'set';
+        });
         Support::audit($c, 'quote.status', 'quote', (int)$q['id'], ['to' => $to]);
-        $c->flash('success', 'Status: ' . self::STATUS[$to] . '.' . ($to === 'accepted' ? ' Setzen Sie die Verkaufschance auf „Gewonnen“, um den Auftrag anzulegen.' : ''));
+        $msg = 'Status: ' . self::STATUS[$to] . '.';
+        if ($to === 'accepted') {
+            $msg .= match (true) {
+                $won === 'set' => ' Die Verkaufschance wurde auf „Gewonnen“ gesetzt – Sie können jetzt Auftrag und Projekt anlegen.',
+                $won === 'won' => ' Die Verkaufschance war bereits gewonnen.',
+                $won === 'lost' => ' Hinweis: Die Verkaufschance steht auf „Verloren“ und wurde nicht geändert.',
+                default => ' Die Verkaufschance konnte nicht automatisch gewonnen werden (fehlendes Recht oder keine Gewonnen-Phase).',
+            };
+        }
+        $c->flash($won === 'lost' || ($to === 'accepted' && $won === null) ? 'info' : 'success', $msg);
         return $c->redirect($c->t('/quotes/' . $q['id']));
     }
 

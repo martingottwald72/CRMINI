@@ -18,7 +18,6 @@
 
 ## Offene Entscheidungen (Martin)
 
-0. Nummernkreis `A-JJJJ-NNN`/`AU-JJJJ-NNN` ok? Soll Angebotsannahme die Chance automatisch gewinnen?
 
 1. Anzeigename des Beratungshauses, Admin-E-Mail, Absenderadresse/SMTP-Konto
 2. Ziel-Subdomain und ob deren Docroot auf `crm/public` zeigen kann

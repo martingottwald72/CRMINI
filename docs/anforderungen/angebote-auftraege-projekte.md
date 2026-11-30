@@ -16,6 +16,7 @@ Den Kundenweg nach der Verkaufschance schließen: Angebot (versioniert) → Auft
 
 - Neue Version nur in `draft`/`sent`; setzt Status auf `draft`. Alte Versionen bleiben lesbar.
 - Angenommen/abgelehnt ist endgültig. Annahme gilt immer für die aktuelle Version.
+- Annahme setzt die Verkaufschance automatisch auf „Gewonnen“, sofern sie offen ist und die Person sie ändern darf.
 - Dokumente (PDF-Anhang) folgen mit dem Dateimodul.
 
 ## Auftrag
@@ -48,6 +49,6 @@ Neue Ressourcen `quote`, `order`, `project` mit denselben Aktionen und Scopes wi
 - Angebote, Aufträge, Projekte und Meilensteine eines fremden Mandanten sind weder lesbar noch verknüpfbar.
 - Demo: versioniertes Angebot, Auftrag mit Projekt, Wiedervorlage vor Projektende – nur im Testmandanten.
 
-## Offene Fragen an Martin
-- Nummernkreis-Format `A-JJJJ-NNN` ok, oder eigenes Präfix je Mandant?
-- Soll die Annahme eines Angebots die Chance automatisch auf „Gewonnen“ setzen? (Vorschlag: nein, nur Hinweis.)
+## Entscheidungen Martin (30.11.2026)
+- Nummernkreis `A-JJJJ-NNN` / `AU-JJJJ-NNN`: bestätigt.
+- Angebotsannahme gewinnt die Chance automatisch: ja.

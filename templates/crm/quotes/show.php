@@ -5,7 +5,7 @@ $badge = ['draft' => '', 'sent' => 'badge-accent', 'accepted' => 'badge-success'
 $actions = '';
 if ($canEdit) {
     foreach (QuoteController::TRANSITIONS[$q['status']] as $to) {
-        $actions .= '<form method="post" action="' . e($c->t('/quotes/' . $q['id'] . '/status')) . '"' . (in_array($to, ['accepted', 'rejected'], true) ? ' data-confirm="' . e($labels[$to]) . '? Das ist endgültig."' : '') . '>'
+        $actions .= '<form method="post" action="' . e($c->t('/quotes/' . $q['id'] . '/status')) . '"' . (in_array($to, ['accepted', 'rejected'], true) ? ' data-confirm="' . e($labels[$to]) . '? Das ist endgültig.' . ($to === 'accepted' ? ' Die Verkaufschance wird auf Gewonnen gesetzt.' : '') . '"' : '') . '>'
             . $c->csrf() . '<input type="hidden" name="version" value="' . (int)$q['version'] . '"><input type="hidden" name="status" value="' . e($to) . '"><button class="btn' . ($to === 'accepted' ? ' btn-primary' : '') . '" type="submit">' . e($labels[$to]) . '</button></form>';
     }
 }
@@ -47,6 +47,7 @@ $editable = $canEdit && in_array($q['status'], ['draft', 'sent'], true);
         <dt>Versendet</dt><dd><?= e(fmt_dt($q['sent_at'], $c->tz())) ?: '–' ?></dd>
         <dt>Entschieden</dt><dd><?= e(fmt_dt($q['decided_at'], $c->tz())) ?: '–' ?></dd>
       </dl>
+      <?php if ($q['status'] === 'accepted' && $opp): ?><p><a class="btn btn-sm" href="<?= e($c->t('/opportunities/' . $opp['id'])) ?>#h-order">Zur Chance: Auftrag &amp; Projekt anlegen</a></p><?php endif ?>
       <p class="muted small">PDF-Dokumente folgen mit dem Dateimodul.</p>
     </section>
     <section class="card" aria-labelledby="h-versions">
