@@ -1,0 +1,99 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Crm;
+
+use App\Core\Ctx;
+use App\Core\HttpException;
+use App\Core\Response;
+
+final class ActivityController
+{
+    public const TYPES = ['task' => 'Aufgabe', 'call' => 'Anruf', 'meeting' => 'Meeting', 'email' => 'E-Mail (dokumentiert)', 'note' => 'Notiz', 'system' => 'System'];
+
+    public function index(Ctx $c): Response
+    {
+        [$w, $p] = $c->authz()->scopeSql('activity', 'read', 'a');
+        $view = $c->req->q('view', 'mine');
+        $w .= " AND a.type = 'task'";
+        if ($view === 'done') {
+            $w .= ' AND a.done_at IS NOT NULL AND a.assignee_user_id = ?';
+            $p[] = $c->userId();
+        } elseif ($view === 'unassigned') {
+            $w .= ' AND a.done_at IS NULL AND a.assignee_user_id IS NULL';
+        } elseif ($view === 'all') {
+            $w .= ' AND a.done_at IS NULL';
+        } else {
+            $view = 'mine';
+            $w .= ' AND a.done_at IS NULL AND a.assignee_user_id = ?';
+            $p[] = $c->userId();
+        }
+        $rows = $c->db()->all(self::listSql($w) . ' ORDER BY CASE WHEN a.due_at IS NULL THEN 1 ELSE 0 END, a.due_at LIMIT 300', $p);
+        return $c->render('crm/activities/index', ['title' => 'Aufgaben', 'rows' => $rows, 'view' => $view]);
+    }
+
+    public static function listSql(string $where): string
+    {
+        return "SELECT a.*, u.name AS assignee_name, l.title AS lead_title, o.title AS opp_title, co.name AS company_name
+                FROM activities a
+                LEFT JOIN users u ON u.id = a.assignee_user_id
+                LEFT JOIN leads l ON l.tenant_id = a.tenant_id AND l.id = a.lead_id
+                LEFT JOIN opportunities o ON o.tenant_id = a.tenant_id AND o.id = a.opportunity_id
+                LEFT JOIN companies co ON co.tenant_id = a.tenant_id AND co.id = a.company_id
+                WHERE $where";
+    }
+
+    /** Aktivität zu einem Datensatz dokumentieren oder Aufgabe planen. */
+    public function store(Ctx $c): Response
+    {
+        $type = $c->req->input('type', 'note');
+        if (!isset(self::TYPES[$type]) || $type === 'system') {
+            throw new HttpException(422, 'Unbekannte Aktivitätsart.');
+        }
+        $subject = $c->req->input('subject');
+        if ($subject === '') {
+            $c->flash('error', 'Bitte einen Betreff angeben.');
+            return $c->redirect($this->back($c));
+        }
+        $refs = [];
+        foreach (['company_id' => 'company', 'contact_id' => 'contact', 'lead_id' => 'lead', 'opportunity_id' => 'opportunity'] as $col => $res) {
+            $refs[$col] = Support::ref($c, $res, $c->req->input($col));
+        }
+        $assignee = $c->userId();
+        if ($c->authz()->scope('activity', 'assign') > 0 && $c->req->input('assignee_user_id') !== '') {
+            $assignee = Support::member($c, $c->req->input('assignee_user_id'));
+        }
+        $isTask = $type === 'task' || $c->req->input('plan') === '1';
+        $due = local_to_utc($c->req->input('due_at'), $c->tz());
+        $now = utc_now();
+        $id = $c->db()->insert('activities', $refs + [
+            'tenant_id' => $c->tenantId(), 'type' => $type, 'subject' => mb_substr($subject, 0, 190),
+            'body' => Support::str($c, 'body', 10000), 'due_at' => $isTask ? $due : null,
+            'done_at' => $isTask ? null : ($due ?? $now), 'priority' => in_array($c->req->input('priority'), ['low', 'normal', 'high'], true) ? $c->req->input('priority') : 'normal',
+            'assignee_user_id' => $assignee, 'owner_user_id' => $c->userId(), 'team_id' => Support::defaultTeam($c),
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+        Support::audit($c, 'activity.created', 'activity', $id);
+        $c->flash('success', $isTask ? 'Aufgabe geplant.' : 'Aktivität dokumentiert.');
+        return $c->redirect($this->back($c));
+    }
+
+    public function done(Ctx $c): Response
+    {
+        $row = $c->authz()->find('activity', $c->id(), 'update');
+        if ($row['done_at'] === null) {
+            $c->db()->run('UPDATE activities SET done_at = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?',
+                [utc_now(), utc_now(), $c->tenantId(), $row['id']]);
+            Support::audit($c, 'activity.done', 'activity', (int)$row['id']);
+        }
+        $c->flash('success', 'Aufgabe erledigt.');
+        return $c->redirect($this->back($c));
+    }
+
+    /** Rücksprung nur auf Pfade im eigenen Mandanten (kein Open Redirect). */
+    private function back(Ctx $c): string
+    {
+        $b = $c->req->input('back');
+        return str_starts_with($b, $c->t('')) && !str_contains($b, '//') ? $b : $c->t('/tasks');
+    }
+}

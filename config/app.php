@@ -1,0 +1,35 @@
+<?php
+// Standardwerte. Geheimnisse und Produktionswerte gehören in config/app.local.php (nicht im Repo, nicht im Release).
+return [
+    'env' => 'dev',                       // dev | test | prod
+    'version' => is_file(CRMINI_ROOT . '/VERSION.php') ? require CRMINI_ROOT . '/VERSION.php' : '0.1.0-dev',
+    'url' => 'http://127.0.0.1:8080',     // Basis-URL für Links in E-Mails (prod: https://…)
+    'db' => [
+        'dsn' => 'sqlite:' . CRMINI_ROOT . '/storage/dev.sqlite',
+        'user' => null,
+        'pass' => null,
+    ],
+    'storage' => CRMINI_ROOT . '/storage',
+    'session' => [
+        'name' => 'crmini_sid',
+        'idle_seconds' => 7200,
+        'absolute_seconds' => 43200,
+        'secure' => false,                // prod: true (wird bei env=prod erzwungen)
+    ],
+    'mail' => [
+        'transport' => 'log',             // log (Datei in storage/mail) | smtp
+        'from' => 'crm@example.com',
+        'from_name' => 'CRMini',
+        'smtp' => ['host' => '', 'port' => 587, 'user' => '', 'pass' => '', 'encryption' => 'starttls'],
+    ],
+    'invitation_ttl_hours' => 72,
+    'timezone_default' => 'Europe/Berlin',
+    // Startmandanten (werden beim ersten Seed/Deployment verwendet)
+    'start' => [
+        'consultancy_name' => 'Mein Beratungshaus',
+        'consultancy_slug' => 'beratung',
+        'demo_name' => 'Tom Kyle - der Fachmarkt für Piratenbedarf',
+        'demo_slug' => 'tom-kyle-demo',
+        'admin_email' => '',              // Martins bestätigte Adresse – vor erstem Deployment setzen
+    ],
+];

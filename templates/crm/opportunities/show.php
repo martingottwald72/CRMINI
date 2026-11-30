@@ -1,0 +1,48 @@
+<?php
+$actions = $canEdit ? '<a class="btn" href="' . e($c->t('/opportunities/' . $row['id'] . '/edit')) . '">Bearbeiten</a>' : '';
+$badge = $stage['kind'] === 'won' ? 'badge-success' : ($stage['kind'] === 'lost' ? 'badge-danger' : 'badge-accent');
+?>
+<?= $view->partial('partials/page-header', ['title' => $row['title'], 'crumb' => [$c->t('/opportunities'), 'Verkaufschancen'],
+    'sub' => '<span class="badge ' . $badge . '">' . e($stage['name']) . '</span> ' . ($company ? e($company['name']) : ''), 'actions' => $actions]) ?>
+<div class="detail">
+  <div>
+    <section class="card" aria-labelledby="phase-h" id="phase">
+      <h2 id="phase-h">Phase &amp; nächster Schritt</h2>
+      <div class="kpis">
+        <div class="kpi"><div class="value"><?= e(fmt_money((int)$row['amount_cents'], $row['currency'])) ?></div><div class="label">Wert</div></div>
+        <div class="kpi"><div class="value"><?= (int)$row['probability'] ?> %</div><div class="label">Wahrscheinlichkeit</div></div>
+        <div class="kpi"><div class="value"><?= e(fmt_date($row['expected_close_date'])) ?: '–' ?></div><div class="label">Erwartete Entscheidung</div></div>
+      </div>
+      <p>
+        <?php if ($row['next_action']): $over = $row['next_action_at'] && $row['next_action_at'] < utc_now(); ?>
+          Nächster Schritt: <strong><?= e($row['next_action']) ?></strong><?php if ($row['next_action_at']): ?> · <span class="<?= $over ? 'overdue' : 'muted' ?>"><?= $over ? 'überfällig seit ' : '' ?><?= e(fmt_dt($row['next_action_at'], $c->tz())) ?></span><?php endif ?>
+        <?php elseif ($stage['kind'] === 'open'): ?><span class="overdue">Kein nächster Schritt geplant.</span><?php endif ?>
+      </p>
+      <?php if ($row['lost_reason']): ?><p>Verlustgrund: <?= e($row['lost_reason']) ?></p><?php endif ?>
+      <?php if ($canEdit): ?>
+      <form method="post" action="<?= e($c->t('/opportunities/' . $row['id'] . '/stage')) ?>" class="form">
+        <?= $c->csrf() ?>
+        <div class="form-row">
+          <div class="field"><label for="stage_id">Phase ändern</label>
+            <select id="stage_id" name="stage_id"><?php foreach ($stages as $s): ?><option value="<?= (int)$s['id'] ?>"<?= (int)$s['id'] === (int)$row['stage_id'] ? ' selected' : '' ?>><?= e($s['name']) ?></option><?php endforeach ?></select></div>
+          <div class="field"><label for="lost_reason">Verlustgrund (nur bei „Verloren“)</label><input id="lost_reason" type="text" name="lost_reason" value="<?= e($row['lost_reason'] ?? '') ?>" list="lost-reasons">
+            <datalist id="lost-reasons"><option value="Preis"><option value="Kein Budget"><option value="Wettbewerber"><option value="Kein Bedarf mehr"><option value="Zeitpunkt"></datalist></div>
+        </div>
+        <div class="form-actions"><button class="btn btn-sm" type="submit">Phase übernehmen</button></div>
+      </form>
+      <?php endif ?>
+    </section>
+    <?= $view->partial('partials/timeline', compact('c', 'timeline', 'refs', 'members')) ?>
+  </div>
+  <aside class="card" aria-labelledby="props">
+    <h2 id="props">Verknüpfungen</h2>
+    <dl class="props">
+      <dt>Unternehmen</dt><dd><?= $company ? '<a href="' . e($c->t('/companies/' . $company['id'])) . '">' . e($company['name']) . '</a>' : '–' ?></dd>
+      <dt>Kontakt</dt><dd><?= $contact ? '<a href="' . e($c->t('/contacts/' . $contact['id'])) . '">' . e(trim($contact['first_name'] . ' ' . $contact['last_name'])) . '</a>' : '–' ?></dd>
+      <dt>Herkunft</dt><dd><?= $row['lead_id'] ? '<a href="' . e($c->t('/leads/' . $row['lead_id'])) . '">Lead öffnen</a>' : 'direkt angelegt' ?></dd>
+      <dt>Verantwortlich</dt><dd><?= e($owner ?? 'nicht zugewiesen') ?></dd>
+      <dt>Gewonnen am</dt><dd><?= e(fmt_dt($row['won_at'], $c->tz(), 'd.m.Y')) ?: '–' ?></dd>
+    </dl>
+    <p class="muted small">Angebote, Auftrag und Beratungsprojekt folgen in der nächsten Ausbaustufe.</p>
+  </aside>
+</div>

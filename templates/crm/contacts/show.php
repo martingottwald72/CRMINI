@@ -1,0 +1,14 @@
+<?php $actions = $canEdit ? '<a class="btn" href="' . e($c->t('/contacts/' . $row['id'] . '/edit')) . '">Bearbeiten</a>' : ''; ?>
+<?= $view->partial('partials/page-header', ['title' => $title, 'crumb' => [$c->t('/contacts'), 'Kontakte'],
+    'sub' => e($row['position'] ?? '') . ($company ? ' · <a href="' . e($c->t('/companies/' . $company['id'])) . '">' . e($company['name']) . '</a>' : ''), 'actions' => $actions]) ?>
+<div class="detail">
+  <div><?= $view->partial('partials/timeline', compact('c', 'timeline', 'refs', 'members')) ?></div>
+  <aside class="card" aria-labelledby="h-props">
+    <h2 id="h-props">Kontaktdaten</h2>
+    <dl class="props">
+      <dt>E-Mail</dt><dd><?= $row['email'] ? '<a href="mailto:' . e($row['email']) . '">' . e($row['email']) . '</a>' : '–' ?></dd>
+      <dt>Telefon</dt><dd><?= $row['phone'] ? '<a href="tel:' . e(preg_replace('/[^0-9+]/', '', $row['phone'])) . '">' . e($row['phone']) . '</a>' : '–' ?></dd>
+      <dt>Unternehmen</dt><dd><?= $company ? '<a href="' . e($c->t('/companies/' . $company['id'])) . '">' . e($company['name']) . '</a>' : '–' ?></dd>
+    </dl>
+  </aside>
+</div>

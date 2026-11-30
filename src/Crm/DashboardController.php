@@ -1,0 +1,49 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Crm;
+
+use App\Core\Ctx;
+use App\Core\Response;
+
+final class DashboardController
+{
+    public function index(Ctx $c): Response
+    {
+        $db = $c->db();
+        $a = $c->authz();
+        $tz = new \DateTimeZone($c->tz());
+        $startToday = (new \DateTimeImmutable('today', $tz))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        $endToday = (new \DateTimeImmutable('tomorrow', $tz))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        $in7 = (new \DateTimeImmutable('tomorrow +7 days', $tz))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+
+        $tasks = ['overdue' => [], 'today' => [], 'upcoming' => [], 'unassigned' => []];
+        if ($a->scope('activity', 'read') > 0) {
+            [$w, $p] = $a->scopeSql('activity', 'read', 'a');
+            $mine = "$w AND a.type = 'task' AND a.done_at IS NULL AND a.assignee_user_id = ?";
+            $tasks['overdue'] = $db->all(ActivityController::listSql("$mine AND a.due_at < ?") . ' ORDER BY a.due_at', [...$p, $c->userId(), $startToday]);
+            $tasks['today'] = $db->all(ActivityController::listSql("$mine AND a.due_at >= ? AND a.due_at < ?") . ' ORDER BY a.due_at', [...$p, $c->userId(), $startToday, $endToday]);
+            $tasks['upcoming'] = $db->all(ActivityController::listSql("$mine AND (a.due_at >= ? AND a.due_at < ? OR a.due_at IS NULL)") . ' ORDER BY a.due_at LIMIT 20', [...$p, $c->userId(), $endToday, $in7]);
+            if ($a->scope('activity', 'assign') > 0) {
+                $tasks['unassigned'] = $db->all(ActivityController::listSql("$w AND a.type = 'task' AND a.done_at IS NULL AND a.assignee_user_id IS NULL") . ' ORDER BY a.due_at LIMIT 20', $p);
+            }
+        }
+        $stale = [];
+        if ($a->scope('opportunity', 'read') > 0) {
+            [$w, $p] = $a->scopeSql('opportunity', 'read', 'x');
+            $stale = $db->all(
+                "SELECT x.id, x.title, x.amount_cents, x.currency, co.name AS company_name, s.name AS stage_name
+                 FROM opportunities x JOIN pipeline_stages s ON s.tenant_id = x.tenant_id AND s.id = x.stage_id
+                 LEFT JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id
+                 WHERE $w AND s.kind = 'open' AND (x.next_action IS NULL OR x.next_action_at IS NULL OR x.next_action_at < ?)
+                 ORDER BY x.updated_at LIMIT 10", [...$p, $startToday]
+            );
+        }
+        $newLeads = 0;
+        if ($a->scope('lead', 'read') > 0) {
+            [$w, $p] = $a->scopeSql('lead', 'read', 'x');
+            $newLeads = (int)$db->value("SELECT COUNT(*) FROM leads x WHERE $w AND x.status = 'new'", $p);
+        }
+        return $c->render('crm/dashboard', ['title' => 'Start', 'tasks' => $tasks, 'stale' => $stale, 'newLeads' => $newLeads]);
+    }
+}

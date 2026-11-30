@@ -1,0 +1,100 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Crm;
+
+use App\Core\Ctx;
+use App\Core\Response;
+
+final class ContactController
+{
+    public function index(Ctx $c): Response
+    {
+        [$w, $p] = $c->authz()->scopeSql('contact', 'read', 'x');
+        $q = $c->req->q('q');
+        if ($q !== '') {
+            $w .= " AND (x.last_name LIKE ? ESCAPE '!' OR x.first_name LIKE ? ESCAPE '!' OR x.email LIKE ? ESCAPE '!')";
+            array_push($p, Support::like($q), Support::like($q), Support::like($q));
+        }
+        $rows = $c->db()->all(
+            "SELECT x.*, co.name AS company_name FROM contacts x
+             LEFT JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id
+             WHERE $w ORDER BY x.last_name, x.first_name LIMIT 500", $p
+        );
+        return $c->render('crm/contacts/index', ['title' => 'Kontakte', 'rows' => $rows, 'q' => $q]);
+    }
+
+    public function create(Ctx $c, array $row = [], ?string $error = null): Response
+    {
+        $row += ['company_id' => $c->req->q('company_id')];
+        return $c->render('crm/contacts/form', $this->formVars($c, 'Kontakt anlegen', $row, $error, $c->authz()->scope('contact', 'assign') > 0), $error ? 422 : 200);
+    }
+
+    public function store(Ctx $c): Response
+    {
+        return Support::form($c, function () use ($c) {
+            $data = $this->input($c) + Support::ownership($c, 'contact');
+            $now = utc_now();
+            $id = $c->db()->insert('contacts', $data + ['tenant_id' => $c->tenantId(), 'created_at' => $now, 'updated_at' => $now]);
+            Support::audit($c, 'contact.created', 'contact', $id);
+            $c->flash('success', 'Kontakt angelegt.');
+            return $c->redirect($c->t("/contacts/$id"));
+        }, fn($err) => $this->create($c, $c->req->post, $err));
+    }
+
+    public function show(Ctx $c): Response
+    {
+        $row = $c->authz()->find('contact', $c->id());
+        $company = null;
+        if ($row['company_id']) {
+            [$w, $p] = $c->authz()->scopeSql('company', 'read', 'x');
+            $company = $c->db()->one("SELECT x.id, x.name FROM companies x WHERE $w AND x.id = ?", [...$p, $row['company_id']]);
+        }
+        return $c->render('crm/contacts/show', [
+            'title' => trim($row['first_name'] . ' ' . $row['last_name']), 'row' => $row, 'company' => $company,
+            'timeline' => Support::timeline($c, 'contact_id', (int)$row['id']),
+            'refs' => ['contact_id' => $row['id'], 'company_id' => $row['company_id']], 'members' => Support::members($c),
+            'canEdit' => $c->authz()->can('contact', 'update', $row),
+        ]);
+    }
+
+    public function edit(Ctx $c, ?array $override = null, ?string $error = null): Response
+    {
+        $row = $c->authz()->find('contact', $c->id(), 'update');
+        return $c->render('crm/contacts/form', $this->formVars($c, 'Kontakt bearbeiten', ($override ?? []) + $row, $error, $c->authz()->can('contact', 'assign', $row)), $error ? 422 : 200);
+    }
+
+    public function update(Ctx $c): Response
+    {
+        $row = $c->authz()->find('contact', $c->id(), 'update');
+        return Support::form($c, function () use ($c, $row) {
+            $data = $this->input($c) + Support::ownership($c, 'contact', $row);
+            if (!Support::updateVersioned($c, 'contacts', $row, $data)) {
+                return $this->edit($c, null, 'Der Datensatz wurde zwischenzeitlich geändert. Bitte prüfen und erneut speichern.');
+            }
+            Support::audit($c, 'contact.updated', 'contact', (int)$row['id']);
+            $c->flash('success', 'Änderungen gespeichert.');
+            return $c->redirect($c->t('/contacts/' . $row['id']));
+        }, fn($err) => $this->edit($c, $c->req->post, $err));
+    }
+
+    private function formVars(Ctx $c, string $title, array $row, ?string $error, bool $canAssign): array
+    {
+        [$w, $p] = $c->authz()->scopeSql('company', 'read', 'x');
+        return ['title' => $title, 'row' => $row, 'error' => $error, 'canAssign' => $canAssign,
+            'members' => Support::members($c), 'teams' => Support::teams($c),
+            'companies' => $c->db()->all("SELECT x.id, x.name FROM companies x WHERE $w ORDER BY x.name LIMIT 1000", $p)];
+    }
+
+    private function input(Ctx $c): array
+    {
+        $last = $c->req->input('last_name');
+        Support::required($last, 'Nachname');
+        return [
+            'first_name' => mb_substr($c->req->input('first_name'), 0, 120), 'last_name' => mb_substr($last, 0, 120),
+            'email' => Support::optionalEmail($c->req->input('email')), 'phone' => Support::str($c, 'phone', 60),
+            'position' => Support::str($c, 'position', 120),
+            'company_id' => Support::ref($c, 'company', $c->req->input('company_id')),
+        ];
+    }
+}

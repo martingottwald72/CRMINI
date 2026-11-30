@@ -1,0 +1,150 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/src/bootstrap.php';
+
+use App\Core\Auth;
+use App\Core\Db;
+use App\Core\Mailer;
+use App\Core\Migrator;
+use App\Seed\StartTenants;
+use App\Tenancy\Provisioner;
+
+date_default_timezone_set('UTC');
+$cmd = $argv[1] ?? 'help';
+$args = array_slice($argv, 2);
+$cfg = crmini_config();
+
+$out = static fn(string $s) => fwrite(STDOUT, $s . PHP_EOL);
+$fail = static function (string $s): never {
+    fwrite(STDERR, 'Fehler: ' . $s . PHP_EOL);
+    exit(1);
+};
+$db = static function () use ($cfg): Db {
+    if (str_starts_with($cfg['db']['dsn'], 'sqlite:') && !is_dir($cfg['storage'])) {
+        mkdir($cfg['storage'], 0700, true);
+    }
+    return Db::fromConfig($cfg);
+};
+/** Passwort aus Umgebungsvariable oder verdeckter Eingabe – wird nie ausgegeben. */
+$password = static function (): string {
+    $pw = getenv('CRMINI_PASSWORD');
+    if ($pw !== false && $pw !== '') {
+        return $pw;
+    }
+    fwrite(STDOUT, 'Passwort (mind. ' . Auth::MIN_PASSWORD . ' Zeichen): ');
+    if (DIRECTORY_SEPARATOR === '/') {
+        system('stty -echo');
+    }
+    $pw = trim((string)fgets(STDIN));
+    if (DIRECTORY_SEPARATOR === '/') {
+        system('stty echo');
+    }
+    fwrite(STDOUT, PHP_EOL);
+    return $pw;
+};
+
+switch ($cmd) {
+    case 'migrate':
+        $done = (new Migrator($db()))->migrate();
+        $out($done ? 'Ausgeführt: ' . implode(', ', $done) : 'Schema ist aktuell.');
+        break;
+
+    case 'seed':
+        foreach ($args as $a) {
+            if (str_starts_with($a, '--admin-email=')) {
+                $cfg['start']['admin_email'] = substr($a, 14);
+            }
+        }
+        $d = $db();
+        (new Migrator($d))->migrate();
+        foreach ((new StartTenants($d, $cfg, new Mailer($cfg)))->run() as $step => $msg) {
+            $out(str_pad($step, 48) . $msg);
+        }
+        break;
+
+    case 'operator:create':
+        $email = mb_strtolower($args[0] ?? '');
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $fail('Aufruf: operator:create <email>');
+        }
+        $pw = $password();
+        if ($p = Auth::passwordProblem($pw, $pw)) {
+            $fail($p);
+        }
+        $d = $db();
+        $now = utc_now();
+        $id = $d->value('SELECT id FROM users WHERE email = ?', [$email]);
+        if ($id) {
+            $d->run('UPDATE users SET is_operator = 1, updated_at = ? WHERE id = ?', [$now, $id]);
+            $out('Bestehendes Konto als Betreiber markiert.');
+        } else {
+            $d->insert('users', ['email' => $email, 'name' => 'Betrieb', 'password_hash' => Auth::hash($pw), 'status' => 'active',
+                'is_operator' => 1, 'session_epoch' => 1, 'created_at' => $now, 'updated_at' => $now]);
+            $out('Betreiberkonto angelegt (ohne Mandantenmitgliedschaft).');
+        }
+        break;
+
+    case 'dev:member':
+        // Nur lokal: Testkonto mit Rolle in einem Mandanten anlegen.
+        if ($cfg['env'] === 'prod') {
+            $fail('In Produktion nicht verfügbar – dort ausschließlich Einladungen verwenden.');
+        }
+        [$email, $slug, $roleKey] = $args + [null, null, 'consultant'];
+        if (!$email || !$slug) {
+            $fail('Aufruf: dev:member <email> <mandant-slug> [admin|teamlead|consultant|reader]');
+        }
+        $d = $db();
+        $tid = (int)$d->value('SELECT id FROM tenants WHERE slug = ?', [$slug]) ?: $fail('Mandant unbekannt');
+        $pw = $password();
+        if ($p = Auth::passwordProblem($pw, $pw)) {
+            $fail($p);
+        }
+        $now = utc_now();
+        $uid = (int)$d->value('SELECT id FROM users WHERE email = ?', [$email]) ?: $d->insert('users', [
+            'email' => mb_strtolower($email), 'name' => ucfirst(strtok($email, '@')), 'password_hash' => Auth::hash($pw),
+            'status' => 'active', 'is_operator' => 0, 'session_epoch' => 1, 'created_at' => $now, 'updated_at' => $now]);
+        $mid = (int)$d->value('SELECT id FROM memberships WHERE tenant_id = ? AND user_id = ?', [$tid, $uid])
+            ?: $d->insert('memberships', ['tenant_id' => $tid, 'user_id' => $uid, 'status' => 'active', 'created_at' => $now]);
+        $rid = (new Provisioner($d))->roleId($tid, $roleKey);
+        $d->run('DELETE FROM membership_roles WHERE tenant_id = ? AND membership_id = ?', [$tid, $mid]);
+        $d->insert('membership_roles', ['tenant_id' => $tid, 'membership_id' => $mid, 'role_id' => $rid]);
+        $team = (int)$d->value('SELECT id FROM teams WHERE tenant_id = ? ORDER BY id LIMIT 1', [$tid]);
+        if (!$d->value('SELECT 1 FROM team_members WHERE tenant_id = ? AND membership_id = ?', [$tid, $mid])) {
+            $d->insert('team_members', ['tenant_id' => $tid, 'team_id' => $team, 'membership_id' => $mid]);
+        }
+        $out("Mitglied $email in $slug als $roleKey angelegt.");
+        break;
+
+    case 'lint':
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(CRMINI_ROOT, FilesystemIterator::SKIP_DOTS));
+        $bad = 0;
+        $n = 0;
+        foreach ($files as $f) {
+            $p = $f->getPathname();
+            if (preg_match('#/(storage|build|\.git)/#', $p) || !(str_ends_with($p, '.php') || str_ends_with($p, '/console'))) {
+                continue;
+            }
+            $n++;
+            exec('php -l ' . escapeshellarg($p) . ' 2>&1', $o, $code);
+            if ($code !== 0) {
+                $bad++;
+                $out(implode("\n", $o));
+            }
+            $o = [];
+        }
+        $out("$n Dateien geprüft, $bad Fehler.");
+        exit($bad ? 1 : 0);
+
+    case 'test':
+        passthru(PHP_BINARY . ' ' . escapeshellarg(CRMINI_ROOT . '/tests/run.php') . ' ' . implode(' ', array_map('escapeshellarg', $args)), $code);
+        exit($code);
+
+    case 'release:build':
+        require CRMINI_ROOT . '/src/Release/build.php';
+        exit(crmini_release_build($args[0] ?? '', $out, $fail));
+
+    default:
+        $out("CRMini – Befehle:\n  migrate\n  seed [--admin-email=…]\n  operator:create <email>\n  dev:member <email> <slug> [rolle]\n  lint\n  test [filter]\n  release:build <version>");
+}

@@ -1,0 +1,7 @@
+/config/*.local.php
+/storage/*
+!/storage/.htaccess
+/build/
+.env
+.env.*
+.claude/settings.local.json

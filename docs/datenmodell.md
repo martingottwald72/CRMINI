@@ -1,0 +1,45 @@
+# Datenmodell
+
+Konventionen: `id` Integer-PK, Zeiten UTC `DATETIME`/`TEXT`, Soft-Delete `deleted_at`, `version` für optimistische Sperre.
+
+## Global (ohne `tenant_id`) – bewusst wenige
+
+| Tabelle | Zweck |
+| --- | --- |
+| `users` | Konten: E-Mail (eindeutig), Name, Passwort-Hash, Status, `is_operator`, `session_epoch` |
+| `tenants` | Mandanten: Slug, Name, Status (`trial`, `active`, `suspended`, `cancelled`), `is_demo`, Tarif, Zeitzone |
+| `schema_migrations`, `seed_runs`, `locks` | Betrieb |
+| `rate_limits` | Ratenbegrenzung Login/Wiederherstellung |
+| `platform_audit` | Betreiberaktionen (ohne Kundendaten) |
+
+## Mandanteneigen (alle mit `tenant_id NOT NULL`, `UNIQUE(tenant_id,id)`)
+
+| Tabelle | Wichtige Felder / Regeln |
+| --- | --- |
+| `memberships` | `user_id`, `status`; `UNIQUE(tenant_id,user_id)` |
+| `roles`, `role_permissions` | Rollenvorlage; Recht + Scope (`own`/`team`/`tenant`) |
+| `membership_roles` | n:m Mitgliedschaft↔Rolle (FK über `tenant_id`) |
+| `teams`, `team_members` | Teamzuordnung je Mitgliedschaft |
+| `invitations` | E-Mail, Rolle, `token_hash` (SHA-256), Status, Ablauf, Versandstatus |
+| `companies` | Name, Website, Branche, Ort, Verantwortliche, Team |
+| `contacts` | → `companies(tenant_id,id)`; Name, E-Mail, Telefon, Position |
+| `leads` | Titel, Firma/Kontakt (Freitext), Quelle, Status, Priorität, nächste Aktion; `converted_opportunity_id` UNIQUE |
+| `pipelines`, `pipeline_stages` | Phasen mit Position, Wahrscheinlichkeit, Art (`open`/`won`/`lost`) |
+| `opportunities` | Wert `amount_cents` + `currency`, Wahrscheinlichkeit, Entscheidungsdatum, Phase, Verlustgrund, `lead_id` |
+| `activities` | Typ (`task`,`call`,`meeting`,`email`,`note`,`system`), Fälligkeit, erledigt, Zuständig, Bezug zu Unternehmen/Kontakt/Lead/Chance |
+| `record_shares` | explizite Freigabe eines Datensatzes an eine Mitgliedschaft |
+| `audit_log` | Aktion, Ressource, ID, minimale Metadaten |
+
+Geplant (Ausbau): `quotes`, `quote_versions`, `orders` (`opportunity_id` UNIQUE), `projects`, `milestones`, `tags`, `taggings`, `custom_fields`, `custom_values`, `saved_views`, `files`, `workflows`, `workflow_versions`, `workflow_runs`, `tenant_css_versions`, `exports`.
+
+## Isolationsregeln
+
+- Jede Referenz auf eine Mandantentabelle ist zusammengesetzt: `FOREIGN KEY (tenant_id, company_id) REFERENCES companies(tenant_id, id)`. Damit ist eine Verknüpfung über Mandantengrenzen in der DB unmöglich.
+- Referenzen auf `users` sind global, die Mitgliedschaft wird im Service geprüft.
+- Eindeutigkeit immer mandantenbezogen (`UNIQUE(tenant_id, key)`).
+
+## Statusübergänge
+
+**Lead:** `new → contacted → qualified → converted`; aus jedem offenen Status `→ disqualified`; `disqualified → new` (Reaktivierung). `converted` ist endgültig.
+**Chance:** Phase frei innerhalb der Pipeline; Wechsel in `won`-Phase setzt `won_at/closed_at`, in `lost`-Phase verlangt Verlustgrund.
+**Konvertierung Lead → Chance:** Transaktion; legt fehlendes Unternehmen/Kontakt an; setzt `converted_opportunity_id`; wiederholter Aufruf liefert dieselbe Chance.
