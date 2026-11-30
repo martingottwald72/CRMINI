@@ -27,10 +27,17 @@ Konventionen: `id` Integer-PK, Zeiten UTC `DATETIME`/`TEXT`, Soft-Delete `delete
 | `pipelines`, `pipeline_stages` | Phasen mit Position, Wahrscheinlichkeit, Art (`open`/`won`/`lost`) |
 | `opportunities` | Wert `amount_cents` + `currency`, Wahrscheinlichkeit, Entscheidungsdatum, Phase, Verlustgrund, `lead_id` |
 | `activities` | Typ (`task`,`call`,`meeting`,`email`,`note`,`system`), Fälligkeit, erledigt, Zuständig, Bezug zu Unternehmen/Kontakt/Lead/Chance |
+| `quotes` | Nummer `A-JJJJ-NNN` (je Mandant eindeutig), Chance (Pflicht), Status, aktuelle Version |
+| `quote_versions` | unveränderlich: Version, Betrag, Währung, gültig bis, Leistungsbeschreibung; `UNIQUE(tenant_id, quote_id, version_no)` |
+| `orders` | Nummer `AU-JJJJ-NNN`, `UNIQUE(tenant_id, opportunity_id)` → höchstens ein Auftrag je Chance; Bezug auf angenommene Angebotsversion |
+| `projects` | `UNIQUE(tenant_id, order_id)`; Leistungsumfang, Zeitraum, Status, Feedback (1–5) |
+| `milestones` | → `projects(tenant_id,id)`; Titel, Fälligkeit, erreicht |
 | `record_shares` | explizite Freigabe eines Datensatzes an eine Mitgliedschaft |
 | `audit_log` | Aktion, Ressource, ID, minimale Metadaten |
 
-Geplant (Ausbau): `quotes`, `quote_versions`, `orders` (`opportunity_id` UNIQUE), `projects`, `milestones`, `tags`, `taggings`, `custom_fields`, `custom_values`, `saved_views`, `files`, `workflows`, `workflow_versions`, `workflow_runs`, `tenant_css_versions`, `exports`.
+Zusätzliche Spalten: `activities.project_id`, `opportunities.source_project_id` (Folgechance). In MariaDB mit zusammengesetztem FK, in SQLite ohne (E-009).
+
+Geplant (Ausbau): `tags`, `taggings`, `custom_fields`, `custom_values`, `saved_views`, `files`, `workflows`, `workflow_versions`, `workflow_runs`, `tenant_css_versions`, `exports`.
 
 ## Isolationsregeln
 
@@ -42,4 +49,7 @@ Geplant (Ausbau): `quotes`, `quote_versions`, `orders` (`opportunity_id` UNIQUE)
 
 **Lead:** `new → contacted → qualified → converted`; aus jedem offenen Status `→ disqualified`; `disqualified → new` (Reaktivierung). `converted` ist endgültig.
 **Chance:** Phase frei innerhalb der Pipeline; Wechsel in `won`-Phase setzt `won_at/closed_at`, in `lost`-Phase verlangt Verlustgrund.
+**Angebot:** `draft → sent → accepted | rejected`, `sent → draft` (Überarbeitung). Neue Version nur in `draft`/`sent`, setzt `draft`. `accepted`/`rejected` endgültig.
+**Auftrag:** nur aus Chance in `won`-Phase; legt in einer Transaktion Auftrag, Projekt und zwei Übergabeaufgaben an; `open → in_progress → completed`, `cancelled` aus offenen Zuständen.
+**Projekt:** `planned`, `active`, `on_hold`, `completed`, `cancelled` frei wählbar; `completed` setzt `completed_at`.
 **Konvertierung Lead → Chance:** Transaktion; legt fehlendes Unternehmen/Kontakt an; setzt `converted_opportunity_id`; wiederholter Aufruf liefert dieselbe Chance.

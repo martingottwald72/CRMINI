@@ -7,7 +7,7 @@
 
 ## Einzelrechte
 
-CRM-Ressourcen `company`, `contact`, `lead`, `opportunity`, `activity` × Aktionen `read`, `create`, `update`, `assign`, `merge`, `delete`, `export`. Scope je Recht: `own` (eigene/zugewiesene), `team` (eigene + Teams), `tenant` (gesamter Mandant). `create` ohne Scope.
+CRM-Ressourcen `company`, `contact`, `lead`, `opportunity`, `activity`, `quote`, `order`, `project` × Aktionen `read`, `create`, `update`, `assign`, `merge`, `delete`, `export`. Scope je Recht: `own` (eigene/zugewiesene), `team` (eigene + Teams), `tenant` (gesamter Mandant). `create` ohne Scope.
 Zusätzlich: `users.admin` (Konten, Einladungen, Rollen, Teams), `tenant.admin` (Pipelines, Felder, Branding, Workflows). **Konto-Administration und CRM-Datenzugriff sind getrennt.**
 
 ## Standardvorlagen
@@ -25,6 +25,8 @@ Zusätzlich: `users.admin` (Konten, Einladungen, Rollen, Teams), `tenant.admin` 
 | tenant.admin | ✓ | – | – | – |
 
 **Explizit freigegebene Datensätze** (`record_shares`): Lesen und – falls die Rolle `update` mit irgendeinem Scope hat – Ändern.
+
+Sonderfälle: Auftrag anlegen braucht `order.create` **und** `project.create` sowie Lesezugriff auf die Chance. Folgechance braucht `opportunity.create` und Lesezugriff aufs Projekt. Meilensteine und Feedback laufen über `project.update`.
 
 ## Zusammenspiel
 

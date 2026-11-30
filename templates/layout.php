@@ -44,6 +44,9 @@ $nav = static function (string $href, string $label, bool $exact = false) use ($
         <?= $nav($b, 'Start', true) ?>
         <?php if ($a->scope('lead', 'read') || $a->has('lead.create')) echo $nav("$b/leads", 'Leads') ?>
         <?php if ($a->scope('opportunity', 'read')) { echo $nav("$b/pipeline", 'Pipeline'); echo $nav("$b/opportunities", 'Verkaufschancen'); } ?>
+        <?php if ($a->scope('quote', 'read')) echo $nav("$b/quotes", 'Angebote') ?>
+        <?php if ($a->scope('order', 'read')) echo $nav("$b/orders", 'Aufträge') ?>
+        <?php if ($a->scope('project', 'read')) echo $nav("$b/projects", 'Projekte') ?>
         <?php if ($a->scope('company', 'read')) echo $nav("$b/companies", 'Unternehmen') ?>
         <?php if ($a->scope('contact', 'read')) echo $nav("$b/contacts", 'Kontakte') ?>
         <?php if ($a->scope('activity', 'read')) echo $nav("$b/tasks", 'Aufgaben') ?>

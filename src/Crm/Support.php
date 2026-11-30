@@ -109,6 +109,7 @@ final class Support
             'done_at' => utc_now(), 'owner_user_id' => $c->userId(), 'team_id' => self::defaultTeam($c),
             'company_id' => $refs['company_id'] ?? null, 'contact_id' => $refs['contact_id'] ?? null,
             'lead_id' => $refs['lead_id'] ?? null, 'opportunity_id' => $refs['opportunity_id'] ?? null,
+            'project_id' => $refs['project_id'] ?? null,
             'created_at' => utc_now(), 'updated_at' => utc_now(),
         ]);
     }
@@ -117,7 +118,7 @@ final class Support
     public static function timeline(Ctx $c, string $column, int $id): array
     {
         [$w, $p] = $c->authz()->scopeSql('activity', 'read', 'a');
-        if (!in_array($column, ['company_id', 'contact_id', 'lead_id', 'opportunity_id'], true)) {
+        if (!in_array($column, ['company_id', 'contact_id', 'lead_id', 'opportunity_id', 'project_id'], true)) {
             throw new \InvalidArgumentException();
         }
         return $c->db()->all(
@@ -126,6 +127,32 @@ final class Support
              WHERE $w AND a.$column = ? ORDER BY COALESCE(a.done_at, a.due_at, a.created_at) DESC, a.id DESC LIMIT 100",
             [...$p, $id]
         );
+    }
+
+    /**
+     * Nächste fortlaufende Nummer je Mandant und Jahr, z. B. A-2026-007. Innerhalb einer Transaktion aufrufen;
+     * die UNIQUE-Bedingung (tenant_id, number) fängt parallele Vergabe ab.
+     */
+    public static function nextNumber(Ctx $c, string $table, string $prefix): string
+    {
+        if (!in_array($table, ['quotes', 'orders'], true)) {
+            throw new \InvalidArgumentException();
+        }
+        $base = $prefix . '-' . gmdate('Y') . '-';
+        $last = $c->db()->value("SELECT number FROM $table WHERE tenant_id = ? AND number LIKE ? ORDER BY number DESC LIMIT 1", [$c->tenantId(), $base . '%']);
+        $n = $last ? (int)substr((string)$last, strlen($base)) + 1 : 1;
+        return $base . str_pad((string)$n, 3, '0', STR_PAD_LEFT);
+    }
+
+    public static function optionalDate(string $v, string $label): ?string
+    {
+        if ($v === '') {
+            return null;
+        }
+        if (!\DateTimeImmutable::createFromFormat('!Y-m-d', $v)) {
+            throw new HttpException(422, "Ungültiges Datum: {$label}.");
+        }
+        return $v;
     }
 
     /** Muster für "LIKE ? ESCAPE '!'" (portabel SQLite/MariaDB). */

@@ -6,7 +6,7 @@ namespace App\Authz;
 /** Katalog der Einzelrechte und Standard-Rollenvorlagen (siehe docs/berechtigungsmatrix.md). */
 final class Permissions
 {
-    public const RESOURCES = ['company', 'contact', 'lead', 'opportunity', 'activity'];
+    public const RESOURCES = ['company', 'contact', 'lead', 'opportunity', 'activity', 'quote', 'order', 'project'];
     public const ACTIONS = ['read', 'create', 'update', 'assign', 'merge', 'delete', 'export'];
     public const ADMIN = ['users.admin', 'tenant.admin'];
     public const SCOPES = ['own' => 1, 'team' => 2, 'tenant' => 3];
@@ -14,6 +14,7 @@ final class Permissions
     public const RESOURCE_LABELS = [
         'company' => 'Unternehmen', 'contact' => 'Kontakte', 'lead' => 'Leads',
         'opportunity' => 'Verkaufschancen', 'activity' => 'Aktivitäten',
+        'quote' => 'Angebote', 'order' => 'Aufträge', 'project' => 'Beratungsprojekte',
     ];
 
     /** @return array<string,string> alle gültigen Rechte => Bezeichnung */

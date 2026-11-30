@@ -140,6 +140,7 @@ final class Authorizer
         return match ($resource) {
             'company' => 'companies', 'contact' => 'contacts', 'lead' => 'leads',
             'opportunity' => 'opportunities', 'activity' => 'activities',
+            'quote' => 'quotes', 'order' => 'orders', 'project' => 'projects',
             default => throw new \InvalidArgumentException('Unbekannte Ressource'),
         };
     }

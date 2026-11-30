@@ -39,10 +39,34 @@ $badge = $stage['kind'] === 'won' ? 'badge-success' : ($stage['kind'] === 'lost'
     <dl class="props">
       <dt>Unternehmen</dt><dd><?= $company ? '<a href="' . e($c->t('/companies/' . $company['id'])) . '">' . e($company['name']) . '</a>' : '–' ?></dd>
       <dt>Kontakt</dt><dd><?= $contact ? '<a href="' . e($c->t('/contacts/' . $contact['id'])) . '">' . e(trim($contact['first_name'] . ' ' . $contact['last_name'])) . '</a>' : '–' ?></dd>
-      <dt>Herkunft</dt><dd><?= $row['lead_id'] ? '<a href="' . e($c->t('/leads/' . $row['lead_id'])) . '">Lead öffnen</a>' : 'direkt angelegt' ?></dd>
+      <dt>Herkunft</dt><dd><?= $row['lead_id'] ? '<a href="' . e($c->t('/leads/' . $row['lead_id'])) . '">Lead öffnen</a>' : ($row['source_project_id'] ? '<a href="' . e($c->t('/projects/' . $row['source_project_id'])) . '">Folgechance aus Projekt</a>' : 'direkt angelegt') ?></dd>
       <dt>Verantwortlich</dt><dd><?= e($owner ?? 'nicht zugewiesen') ?></dd>
       <dt>Gewonnen am</dt><dd><?= e(fmt_dt($row['won_at'], $c->tz(), 'd.m.Y')) ?: '–' ?></dd>
     </dl>
-    <p class="muted small">Angebote, Auftrag und Beratungsprojekt folgen in der nächsten Ausbaustufe.</p>
   </aside>
+</div>
+<div class="detail">
+  <section class="card" aria-labelledby="h-quotes">
+    <h2 id="h-quotes">Angebote</h2>
+    <?php if (!$quotes): ?><p class="muted">Noch kein Angebot.</p><?php else: ?>
+    <ul class="task-list"><?php foreach ($quotes as $q): ?>
+      <li><div class="grow"><a href="<?= e($c->t('/quotes/' . $q['id'])) ?>"><strong><?= e($q['number']) ?></strong> <?= e($q['title']) ?></a>
+        <div class="meta"><?= e(\App\Crm\QuoteController::STATUS[$q['status']]) ?> · Version <?= (int)$q['current_version'] ?> · <?= e(fmt_money((int)$q['amount_cents'], $q['currency'])) ?></div></div></li>
+    <?php endforeach ?></ul>
+    <?php endif ?>
+    <?php if ($stage['kind'] === 'open' && $c->authz()->has('quote.create')): ?>
+      <a class="btn btn-sm" href="<?= e($c->t('/quotes/new?opportunity_id=' . $row['id'])) ?>">Angebot erstellen</a>
+    <?php endif ?>
+  </section>
+  <section class="card" aria-labelledby="h-order">
+    <h2 id="h-order">Auftrag &amp; Projekt</h2>
+    <?php if ($order): ?>
+      <p><a href="<?= e($c->t('/orders/' . $order['id'])) ?>">Auftrag <?= e($order['number']) ?></a><?php if ($order['project_id']): ?> · <a href="<?= e($c->t('/projects/' . $order['project_id'])) ?>">Beratungsprojekt öffnen</a><?php endif ?></p>
+    <?php elseif ($stage['kind'] === 'won' && $c->authz()->has('order.create') && $c->authz()->has('project.create')): ?>
+      <p class="muted">Die Chance ist gewonnen. Legen Sie Auftrag und Beratungsprojekt an – Übergabeaufgaben werden automatisch geplant.</p>
+      <form method="post" action="<?= e($c->t('/opportunities/' . $row['id'] . '/order')) ?>"><?= $c->csrf() ?><button class="btn btn-primary" type="submit">Auftrag &amp; Projekt anlegen</button></form>
+    <?php else: ?>
+      <p class="muted">Ein Auftrag entsteht, sobald die Chance gewonnen ist.</p>
+    <?php endif ?>
+  </section>
 </div>
