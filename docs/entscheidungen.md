@@ -35,3 +35,9 @@ Releases in `releases/<version>/`, Webroot enthält nur einen Bootstrap, der `cu
 
 ## E-008 · 30.11.2026 · angenommen · Workflows erst ereignisbasiert
 Ereignisregeln laufen synchron nach der auslösenden Transaktion (kein Cron nötig). Zeitregeln bleiben pausiert, bis ein Cronjob gebucht und bestätigt ist (Heartbeat sichtbar im Betreiberbereich).
+
+## E-009 · 30.11.2026 · angenommen · Nachträgliche Fremdschlüssel nur in MariaDB
+SQLite kann zusammengesetzte Fremdschlüssel nicht per `ALTER TABLE` ergänzen. Neue Spalten an bestehenden Tabellen (`activities.project_id`, `opportunities.source_project_id`) erhalten den FK `(tenant_id, x_id)` daher nur in MariaDB (Produktion); in SQLite (nur Entwicklung) sichert `Support::ref` die Zugehörigkeit, Tests prüfen die Ablehnung fremder IDs. Neue Tabellen haben ihre FKs in beiden Datenbanken. Der Migrator unterstützt dafür dialektspezifische Anweisungen und PHP-Datenmigrationen.
+
+## E-010 · 30.11.2026 · angenommen · Auftrag erzeugt Projekt automatisch
+Jeder Auftrag ist in diesem CRM ein Beratungsauftrag. Auftrag, Projekt und Übergabeaufgaben entstehen deshalb in einer Transaktion; das spart einen Schritt und verhindert Aufträge ohne Projekt. Die Annahme eines Angebots setzt die Chance automatisch auf „Gewonnen“ (Entscheidung Martin, 30.11.2026) – in derselben Transaktion, nur wenn die Chance offen ist und die Person sie ändern darf; verlorene Chancen bleiben unverändert. Nummernkreise `A-JJJJ-NNN` (Angebote) und `AU-JJJJ-NNN` (Aufträge) sind bestätigt.

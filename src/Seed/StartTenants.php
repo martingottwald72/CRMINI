@@ -19,6 +19,8 @@ final class StartTenants
     public const STEP_TENANTS = 'start-tenants-v1';
     public const STEP_DEMO = 'demo-data-v1';
     public const STEP_INVITES = 'start-invitations-v1';
+    /** Ergänzt Angebote/Auftrag/Projekt im Testmandanten (neues Modul, keine Wiederherstellung gelöschter Daten). */
+    public const STEP_DEMO_QUOTES = 'demo-quotes-v1';
 
     public function __construct(private Db $db, private array $cfg, private Mailer $mailer)
     {
@@ -64,6 +66,17 @@ final class StartTenants
                 $log[self::STEP_DEMO] = 'Demo-Daten im Testmandanten angelegt';
             } else {
                 $log[self::STEP_DEMO] = 'bereits ausgeführt – keine Wiederherstellung';
+            }
+
+            // 2b) Demo-Ergänzung für Angebote, Aufträge, Projekte
+            if ($demo && $this->done(self::STEP_DEMO) && !$this->done(self::STEP_DEMO_QUOTES)) {
+                $this->db->tx(function () use ($demo): void {
+                    (new DemoData($this->db))->fillQuotes($demo);
+                    $this->mark(self::STEP_DEMO_QUOTES);
+                });
+                $log[self::STEP_DEMO_QUOTES] = 'Angebote, Auftrag und Projekt im Testmandanten ergänzt';
+            } else {
+                $log[self::STEP_DEMO_QUOTES] = 'bereits ausgeführt – übersprungen';
             }
 
             // 3) Einladungen – vorher Isolation prüfen

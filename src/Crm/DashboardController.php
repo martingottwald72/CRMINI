@@ -44,6 +44,17 @@ final class DashboardController
             [$w, $p] = $a->scopeSql('lead', 'read', 'x');
             $newLeads = (int)$db->value("SELECT COUNT(*) FROM leads x WHERE $w AND x.status = 'new'", $p);
         }
-        return $c->render('crm/dashboard', ['title' => 'Start', 'tasks' => $tasks, 'stale' => $stale, 'newLeads' => $newLeads]);
+        // Projekte, die in ≤ 30 Tagen enden und keine offene Aufgabe ab Projektende-30 haben (Kundenpflege-Hinweis)
+        $ending = [];
+        if ($a->scope('project', 'read') > 0) {
+            [$w, $p] = $a->scopeSql('project', 'read', 'x');
+            [$ew, $ep] = ProjectController::endingWithoutFollowUp('x');
+            $ending = $db->all(
+                "SELECT x.id, x.title, x.end_date, co.name AS company_name FROM projects x
+                 LEFT JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id AND co.deleted_at IS NULL
+                 WHERE $w AND $ew ORDER BY x.end_date LIMIT 10", [...$p, ...$ep]
+            );
+        }
+        return $c->render('crm/dashboard', ['title' => 'Start', 'tasks' => $tasks, 'stale' => $stale, 'newLeads' => $newLeads, 'ending' => $ending]);
     }
 }

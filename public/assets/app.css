@@ -206,3 +206,8 @@ details[open] > form.form { margin-bottom: var(--sp-4); padding-bottom: var(--sp
 .opp-card select { flex: 1 1 100%; }
 .opp-card form .btn { flex: 1 1 auto; }
 .column h2 { flex-wrap: wrap; gap: var(--sp-1); }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.filters input[type="text"], .filters input[type="date"], .filters input[type="datetime-local"] { flex: 1 1 160px; min-width: 0; max-width: 100%; }
+h3.small { margin: var(--sp-3) 0 var(--sp-1); }
+.card details > summary.small { cursor: pointer; margin: var(--sp-3) 0 var(--sp-2); }
+.detail > *, .grid > * { min-width: 0; }

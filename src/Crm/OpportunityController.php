@@ -91,7 +91,19 @@ final class OpportunityController
             [$w, $p] = $c->authz()->scopeSql('contact', 'read', 'x');
             $contact = $db->one("SELECT x.id, x.first_name, x.last_name FROM contacts x WHERE $w AND x.id = ?", [...$p, $row['contact_id']]);
         }
+        $quotes = [];
+        if ($c->authz()->scope('quote', 'read') > 0) {
+            [$wq, $pq] = $c->authz()->scopeSql('quote', 'read', 'q');
+            $quotes = $db->all("SELECT q.id, q.number, q.title, q.status, q.current_version, v.amount_cents, v.currency FROM quotes q
+                                JOIN quote_versions v ON v.tenant_id = q.tenant_id AND v.quote_id = q.id AND v.version_no = q.current_version
+                                WHERE $wq AND q.opportunity_id = ? ORDER BY q.created_at DESC", [...$pq, $row['id']]);
+        }
+        [$wor, $por] = $c->authz()->scopeSql('order', 'read', 'o');
+        $order = $db->one("SELECT o.id, o.number, p.id AS project_id FROM orders o LEFT JOIN projects p ON p.tenant_id = o.tenant_id AND p.order_id = o.id
+                           WHERE $wor AND o.opportunity_id = ?", [...$por, $row['id']]);
+        $hasOrder = $order || $db->value('SELECT 1 FROM orders WHERE tenant_id = ? AND opportunity_id = ?', [$c->tenantId(), $row['id']]);
         return $c->render('crm/opportunities/show', [
+            'quotes' => $quotes, 'order' => $order, 'hasOrder' => (bool)$hasOrder,
             'title' => $row['title'], 'row' => $row, 'stage' => $stage, 'company' => $company, 'contact' => $contact,
             'stages' => $db->all('SELECT * FROM pipeline_stages WHERE tenant_id = ? AND pipeline_id = ? ORDER BY position', [$c->tenantId(), $row['pipeline_id']]),
             'owner' => $row['owner_user_id'] ? $db->value('SELECT name FROM users WHERE id = ?', [$row['owner_user_id']]) : null,

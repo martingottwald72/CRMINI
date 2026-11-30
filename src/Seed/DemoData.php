@@ -15,6 +15,63 @@ final class DemoData
     {
     }
 
+    /**
+     * Demo-Ergänzung (Schritt demo-quotes-v1): versioniertes Angebot, angenommenes Angebot mit Auftrag,
+     * Beratungsprojekt mit Meilensteinen und Wiedervorlage vor Projektende. Fehlen die Bezugs-Chancen
+     * (vom Nutzer gelöscht/umbenannt), wird der jeweilige Teil übersprungen – nichts wird wiederhergestellt.
+     */
+    public function fillQuotes(int $tid): void
+    {
+        if (!(int)$this->db->value('SELECT is_demo FROM tenants WHERE id = ?', [$tid])) {
+            throw new \RuntimeException('Demo-Ergänzung nur im Testmandanten.');
+        }
+        $now = time();
+        $ts = gmdate('Y-m-d H:i:s', $now);
+        $day = static fn(int $d) => gmdate('Y-m-d', $now + $d * 86400);
+        $at = static fn(int $d) => gmdate('Y-m-d 09:00:00', $now + $d * 86400);
+        $year = gmdate('Y', $now);
+        $opp = fn(string $title) => $this->db->one('SELECT * FROM opportunities WHERE tenant_id = ? AND title = ? AND deleted_at IS NULL', [$tid, $title]);
+        $own = static fn(array $o) => ['owner_user_id' => $o['owner_user_id'], 'team_id' => $o['team_id']];
+        $seq = 1;
+
+        // 1) Versioniertes, versendetes Angebot
+        if ($o = $opp('Neubesegelung „Schwarze Möwe“')) {
+            $qid = $this->db->insert('quotes', ['tenant_id' => $tid, 'opportunity_id' => $o['id'], 'company_id' => $o['company_id'],
+                'number' => sprintf('A-%s-%03d', $year, $seq++), 'title' => 'Neubesegelung Dreimaster „Schwarze Möwe“', 'status' => 'sent',
+                'current_version' => 2, 'sent_at' => $at(-3), 'created_at' => $at(-9), 'updated_at' => $at(-3)] + $own($o));
+            $this->db->insert('quote_versions', ['tenant_id' => $tid, 'quote_id' => $qid, 'version_no' => 1, 'amount_cents' => 1750000, 'currency' => 'EUR',
+                'valid_until' => $day(10), 'scope_text' => "Vermessung der Takelage\nFertigung von 6 Segeln aus Leinen\nMontage im Hafen Port Kalmhafen", 'created_at' => $at(-9)]);
+            $this->db->insert('quote_versions', ['tenant_id' => $tid, 'quote_id' => $qid, 'version_no' => 2, 'amount_cents' => 1850000, 'currency' => 'EUR',
+                'valid_until' => $day(20), 'scope_text' => "Vermessung der Takelage\nFertigung von 6 Segeln aus doppeltem Leinen (Sturmausführung)\nMontage im Hafen Port Kalmhafen\nNachkontrolle nach der ersten Ausfahrt", 'created_at' => $at(-3)]);
+        }
+
+        // 2) Angenommenes Angebot → Auftrag → Beratungsprojekt
+        if ($o = $opp('Werkstattorganisation Goldriegel')) {
+            $scope = "Bestandsaufnahme der Werkstattabläufe\nNeues Werkstattlayout für die Schatzkistenfertigung\nSchulung des Werkstattteams";
+            $qid = $this->db->insert('quotes', ['tenant_id' => $tid, 'opportunity_id' => $o['id'], 'company_id' => $o['company_id'],
+                'number' => sprintf('A-%s-%03d', $year, $seq++), 'title' => 'Werkstattorganisation Schatzkisten-Manufaktur', 'status' => 'accepted',
+                'current_version' => 1, 'sent_at' => $at(-20), 'decided_at' => $at(-11), 'created_at' => $at(-25), 'updated_at' => $at(-11)] + $own($o));
+            $vid = $this->db->insert('quote_versions', ['tenant_id' => $tid, 'quote_id' => $qid, 'version_no' => 1, 'amount_cents' => (int)$o['amount_cents'],
+                'currency' => 'EUR', 'valid_until' => $day(-5), 'scope_text' => $scope, 'created_at' => $at(-25)]);
+            $orderId = $this->db->insert('orders', ['tenant_id' => $tid, 'opportunity_id' => $o['id'], 'quote_id' => $qid, 'quote_version_id' => $vid,
+                'company_id' => $o['company_id'], 'number' => sprintf('AU-%s-001', $year), 'title' => $o['title'], 'amount_cents' => (int)$o['amount_cents'],
+                'currency' => 'EUR', 'status' => 'in_progress', 'ordered_at' => $at(-10), 'created_at' => $at(-10), 'updated_at' => $at(-10)] + $own($o));
+            $pid = $this->db->insert('projects', ['tenant_id' => $tid, 'order_id' => $orderId, 'company_id' => $o['company_id'], 'title' => $o['title'],
+                'scope_text' => $scope, 'start_date' => $day(-8), 'end_date' => $day(21), 'status' => 'active', 'created_at' => $at(-10), 'updated_at' => $at(-8)] + $own($o));
+            foreach ([['Bestandsaufnahme abgeschlossen', -2, true], ['Werkstattlayout abgestimmt', 8, false], ['Schulung Werkstattteam', 18, false]] as $i => [$t, $d, $done]) {
+                $this->db->insert('milestones', ['tenant_id' => $tid, 'project_id' => $pid, 'title' => $t, 'due_date' => $day($d),
+                    'done_at' => $done ? $at($d) : null, 'position' => $i + 1, 'created_at' => $ts]);
+            }
+            // Bestehende Demo-Aufgabe „Projektübergabe …“ dem Projekt zuordnen, Wiedervorlage vor Projektende ergänzen
+            $this->db->run("UPDATE activities SET project_id = ? WHERE tenant_id = ? AND opportunity_id = ? AND type = 'task' AND subject LIKE 'Projektübergabe%'", [$pid, $tid, $o['id']]);
+            $this->db->insert('activities', ['tenant_id' => $tid, 'type' => 'task', 'subject' => 'Wiedervorlage vor Projektende: Abschlussgespräch und Folgebedarf klären',
+                'due_at' => $at(14), 'priority' => 'normal', 'project_id' => $pid, 'company_id' => $o['company_id'], 'team_id' => $o['team_id'],
+                'created_at' => $ts, 'updated_at' => $ts]);
+            $this->db->insert('activities', ['tenant_id' => $tid, 'type' => 'meeting', 'subject' => 'Kickoff in der Werkstatt Nebelbucht', 'done_at' => $at(-8),
+                'project_id' => $pid, 'company_id' => $o['company_id'], 'team_id' => $o['team_id'], 'priority' => 'normal', 'created_at' => $ts, 'updated_at' => $ts]);
+        }
+    }
+
     public function fill(int $tid): void
     {
         $now = time();

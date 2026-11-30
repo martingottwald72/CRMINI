@@ -5,18 +5,19 @@
 | 1 Bestandsaufnahme | Umgebung, Rechte, Hosting-Recherche | ✅ 30.11.2026 |
 | 2 Projektgerüst | CLAUDE.md, Agenten, Skills, Doku, Entscheidungen | ✅ 30.11.2026 |
 | 3 Erste nutzbare Version | Mandanten, Anmeldung, Einladungen, Mandantenwechsel, Rechte, Unternehmen, Kontakte, Leads, Aufgaben, Pipeline, Startmandanten + Demo | ✅ 30.11.2026 lokal (SQLite), siehe `docs/pruefberichte/2026-11-30-etappe-3.md` |
-| 4 Ausbau | Angebote, Aufträge, Projekte, Kundenpflege, Workflows, freie Felder, Mandanten-CSS, Import/Export, Auswertungen, Dateien | ⏳ |
+| 4 Ausbau | Angebote, Aufträge, Projekte, Kundenpflege, Workflows, freie Felder, Mandanten-CSS, Import/Export, Auswertungen, Dateien | 🟡 Teil 1 (Angebote, Aufträge, Projekte, Kundenpflege) ✅ 30.11.2026 |
 | 5 Abnahme & Betrieb | MariaDB-Testlauf, MFA, Ops-Endpunkte, `release:deploy`, Backups, erstes freigegebenes Deployment | ⏳ |
 
 ## Nächste Schritte (Etappe 4, Reihenfolge)
 
-1. Angebote mit Versionen, Auftrag aus gewonnener Chance (idempotent), Beratungsprojekt mit Meilensteinen/Übergabe, Wiedervorlagen – Demo-Seed `demo-quotes-v1` ergänzt versioniertes Angebot + Auftrag/Projekt nur im Testmandanten
+1. ~~Angebote, Aufträge, Projekte, Kundenpflege~~ ✅ (Anforderung: `docs/anforderungen/angebote-auftraege-projekte.md`)
 2. Workflow-Engine (ereignisbasiert) + Editor + Beispielregeln, Beispielworkflow im Testmandanten
 3. Tags, freie Felder, gespeicherte Ansichten, Dublettenerkennung + Zusammenführung
 4. CSV-Import/Export (Formelschutz, eigenes Recht), Auswertungen
 5. Dateien (außerhalb Webroot), Mandanten-CSS mit Versionen
 
 ## Offene Entscheidungen (Martin)
+
 
 1. Anzeigename des Beratungshauses, Admin-E-Mail, Absenderadresse/SMTP-Konto
 2. Ziel-Subdomain und ob deren Docroot auf `crm/public` zeigen kann
