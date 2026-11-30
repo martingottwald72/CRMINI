@@ -5,6 +5,12 @@ use App\Seed\StartTenants;
 
 /** Etappe 4.1 – Abnahmekriterien aus docs/anforderungen/angebote-auftraege-projekte.md */
 
+/** Statuswechsel mit aktueller Version (wie das Formular). */
+function qop_status(Env $env, Browser $br, int $qid, string $to): App\Core\Response
+{
+    return $br->post("/t/alpha/quotes/$qid/status", ['status' => $to, 'version' => (string)$env->db->value('SELECT version FROM quotes WHERE id = ?', [$qid])]);
+}
+
 function qop_setup(): array
 {
     $env = new Env();
@@ -42,7 +48,7 @@ return [
         $q = $env->db->one('SELECT * FROM quotes WHERE tenant_id = ?', [$t]);
         T::eq('A-' . gmdate('Y') . '-001', $q['number'], 'Nummer je Mandant');
         T::eq((int)$co, (int)$q['company_id'], 'Unternehmen von Chance übernommen');
-        $br->post("/t/alpha/quotes/{$q['id']}/status", ['status' => 'sent']);
+        qop_status($env, $br, (int)$q['id'], 'sent');
         $v = (int)$env->db->value('SELECT version FROM quotes WHERE id = ?', [$q['id']]);
         T::eq(303, $br->post("/t/alpha/quotes/{$q['id']}/versions", ['version' => (string)$v, 'amount' => '4.500,00', 'currency' => 'EUR', 'scope_text' => 'Leistung V2'])->status, 'Version 2');
         $q2 = $env->db->one('SELECT * FROM quotes WHERE id = ?', [$q['id']]);
@@ -61,11 +67,18 @@ return [
         $br->login('chef@alpha.de');
         $br->post('/t/alpha/quotes', ['opportunity_id' => (string)$open, 'title' => 'A', 'amount' => '1.000', 'currency' => 'EUR']);
         $qid = (int)$env->db->value('SELECT id FROM quotes');
-        T::eq(422, $br->post("/t/alpha/quotes/$qid/status", ['status' => 'accepted'])->status, 'Entwurf kann nicht direkt angenommen werden');
-        $br->post("/t/alpha/quotes/$qid/status", ['status' => 'sent']);
-        T::eq(303, $br->post("/t/alpha/quotes/$qid/status", ['status' => 'accepted'])->status, 'angenommen');
+        T::eq(422, qop_status($env, $br, $qid, 'accepted')->status, 'Entwurf kann nicht direkt angenommen werden');
+        qop_status($env, $br, $qid, 'sent');
+        // veraltete Seite: jemand legt inzwischen eine neue Version an → Annahme mit alter Version greift nicht
+        $stale = (string)$env->db->value('SELECT version FROM quotes WHERE id = ?', [$qid]);
+        $br->post("/t/alpha/quotes/$qid/versions", ['version' => $stale, 'amount' => '1.100', 'currency' => 'EUR']);
+        qop_status($env, $br, $qid, 'sent');
+        $br->post("/t/alpha/quotes/$qid/status", ['status' => 'accepted', 'version' => $stale]);
+        T::eq('sent', $env->db->value('SELECT status FROM quotes WHERE id = ?', [$qid]), 'Annahme einer veralteten Fassung wird abgelehnt');
+        T::eq(0, (int)$env->db->value("SELECT COUNT(*) FROM audit_log WHERE action = 'quote.status' AND meta LIKE '%accepted%'"), 'kein falscher Audit-Eintrag');
+        T::eq(303, qop_status($env, $br, $qid, 'accepted')->status, 'angenommen');
         T::eq(422, $br->post("/t/alpha/quotes/$qid/versions", ['version' => '3', 'amount' => '2.000'])->status, 'keine Version nach Annahme');
-        T::eq(422, $br->post("/t/alpha/quotes/$qid/status", ['status' => 'draft'])->status, 'kein Zurück nach Annahme');
+        T::eq(422, qop_status($env, $br, $qid, 'draft')->status, 'kein Zurück nach Annahme');
         T::eq(422, $br->post('/t/alpha/quotes', ['opportunity_id' => (string)$open, 'title' => 'B', 'amount' => 'viel'])->status, 'ungültiger Betrag');
     },
     'Auftrag: nur aus gewonnener Chance, idempotent, Projekt + Übergabeaufgaben, Werte aus angenommenem Angebot' => function () {
@@ -77,8 +90,8 @@ return [
         // angenommenes Angebot an der gewonnenen Chance
         $br->post('/t/alpha/quotes', ['opportunity_id' => (string)$won, 'title' => 'Final', 'amount' => '7.250,00', 'currency' => 'EUR', 'scope_text' => 'Workshop + Umsetzung']);
         $qid = (int)$env->db->value('SELECT id FROM quotes WHERE opportunity_id = ?', [$won]);
-        $br->post("/t/alpha/quotes/$qid/status", ['status' => 'sent']);
-        $br->post("/t/alpha/quotes/$qid/status", ['status' => 'accepted']);
+        qop_status($env, $br, $qid, 'sent');
+        qop_status($env, $br, $qid, 'accepted');
         $r1 = $br->post("/t/alpha/opportunities/$won/order");
         $r2 = $br->post("/t/alpha/opportunities/$won/order");
         T::eq(303, $r1->status, 'Auftrag angelegt');
@@ -202,5 +215,44 @@ return [
         T::eq(0, (int)$env->db->value("SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.role_key = 'reader' AND rp.permission = 'quote.update'"), 'Leser ohne quote.update');
         end($fn)($env->db);
         T::eq(19, (int)$env->db->value("SELECT COUNT(*) FROM role_permissions WHERE tenant_id = ? AND permission LIKE 'quote.%'", [$t]), 'Nachziehen ist idempotent');
+    },
+    'Nummernkreis: numerisch korrekt auch ab 1000' => function () {
+        extract(qop_setup());
+        $y = gmdate('Y');
+        $now = utc_now();
+        foreach (['999', '1000'] as $n) {
+            $env->db->insert('quotes', ['tenant_id' => $t, 'opportunity_id' => $open, 'number' => "A-$y-$n", 'title' => 'x', 'created_at' => $now, 'updated_at' => $now]);
+        }
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        T::eq(303, $br->post('/t/alpha/quotes', ['opportunity_id' => (string)$open, 'title' => 'Neu', 'amount' => '1'])->status, 'Anlage nach 1000 funktioniert');
+        T::eq(1, (int)$env->db->value("SELECT COUNT(*) FROM quotes WHERE number = ?", ["A-$y-1001"]), 'nächste Nummer 1001');
+    },
+    'Kundenpflege: Übergabeaufgaben zählen nicht als Wiedervorlage; Startseite und Projektliste einheitlich' => function () {
+        extract(qop_setup());
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        $br->post("/t/alpha/opportunities/$won/order");
+        $pid = (int)$env->db->value('SELECT id FROM projects');
+        $env->db->run('UPDATE projects SET status = ?, end_date = ? WHERE id = ?', ['active', gmdate('Y-m-d', time() + 10 * 86400), $pid]);
+        T::contains("/t/alpha/projects/$pid\"", $br->get('/t/alpha/projects?view=ending')->body, 'trotz Übergabeaufgaben in Liste');
+        T::contains('ohne geplante Wiedervorlage', $br->get('/t/alpha')->body, 'Hinweis auf Startseite');
+        $br->post('/t/alpha/activities', ['type' => 'task', 'subject' => 'Wiedervorlage Folgebedarf', 'due_at' => gmdate('Y-m-d', time() + 20 * 86400) . 'T09:00', 'project_id' => (string)$pid]);
+        T::notContains("/t/alpha/projects/$pid\"", $br->get('/t/alpha/projects?view=ending')->body, 'mit Wiedervorlage nicht mehr in Liste');
+        T::notContains('ohne geplante Wiedervorlage', $br->get('/t/alpha')->body, 'kein Hinweis mehr');
+    },
+    'Sichtbereich: Auftragsnummer und Firmenname nur mit Leserecht' => function () {
+        extract(qop_setup());
+        $a = $env->browser();
+        $a->login('chef@alpha.de');
+        $a->post("/t/alpha/opportunities/$won/order");
+        $pid = (int)$env->db->value('SELECT id FROM projects');
+        $env->db->run("DELETE FROM role_permissions WHERE permission IN ('order.read', 'company.read') AND role_id = (SELECT id FROM roles WHERE tenant_id = ? AND role_key = 'reader')", [$t]);
+        $r = $env->browser();
+        $r->login('leser@alpha.de');
+        $page = $r->get("/t/alpha/projects/$pid")->body;
+        T::notContains('AU-' . gmdate('Y'), $page, 'keine Auftragsnummer ohne order.read');
+        T::notContains('Kunde Alpha GmbH', $page, 'kein Firmenname ohne company.read');
+        T::notContains('AU-' . gmdate('Y'), $r->get("/t/alpha/opportunities/$won")->body, 'auch nicht auf der Chance');
     },
 ];

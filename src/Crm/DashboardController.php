@@ -48,13 +48,11 @@ final class DashboardController
         $ending = [];
         if ($a->scope('project', 'read') > 0) {
             [$w, $p] = $a->scopeSql('project', 'read', 'x');
+            [$ew, $ep] = ProjectController::endingWithoutFollowUp('x');
             $ending = $db->all(
                 "SELECT x.id, x.title, x.end_date, co.name AS company_name FROM projects x
-                 LEFT JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id
-                 WHERE $w AND x.status IN ('planned','active','on_hold') AND x.end_date IS NOT NULL AND x.end_date <= ?
-                   AND NOT EXISTS (SELECT 1 FROM activities t WHERE t.tenant_id = x.tenant_id AND t.project_id = x.id AND t.type = 'task'
-                                   AND t.done_at IS NULL AND t.deleted_at IS NULL AND t.due_at >= ?)
-                 ORDER BY x.end_date LIMIT 10", [...$p, gmdate('Y-m-d', time() + 30 * 86400), gmdate('Y-m-d 00:00:00')]
+                 LEFT JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id AND co.deleted_at IS NULL
+                 WHERE $w AND $ew ORDER BY x.end_date LIMIT 10", [...$p, ...$ep]
             );
         }
         return $c->render('crm/dashboard', ['title' => 'Start', 'tasks' => $tasks, 'stale' => $stale, 'newLeads' => $newLeads, 'ending' => $ending]);

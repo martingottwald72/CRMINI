@@ -34,11 +34,13 @@ final class OrderController
     {
         $o = $c->authz()->find('order', $c->id());
         $db = $c->db();
+        [$wco, $pco] = $c->authz()->scopeSql('company', 'read', 'x');
+        [$wpr, $ppr] = $c->authz()->scopeSql('project', 'read', 'x');
         return $c->render('crm/orders/show', [
             'title' => $o['number'] . ' · ' . $o['title'], 'o' => $o,
-            'project' => $db->one('SELECT id, title, status FROM projects WHERE tenant_id = ? AND order_id = ?', [$c->tenantId(), $o['id']]),
+            'project' => $db->one("SELECT x.id, x.title, x.status FROM projects x WHERE $wpr AND x.order_id = ?", [...$ppr, $o['id']]),
             'quote' => $o['quote_id'] ? $db->one('SELECT q.id, q.number, v.version_no FROM quotes q LEFT JOIN quote_versions v ON v.tenant_id = q.tenant_id AND v.id = ? WHERE q.tenant_id = ? AND q.id = ?', [$o['quote_version_id'], $c->tenantId(), $o['quote_id']]) : null,
-            'company' => $o['company_id'] ? $db->value('SELECT name FROM companies WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $o['company_id']]) : null,
+            'company' => $o['company_id'] ? $db->value("SELECT x.name FROM companies x WHERE $wco AND x.id = ?", [...$pco, $o['company_id']]) : null,
             'canEdit' => $c->authz()->can('order', 'update', $o),
         ]);
     }
@@ -65,7 +67,11 @@ final class OrderController
             if ($existing && $c->db()->isUniqueViolation($e)) {
                 return $c->redirect($c->t("/orders/$existing"));
             }
-            throw $e;
+            if ($c->db()->isUniqueViolation($e)) {
+                $orderId = $c->db()->tx(fn(Db $db) => self::create($c, $db, $opp)); // Nummernkonflikt: einmal wiederholen
+            } else {
+                throw $e;
+            }
         }
         $c->flash('success', 'Auftrag und Beratungsprojekt angelegt, Übergabeaufgaben geplant.');
         return $c->redirect($c->t("/orders/$orderId"));
@@ -115,8 +121,12 @@ final class OrderController
         if (!in_array($to, self::TRANSITIONS[$o['status']] ?? [], true)) {
             throw new HttpException(422, 'Dieser Statuswechsel ist nicht möglich.');
         }
-        $c->db()->run('UPDATE orders SET status = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND status = ?',
-            [$to, utc_now(), $c->tenantId(), $o['id'], $o['status']]);
+        $n = $c->db()->run('UPDATE orders SET status = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND status = ?',
+            [$to, utc_now(), $c->tenantId(), $o['id'], $o['status']])->rowCount();
+        if ($n !== 1) {
+            $c->flash('error', 'Der Auftrag wurde zwischenzeitlich geändert. Bitte erneut prüfen.');
+            return $c->redirect($c->t('/orders/' . $o['id']));
+        }
         Support::audit($c, 'order.status', 'order', (int)$o['id'], ['to' => $to]);
         $c->flash('success', 'Auftragsstatus: ' . self::STATUS[$to] . '.');
         return $c->redirect($c->t('/orders/' . $o['id']));

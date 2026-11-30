@@ -62,6 +62,8 @@ $badge = $stage['kind'] === 'won' ? 'badge-success' : ($stage['kind'] === 'lost'
     <h2 id="h-order">Auftrag &amp; Projekt</h2>
     <?php if ($order): ?>
       <p><a href="<?= e($c->t('/orders/' . $order['id'])) ?>">Auftrag <?= e($order['number']) ?></a><?php if ($order['project_id']): ?> · <a href="<?= e($c->t('/projects/' . $order['project_id'])) ?>">Beratungsprojekt öffnen</a><?php endif ?></p>
+    <?php elseif ($hasOrder): ?>
+      <p class="muted">Zu dieser Chance besteht ein Auftrag, den Sie nicht einsehen dürfen.</p>
     <?php elseif ($stage['kind'] === 'won' && $c->authz()->has('order.create') && $c->authz()->has('project.create')): ?>
       <p class="muted">Die Chance ist gewonnen. Legen Sie Auftrag und Beratungsprojekt an – Übergabeaufgaben werden automatisch geplant.</p>
       <form method="post" action="<?= e($c->t('/opportunities/' . $row['id'] . '/order')) ?>"><?= $c->csrf() ?><button class="btn btn-primary" type="submit">Auftrag &amp; Projekt anlegen</button></form>

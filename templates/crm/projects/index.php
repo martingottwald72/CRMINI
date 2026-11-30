@@ -1,6 +1,6 @@
 <?php
 use App\Crm\ProjectController;
-$tabs = ['open' => 'Laufend', 'ending' => 'Enden in ≤ 30 Tagen', 'done' => 'Abgeschlossen'];
+$tabs = ['open' => 'Laufend', 'ending' => 'Enden bald, ohne Wiedervorlage', 'done' => 'Abgeschlossen'];
 ?>
 <?= $view->partial('partials/page-header', ['title' => 'Beratungsprojekte', 'sub' => 'Projekte entstehen mit dem Auftrag aus einer gewonnenen Chance.']) ?>
 <div class="filters"><nav class="segmented" aria-label="Ansicht"><?php foreach ($tabs as $k => $l): ?><a href="?view=<?= e($k) ?>"<?= $view === $k ? ' aria-current="true"' : '' ?>><?= e($l) ?></a><?php endforeach ?></nav></div>

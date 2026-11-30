@@ -51,7 +51,7 @@ final class QuoteController
             Support::required($title, 'Titel');
             $v = $this->versionInput($c);
             $tid = $c->tenantId();
-            $id = $c->db()->tx(function (Db $db) use ($c, $opp, $title, $v, $tid): int {
+            $create = fn() => $c->db()->tx(function (Db $db) use ($c, $opp, $title, $v, $tid): int {
                 $now = utc_now();
                 $qid = $db->insert('quotes', [
                     'tenant_id' => $tid, 'opportunity_id' => (int)$opp['id'], 'company_id' => $opp['company_id'],
@@ -64,6 +64,14 @@ final class QuoteController
                 Support::history($c, ['opportunity_id' => $opp['id'], 'company_id' => $opp['company_id']], 'Angebot erstellt (Version 1)');
                 return $qid;
             });
+            try {
+                $id = $create();
+            } catch (\PDOException $e) {
+                if (!$c->db()->isUniqueViolation($e)) {
+                    throw $e;
+                }
+                $id = $create(); // gleichzeitige Nummernvergabe: einmal mit neuer Nummer wiederholen
+            }
             Support::audit($c, 'quote.created', 'quote', $id);
             $c->flash('success', 'Angebot angelegt.');
             return $c->redirect($c->t("/quotes/$id"));
@@ -78,7 +86,8 @@ final class QuoteController
                               WHERE v.tenant_id = ? AND v.quote_id = ? ORDER BY v.version_no DESC', [$c->tenantId(), $q['id']]);
         [$w, $p] = $c->authz()->scopeSql('opportunity', 'read', 'x');
         $opp = $db->one("SELECT x.id, x.title FROM opportunities x WHERE $w AND x.id = ?", [...$p, $q['opportunity_id']]);
-        $company = $q['company_id'] ? $db->value('SELECT name FROM companies WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$c->tenantId(), $q['company_id']]) : null;
+        [$wco, $pco] = $c->authz()->scopeSql('company', 'read', 'x');
+        $company = $q['company_id'] ? $db->value("SELECT x.name FROM companies x WHERE $wco AND x.id = ?", [...$pco, $q['company_id']]) : null;
         return $c->render('crm/quotes/show', [
             'title' => $q['number'] . ' · ' . $q['title'], 'q' => $q, 'versions' => $versions, 'current' => $versions[0],
             'opp' => $opp, 'company' => $company, 'error' => $error,
@@ -102,7 +111,8 @@ final class QuoteController
             return $this->show($c, $e->getMessage());
         }
         $tid = $c->tenantId();
-        $no = $c->db()->tx(function (Db $db) use ($c, $q, $v, $tid): int {
+        try {
+          $no = $c->db()->tx(function (Db $db) use ($c, $q, $v, $tid): int {
             $no = (int)$db->value('SELECT MAX(version_no) FROM quote_versions WHERE tenant_id = ? AND quote_id = ?', [$tid, $q['id']]) + 1;
             $db->insert('quote_versions', $v + ['tenant_id' => $tid, 'quote_id' => (int)$q['id'], 'version_no' => $no, 'created_by_user_id' => $c->userId(), 'created_at' => utc_now()]);
             $n = $db->run("UPDATE quotes SET current_version = ?, status = 'draft', version = version + 1, updated_at = ?
@@ -113,7 +123,13 @@ final class QuoteController
             }
             Support::history($c, ['opportunity_id' => $q['opportunity_id'], 'company_id' => $q['company_id']], "Angebot {$q['number']}: Version $no erstellt");
             return $no;
-        });
+          });
+        } catch (\PDOException $e) {
+            if (!$c->db()->isUniqueViolation($e)) {
+                throw $e;
+            }
+            throw new HttpException(409, 'Gleichzeitig wurde eine andere Version angelegt. Bitte neu laden.');
+        }
         Support::audit($c, 'quote.version', 'quote', (int)$q['id'], ['version' => $no]);
         $c->flash('success', "Version $no angelegt.");
         return $c->redirect($c->t('/quotes/' . $q['id']));
@@ -127,11 +143,16 @@ final class QuoteController
             throw new HttpException(422, 'Dieser Statuswechsel ist nicht möglich.');
         }
         $now = utc_now();
-        $c->db()->update('quotes', [
+        // Optimistische Sperre: Status gilt nur für die Fassung, die die Person gesehen hat
+        $n = $c->db()->update('quotes', [
             'status' => $to, 'sent_at' => $to === 'sent' ? $now : $q['sent_at'],
             'decided_at' => in_array($to, ['accepted', 'rejected'], true) ? $now : null,
             'version' => (int)$q['version'] + 1, 'updated_at' => $now,
-        ], 'tenant_id = ? AND id = ? AND status = ?', [$c->tenantId(), $q['id'], $q['status']]);
+        ], 'tenant_id = ? AND id = ? AND status = ? AND version = ?', [$c->tenantId(), $q['id'], $q['status'], (int)$c->req->input('version')]);
+        if ($n !== 1) {
+            $c->flash('error', 'Das Angebot wurde zwischenzeitlich geändert. Bitte die aktuelle Version prüfen und erneut entscheiden.');
+            return $c->redirect($c->t('/quotes/' . $q['id']));
+        }
         Support::history($c, ['opportunity_id' => $q['opportunity_id'], 'company_id' => $q['company_id']],
             "Angebot {$q['number']} (Version {$q['current_version']}): " . self::STATUS[$to]);
         Support::audit($c, 'quote.status', 'quote', (int)$q['id'], ['to' => $to]);

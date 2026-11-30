@@ -11,6 +11,20 @@ use App\Core\Response;
 /** Beratungsprojekte mit Meilensteinen, Abschluss, Feedback und Folgegeschäft. */
 final class ProjectController
 {
+    /**
+     * SQL-Bedingung „Projekt endet in ≤ 30 Tagen und hat keine geplante Wiedervorlage“.
+     * Als Wiedervorlage zählt jede offene, künftige Projektaufgabe außer den automatischen Übergabeaufgaben.
+     * @return array{0:string,1:array}
+     */
+    public static function endingWithoutFollowUp(string $alias): array
+    {
+        $handover = array_column(OrderController::HANDOVER_TASKS, 0);
+        return ["$alias.status IN ('planned','active','on_hold') AND $alias.end_date IS NOT NULL AND $alias.end_date <= ?
+                 AND NOT EXISTS (SELECT 1 FROM activities t WHERE t.tenant_id = $alias.tenant_id AND t.project_id = $alias.id AND t.type = 'task'
+                     AND t.done_at IS NULL AND t.deleted_at IS NULL AND t.due_at >= ? AND t.subject NOT IN (" . \App\Core\Db::placeholders(count($handover)) . '))',
+            [gmdate('Y-m-d', time() + 30 * 86400), gmdate('Y-m-d 00:00:00'), ...$handover]];
+    }
+
     public const STATUS = ['planned' => 'Geplant', 'active' => 'Aktiv', 'on_hold' => 'Pausiert', 'completed' => 'Abgeschlossen', 'cancelled' => 'Abgebrochen'];
 
     public function index(Ctx $c): Response
@@ -18,8 +32,9 @@ final class ProjectController
         [$w, $p] = $c->authz()->scopeSql('project', 'read', 'x');
         $view = $c->req->q('view', 'open');
         if ($view === 'ending') {
-            $w .= " AND x.status IN ('planned','active','on_hold') AND x.end_date IS NOT NULL AND x.end_date <= ?";
-            $p[] = gmdate('Y-m-d', time() + 30 * 86400);
+            [$ew, $ep] = self::endingWithoutFollowUp('x');
+            $w .= " AND $ew";
+            array_push($p, ...$ep);
         } elseif ($view === 'done') {
             $w .= " AND x.status IN ('completed','cancelled')";
         } else {
@@ -44,11 +59,13 @@ final class ProjectController
         $pr = $c->authz()->find('project', $c->id());
         $db = $c->db();
         $tid = $c->tenantId();
-        $order = $db->one('SELECT id, number, opportunity_id FROM orders WHERE tenant_id = ? AND id = ?', [$tid, $pr['order_id']]);
+        [$wor, $por] = $c->authz()->scopeSql('order', 'read', 'x');
+        $order = $db->one("SELECT x.id, x.number, x.opportunity_id FROM orders x WHERE $wor AND x.id = ?", [...$por, $pr['order_id']]);
+        [$wco, $pco] = $c->authz()->scopeSql('company', 'read', 'x');
         [$wo, $po] = $c->authz()->scopeSql('opportunity', 'read', 'x');
         return $c->render('crm/projects/show', [
             'title' => $pr['title'], 'pr' => $pr, 'order' => $order, 'error' => $error,
-            'company' => $pr['company_id'] ? $db->value('SELECT name FROM companies WHERE tenant_id = ? AND id = ?', [$tid, $pr['company_id']]) : null,
+            'company' => $pr['company_id'] ? $db->value("SELECT x.name FROM companies x WHERE $wco AND x.id = ?", [...$pco, $pr['company_id']]) : null,
             'owner' => $pr['owner_user_id'] ? $db->value('SELECT name FROM users WHERE id = ?', [$pr['owner_user_id']]) : null,
             'milestones' => $db->all('SELECT * FROM milestones WHERE tenant_id = ? AND project_id = ? ORDER BY position, due_date, id', [$tid, $pr['id']]),
             'followups' => $db->all("SELECT x.id, x.title FROM opportunities x WHERE $wo AND x.source_project_id = ?", [...$po, $pr['id']]),

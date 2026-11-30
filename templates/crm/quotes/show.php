@@ -6,7 +6,7 @@ $actions = '';
 if ($canEdit) {
     foreach (QuoteController::TRANSITIONS[$q['status']] as $to) {
         $actions .= '<form method="post" action="' . e($c->t('/quotes/' . $q['id'] . '/status')) . '"' . (in_array($to, ['accepted', 'rejected'], true) ? ' data-confirm="' . e($labels[$to]) . '? Das ist endgültig."' : '') . '>'
-            . $c->csrf() . '<input type="hidden" name="status" value="' . e($to) . '"><button class="btn' . ($to === 'accepted' ? ' btn-primary' : '') . '" type="submit">' . e($labels[$to]) . '</button></form>';
+            . $c->csrf() . '<input type="hidden" name="version" value="' . (int)$q['version'] . '"><input type="hidden" name="status" value="' . e($to) . '"><button class="btn' . ($to === 'accepted' ? ' btn-primary' : '') . '" type="submit">' . e($labels[$to]) . '</button></form>';
     }
 }
 $editable = $canEdit && in_array($q['status'], ['draft', 'sent'], true);
