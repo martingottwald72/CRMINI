@@ -128,6 +128,7 @@ jobs:
           TEST_RUNNER_CRMINI_UITEST_PASSWORD: ci-ein-langes-passwort
           TEST_RUNNER_CRMINI_UITEST_TENANT: tom-kyle-demo
         run: |
+          set +e
           fail=0
           IPHONE=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | head -1 | grep -oE "[0-9A-F-]{36}")
           IPAD=$(xcrun simctl list devices available | grep -E "iPad (Air|Pro)" | head -1 | grep -oE "[0-9A-F-]{36}")
@@ -140,6 +141,9 @@ jobs:
             xcodebuild test -project CRMini.xcodeproj -scheme CRMini -destination "$DEST" -derivedDataPath build/dd-ui \
               -resultBundlePath "build/a11y-${NAME// /-}.xcresult" "${SIGN[@]}" > "a11y-${NAME// /-}.log" 2>&1
             code=$?
+            echo "--- $NAME: xcodebuild test beendet mit $code"
+            grep -E "A11Y(-OK)?:|Test Case .*(passed|failed|skipped)|error:|XCTAssert|Testing failed|\*\* TEST" "a11y-${NAME// /-}.log" | grep -v "^ *$" | head -120
+            [ $code -ne 0 ] && tail -40 "a11y-${NAME// /-}.log"
             grep -E "A11Y(-OK)?:" "a11y-${NAME// /-}.log" | sort -u > /tmp/a11y.txt
             n=$(grep -c "^A11Y:" /tmp/a11y.txt || true)
             ok=$(grep -c "^A11Y-OK:" /tmp/a11y.txt || true)
