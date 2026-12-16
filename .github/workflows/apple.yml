@@ -10,7 +10,7 @@ permissions:
 jobs:
   kit:
     name: CRMiniKit · swift test
-    runs-on: macos-15
+    runs-on: macos-15-intel   # arm64-Runner sind bei GitHub häufig ausgelastet
     steps:
       - uses: actions/checkout@v4
       - name: Xcode wählen
@@ -24,7 +24,7 @@ jobs:
   app:
     # macOS- und iOS-Build nacheinander auf einem Runner (macOS-Runner sind knapp)
     name: App · macOS + iOS
-    runs-on: macos-15
+    runs-on: macos-15-intel   # arm64-Runner sind bei GitHub häufig ausgelastet
     steps:
       - uses: actions/checkout@v4
       - name: Xcode wählen
