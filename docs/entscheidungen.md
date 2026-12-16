@@ -82,3 +82,14 @@ Auskunft und Löschung beziehen sich auf die Person samt aller Kontakte und Lead
 
 ## E-022 · 17.12.2026 · angenommen · Dubletten: ergänzen statt neu anlegen
 Formular, E-Mail-Eingang und Lead-Überführung erkennen dieselbe E-Mail-Adresse. Ein offener Lead wird ergänzt, ein bekannter Kontakt verknüpft. Beim Zusammenführen hat ein Widerruf der Werbeeinwilligung Vorrang. Leere Felder werden ergänzt. Die Dublette wird mit `merged_into_id` gelöscht. Zufriedenheitsumfragen per E-Mail gelten als Werbung (BGH VI ZR 225/17). Der NPS-Sammelversand geht deshalb nur an Kontakte mit Einwilligung.
+
+## E-023 · 17.12.2026 · angenommen · Online-Annahme von Angeboten; Angebotswert wird Chancenwert
+Der persönliche Angebotslink (`/q/{token}`, E-020) erlaubt die verbindliche Annahme durch Namenseingabe und Bestätigung (POST mit CSRF, Ratenbegrenzung, nur Status „versendet“ und nur bis zum Ablauf des Links). Die Annahme wird im Verlauf und im Änderungsprotokoll festgehalten, die verantwortliche Person benachrichtigt und die Chance wie bei der internen Annahme gewonnen (E-010). Bei jeder Annahme wird der Nettobetrag der angenommenen Version Wert der Chance (Prognose, Gewinnumsatz, ROI, Kundenwert); verlorene Chancen bleiben unverändert. Keine qualifizierte elektronische Signatur – für Verträge mit Schriftformerfordernis bleibt die Unterschrift außerhalb des CRM.
+
+## E-024 · 17.12.2026 · angenommen · Befunde der Prüfung Lückenschluss (L1–L12)
+- Anonymisierung (E-021) erfasst auch über `contact_id` verknüpfte Leads mit anderer Adresse, Ticketinhalte, Nachrichten, Bewertungskommentare, Ticketdateien und Freitexte (Verlauf, Benachrichtigungen, Änderungsprotokoll, Antwortspeicher der Synchronisation). Ticket-Kennzahlen bleiben.
+- Webformular ohne Double-Opt-In erteilt die Werbeeinwilligung nur für den neu angelegten Lead, nie für bereits bekannte Personen.
+- Automatische Kampagnenaufnahme nutzt den Sichtbereich der verantwortlichen Person der Kampagne; ohne aktive Mitgliedschaft keine Aufnahme.
+- Veranstaltungsplätze werden unter Sperre der Kampagnenzeile vergeben; manuelle Anmeldung und API beachten die Kapazität, bei Absage oder mehr Plätzen rückt die Warteliste nach.
+- Anhänge und Werte eigener Felder verweisen polymorph (`resource`, `record_id`) auf ihren Datensatz. Ein zusammengesetzter Fremdschlüssel ist dafür nicht möglich; die Mandantentrennung sichern `tenant_id` in jeder Abfrage und die Rechteprüfung am Elterndatensatz (Abweichung von Regel 1, bewusst).
+- Offen als Folgeaufgaben: Rundung bei Rabatt (L5, 1 Cent), Kampagnenteilnahmen beim Zusammenführen und Hierarchiezyklen über die API (L6), Angebotslink im Klartext in der Versandwarteschlange (L10), Rechtedeklaration an den Routen `files`/`export`/`custom`/`duplicates` (L10), Speicherquote je Mandant (L11), Rechtekorrektur der Migration für angepasste Mandantenrollen (L12).

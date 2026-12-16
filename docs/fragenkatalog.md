@@ -115,11 +115,11 @@ Eine unabhängige Prüfung hat einen eigenen Katalog mit 80 typischen CRM-Fragen
 ## Grenzen (bewusst, mit Ausbaupfad)
 
 - **Rechnungen und Zahlungsstatus**: gehören in die Buchhaltung (z. B. büro+/DATEV); Ausbaupfad: Schnittstelle, die den Zahlungsstatus am Vertrag anzeigt.
-- **Angebots-PDF auf dem Server**: Das Dokument wird über den Browser gedruckt bzw. als PDF gesichert (keine PDF-Bibliothek, E-002). Online-Annahme durch den Kunden folgt; bis dahin per Antwortmail.
+- **Angebots-PDF auf dem Server**: Das Dokument wird über den Browser gedruckt bzw. als PDF gesichert (keine PDF-Bibliothek, E-002). Der Kunde nimmt online über den persönlichen Link an (E-023); keine qualifizierte elektronische Signatur.
 - **E-Mail-Versand im Massenumfang**: Warteschlange über SMTP des Mandanten; für sehr große Verteiler ein externer Versanddienst (Schnittstelle vorbereitet: `outbound_messages`).
 - **Öffnungsraten**: bewusst kein Tracking-Pixel (Datenschutz, E-017); gemessen werden Klicks und Reaktionen.
 - **Bounces**: Unzustellbare Adressen werden derzeit von Hand markiert; automatische Bounce-Verarbeitung über den E-Mail-Eingang ist der nächste Schritt.
 - **E-Mail-Eingang**: Webhook (JSON) statt IMAP-Abruf.
-- **Kalender**: Termine stehen in CRMini als Aktivitäten; ein Abgleich mit Outlook/Google-Kalender ist nicht enthalten.
+- **Kalender**: Termine und Anrufe werden in CRMini geplant (Aufgaben, Startseite); ein Abgleich mit Outlook/Google-Kalender ist nicht enthalten.
 - **Kundenportal mit Anmeldung** für eigene Tickets: nicht enthalten. Öffentlich ist nur die Hilfe (FAQ).
 - **App**: Angebotspositionen, Dateien, eigene Felder und die neuen Verwaltungsseiten gibt es nur im Web. Die App zeigt Angebote mit Gesamtbetrag.
