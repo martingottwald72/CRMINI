@@ -137,6 +137,14 @@ jobs:
             [ "$DEST" = "platform=iOS Simulator,id=$IPAD" ] && NAME="iPad Simulator"
             [ "$DEST" = "platform=iOS Simulator,id=$IPHONE" ] && NAME="iPhone Simulator"
             SIGN=(CODE_SIGNING_ALLOWED=NO)
+            # nur ein Simulator gleichzeitig: die Intel-Runner sind sonst zu langsam für die Barrierefreiheits-Abfragen
+            if [ "$NAME" != "macOS" ]; then
+              xcrun simctl shutdown all || true
+              ID=${DEST##*id=}
+              xcrun simctl boot "$ID" || true
+              xcrun simctl bootstatus "$ID" -b > /dev/null 2>&1 || true
+              sleep 15
+            fi
             [ "$NAME" = "macOS" ] && SIGN=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=)
             xcodebuild test -project CRMini.xcodeproj -scheme CRMini -destination "$DEST" -derivedDataPath build/dd-ui \
               -resultBundlePath "build/a11y-${NAME// /-}.xcresult" "${SIGN[@]}" > "a11y-${NAME// /-}.log" 2>&1

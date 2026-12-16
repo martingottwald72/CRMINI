@@ -51,7 +51,8 @@ final class AccessibilityAuditTests: XCTestCase {
         #endif
         app.launch()
 
-        XCTAssertTrue(sidebar(app, "dashboard").waitForExistence(timeout: 60), "angemeldet, Seitenleiste sichtbar")
+        // angemeldet: auf dem iPhone zeigt die App zuerst die Übersicht, die Seitenleiste liegt eine Ebene darüber
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 60), "angemeldet")
         sleep(8)   // erster Abgleich
 
         let areas = [("dashboard", "Übersicht"), ("contact", "Kontakte"), ("pipeline", "Pipeline"), ("case", "Tickets"),
@@ -94,9 +95,11 @@ final class AccessibilityAuditTests: XCTestCase {
         do {
             try app.performAccessibilityAudit(for: .all) { issue in
                 // WCAG 1.4.3: Kontrast gilt nicht für inaktive Bedienelemente (z. B. „Anmelden“ vor dem Ausfüllen)
-                if skipDisabled, issue.auditType == .contrast, issue.element == nil || issue.element?.isEnabled == false { return true }
+                if issue.auditType == .contrast, issue.element?.isEnabled == false || (skipDisabled && issue.element == nil) { return true }
+                #if os(iOS)
                 // Passwortfelder sind bewusst einzeilig (keine Umbrüche in Geheimnissen) – „Text abgeschnitten“ ist dort hinzunehmen
                 if issue.auditType == .textClipped, issue.element?.elementType == .secureTextField { return true }
+                #endif
                 let el = issue.element.map { "\($0.elementType.rawValue) „\($0.label)“ (\($0.identifier))" } ?? "–"
                 self.findings.append("[\(screen)] \(issue.auditType) · \(issue.compactDescription) · \(el) · \(issue.detailedDescription)")
                 return true   // sammeln statt sofort abbrechen
@@ -115,20 +118,34 @@ final class AccessibilityAuditTests: XCTestCase {
         XCTAssertTrue(findings.isEmpty, "Barrierefreiheit: \(findings.count) Befund(e)\n" + findings.joined(separator: "\n"))
     }
 
+    private static let titles = ["dashboard": "Übersicht", "contact": "Kontakte", "pipeline": "Pipeline", "case": "Tickets",
+                                 "campaign": "Kampagnen", "contract": "Verträge", "reports": "Auswertungen"]
+
+    /// Eintrag der Seitenleiste: über die Kennung, sonst (iOS-Listenzellen geben die Kennung nicht immer weiter) über den Titel in einer Zelle.
     private func sidebar(_ app: XCUIApplication, _ id: String) -> XCUIElement {
-        app.descendants(matching: .any)["sidebar.\(id)"].firstMatch
+        let byId = app.descendants(matching: .any)["sidebar.\(id)"].firstMatch
+        if byId.exists { return byId }
+        guard let title = Self.titles[id] else { return byId }
+        let cell = app.cells.containing(.staticText, identifier: title).firstMatch
+        if cell.exists { return cell }
+        let button = app.buttons[title].firstMatch
+        return button.exists ? button : byId
     }
 
     /// Bereich über die Seitenleiste öffnen; ist der Eintrag nicht im sichtbaren Bereich, wird die Liste gescrollt.
     @discardableResult
     private func open(_ app: XCUIApplication, _ id: String) -> Bool {
-        let e = sidebar(app, id)
         #if os(iOS)
         // iPhone: die Seitenleiste ist die Wurzel des Navigationsstapels – bei Bedarf zurück
         var backs = 0
-        while !e.exists && backs < 3 { back(app); backs += 1 }
+        while !sidebar(app, id).exists && backs < 3 { back(app); backs += 1 }
         #endif
-        guard e.waitForExistence(timeout: 5) else { return false }
+        let target = sidebar(app, id)
+        guard target.waitForExistence(timeout: 5) else { return false }
+        return tapScrolling(app, target)
+    }
+
+    private func tapScrolling(_ app: XCUIApplication, _ e: XCUIElement) -> Bool {
         var tries = 0
         while !e.isHittable && tries < 6 {
             let list = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.outlines.firstMatch
