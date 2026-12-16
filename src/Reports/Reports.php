@@ -88,6 +88,13 @@ final class Reports
             FROM pipeline_stages s JOIN pipelines pl ON pl.tenant_id = s.tenant_id AND pl.id = s.pipeline_id AND pl.is_default = 1
             LEFT JOIN opportunities x ON x.stage_id = s.id AND $w
             WHERE s.tenant_id = ? GROUP BY s.id, s.name, s.kind, s.probability, s.position ORDER BY s.position", [...$p, $c->tenantId()]);
+        $toInt = static fn(array $rows, array $cols) => array_map(static function (array $r) use ($cols) {
+            foreach ($cols as $k) {
+                $r[$k] = (int)round((float)($r[$k] ?? 0));
+            }
+            return $r;
+        }, $rows);
+        $pipeline = $toInt($pipeline, ['id', 'probability', 'position', 'n', 'amount', 'weighted']);
         $open = array_values(array_filter($pipeline, fn($s) => $s['kind'] === 'open'));
         $forecast = [];
         for ($i = 0; $i < 6; $i++) {
@@ -98,7 +105,7 @@ final class Reports
                 FROM opportunities x JOIN pipeline_stages s ON s.tenant_id = x.tenant_id AND s.id = x.stage_id AND s.kind = 'open'
                 WHERE $w AND x.expected_close_date IS NOT NULL GROUP BY SUBSTR(COALESCE(x.expected_close_date, ''), 1, 7)", $p) as $r) {
             if (isset($forecast[$r['m']])) {
-                $forecast[$r['m']] = ['month' => $r['m'], 'amount' => (int)$r['amount'], 'weighted' => (int)$r['weighted'], 'n' => (int)$r['n']];
+                $forecast[$r['m']] = ['month' => $r['m'], 'amount' => (int)$r['amount'], 'weighted' => (int)round((float)$r['weighted']), 'n' => (int)$r['n']];
             }
         }
         $closed = $db->one("SELECT SUM(CASE WHEN s.kind = 'won' THEN 1 ELSE 0 END) AS won, SUM(CASE WHEN s.kind = 'lost' THEN 1 ELSE 0 END) AS lost,
@@ -122,6 +129,7 @@ final class Reports
                      [$c->tenantId(), substr($from, 0, 7), substr($to, 0, 7)]) as $r) {
             $targets[(int)$r['user_id']] = (int)$r['amount'];
         }
+        $byOwner = $toInt($byOwner, ['won_amount', 'won_n', 'open_amount', 'weighted']);
         foreach ($byOwner as &$o) {
             $o['target'] = $targets[(int)$o['user_id']] ?? null;
             $o['attainment'] = $o['target'] ? (int)$o['won_amount'] / $o['target'] : null;

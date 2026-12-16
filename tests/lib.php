@@ -46,6 +46,8 @@ final class Env
     public Db $db;
     public array $cfg;
     public string $dir;
+    private ?string $mysqlDb = null;
+    private array $mysql = [];
 
     public function __construct()
     {
@@ -54,6 +56,15 @@ final class Env
         $cfg = crmini_config('/nonexistent');
         $cfg['env'] = 'test';
         $cfg['db']['dsn'] = 'sqlite:' . $this->dir . '/test.sqlite';
+        // Optional gegen MariaDB/MySQL testen (CI): CRMINI_TEST_MYSQL="host;port;user;pass" → eigene Datenbank je Test
+        if ($my = getenv('CRMINI_TEST_MYSQL')) {
+            [$host, $port, $user, $pass] = explode(';', $my) + [null, '3306', 'root', ''];
+            $this->mysqlDb = 'crmini_t_' . bin2hex(random_bytes(5));
+            $root = new \PDO("mysql:host=$host;port=$port", $user, $pass);
+            $root->exec("CREATE DATABASE {$this->mysqlDb} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+            $this->mysql = [$host, $port, $user, $pass];
+            $cfg['db'] = ['dsn' => "mysql:host=$host;port=$port;dbname={$this->mysqlDb};charset=utf8mb4", 'user' => $user, 'pass' => $pass];
+        }
         $cfg['storage'] = $this->dir;
         $cfg['url'] = 'https://crm.example.org';
         $cfg['start']['admin_email'] = 'martin@beratung.test-mail.de';
@@ -138,6 +149,10 @@ final class Env
 
     public function __destruct()
     {
+        if ($this->mysqlDb) {
+            [$host, $port, $user, $pass] = $this->mysql;
+            (new \PDO("mysql:host=$host;port=$port", $user, $pass))->exec("DROP DATABASE IF EXISTS {$this->mysqlDb}");
+        }
         exec('rm -r ' . escapeshellarg($this->dir));
     }
 }

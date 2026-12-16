@@ -114,16 +114,25 @@ final class ApiController
     {
         $db = $c->db();
         $tid = $c->tenantId();
-        $stages = $db->all('SELECT s.id, s.pipeline_id, s.name, s.position, s.probability, s.kind FROM pipeline_stages s WHERE s.tenant_id = ? ORDER BY s.pipeline_id, s.position', [$tid]);
+        $int = static fn(array $rows, array $cols) => array_map(static function (array $r) use ($cols) {
+            foreach ($cols as $k) {
+                if (array_key_exists($k, $r) && $r[$k] !== null) {
+                    $r[$k] = (int)$r[$k];
+                }
+            }
+            return $r;
+        }, $rows);
+        $stages = $int($db->all('SELECT s.id, s.pipeline_id, s.name, s.position, s.probability, s.kind FROM pipeline_stages s WHERE s.tenant_id = ? ORDER BY s.pipeline_id, s.position', [$tid]),
+            ['id', 'pipeline_id', 'position', 'probability']);
+        $pipelines = $int($db->all('SELECT id, name, is_default FROM pipelines WHERE tenant_id = ? ORDER BY is_default DESC, name', [$tid]), ['id', 'is_default']);
         return Response::json([
-            'pipelines' => array_map(fn($p) => $p + ['stages' => array_values(array_filter($stages, fn($s) => $s['pipeline_id'] === $p['id']))],
-                $db->all('SELECT id, name, is_default FROM pipelines WHERE tenant_id = ? ORDER BY is_default DESC, name', [$tid])),
-            'members' => $db->all("SELECT u.id, u.name, u.email FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = ? AND m.status = 'active' AND u.status = 'active' ORDER BY u.name", [$tid]),
-            'teams' => $db->all('SELECT id, name FROM teams WHERE tenant_id = ? ORDER BY name', [$tid]),
-            'areas' => $db->all('SELECT id, name, kind FROM areas WHERE tenant_id = ? ORDER BY position, name', [$tid]),
-            'templates' => $db->all('SELECT id, name, subject FROM message_templates WHERE tenant_id = ? ORDER BY name', [$tid]),
-            'segments' => $db->all('SELECT id, name, entity FROM segments WHERE tenant_id = ? ORDER BY name', [$tid]),
-            'sla' => $db->all('SELECT priority, first_response_minutes, resolution_minutes FROM sla_policies WHERE tenant_id = ?', [$tid]),
+            'pipelines' => array_map(fn($p) => $p + ['stages' => array_values(array_filter($stages, fn($s) => $s['pipeline_id'] === $p['id']))], $pipelines),
+            'members' => $int($db->all("SELECT u.id, u.name, u.email FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = ? AND m.status = 'active' AND u.status = 'active' ORDER BY u.name", [$tid]), ['id']),
+            'teams' => $int($db->all('SELECT id, name FROM teams WHERE tenant_id = ? ORDER BY name', [$tid]), ['id']),
+            'areas' => $int($db->all('SELECT id, name, kind FROM areas WHERE tenant_id = ? ORDER BY position, name', [$tid]), ['id']),
+            'templates' => $int($db->all('SELECT id, name, subject FROM message_templates WHERE tenant_id = ? ORDER BY name', [$tid]), ['id']),
+            'segments' => $int($db->all('SELECT id, name, entity FROM segments WHERE tenant_id = ? ORDER BY name', [$tid]), ['id']),
+            'sla' => $int($db->all('SELECT priority, first_response_minutes, resolution_minutes FROM sla_policies WHERE tenant_id = ?', [$tid]), ['first_response_minutes', 'resolution_minutes']),
             'enums' => Registry::ENUMS,
         ]);
     }
