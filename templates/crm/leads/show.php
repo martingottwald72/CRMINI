@@ -48,3 +48,4 @@ if ($canConvert) {
   </aside>
 </div>
 <?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'lead', 'id' => (int)$row['id'], 'row' => $row]) ?>
+<?= $view->partial('partials/privacy', ['c' => $c, 'kind' => 'lead', 'row' => $row]) ?>

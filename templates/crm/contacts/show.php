@@ -14,3 +14,4 @@
   </aside>
 </div>
 <?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'contact', 'id' => (int)$row['id'], 'row' => $row]) ?>
+<?= $view->partial('partials/privacy', ['c' => $c, 'kind' => 'contact', 'row' => $row]) ?>

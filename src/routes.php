@@ -66,6 +66,8 @@ return static function (App $app): void {
         $app->route('GET', "$t/$path/{id}/edit", [$ctl, 'edit'], ['perm' => "$res.update"]);
         $app->route('POST', "$t/$path/{id}", [$ctl, 'update'], ['perm' => "$res.update"]);
     }
+    $app->route('GET', "$t/privacy/{kind}/{id}/export", [\App\Web\PrivacyController::class, 'export'], ['perm' => 'privacy.admin']);
+    $app->route('POST', "$t/privacy/{kind}/{id}/anonymize", [\App\Web\PrivacyController::class, 'anonymize'], ['perm' => 'privacy.admin']);
     $app->route('POST', "$t/files", [\App\Web\AttachmentController::class, 'upload']);
     $app->route('GET', "$t/files/{id}", [\App\Web\AttachmentController::class, 'download']);
     $app->route('POST', "$t/files/{id}/delete", [\App\Web\AttachmentController::class, 'delete']);

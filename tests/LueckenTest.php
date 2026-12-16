@@ -225,4 +225,43 @@ return [
         T::ok(!is_file($env->dir . "/files/$t/" . $a['storage_key']), 'Datei entfernt');
         T::eq(404, $br->get("/t/alpha/files/{$a['id']}")->status, 'nicht mehr abrufbar');
     },
+
+    'DSGVO: Auskunft über alle Datensätze der Person, Anonymisierung, Widerspruch bleibt, nur mit Recht' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $k = lk_contact($env, $t, ['first_name' => 'Petra', 'last_name' => 'Privat', 'email' => 'petra@privat-mail.de', 'phone' => '0171 999', 'owner_user_id' => $admin]);
+        $l = $env->lead($t, 'Anfrage Petra', $admin);
+        $db->run("UPDATE leads SET email = 'Petra@privat-mail.de', notes = 'mag Segeln' WHERE id = ?", [$l]);
+        Consent::set($db, $t, $k, null, 'granted', 'Messe', $admin);
+        $case = App\Service\Cases::create($db, $t, $admin, ['subject' => 'Rückfrage', 'contact_id' => $k, 'requester_email' => 'petra@privat-mail.de', 'requester_name' => 'Petra', 'owner_user_id' => $admin]);
+        $br = $env->browser();
+        $br->login('berater@alpha.de');
+        T::eq(403, $br->get("/t/alpha/privacy/contact/$k/export")->status, 'ohne Recht verweigert');
+        $br->login('chef@alpha.de');
+        $r = $br->get("/t/alpha/privacy/contact/$k/export");
+        T::eq(200, $r->status, 'Auskunft');
+        T::contains('attachment', $r->headers['Content-Disposition'], 'als Datei');
+        $j = json_decode($r->body, true);
+        T::eq(1, count($j['kontakte']), 'Kontakt');
+        T::eq(1, count($j['leads']), 'Lead mit gleicher Adresse einbezogen');
+        T::eq('mag Segeln', $j['leads'][0]['notes'], 'Notiz enthalten');
+        T::ok(count($j['einwilligungen']) >= 1 && count($j['tickets']) === 1, 'Einwilligungen und Tickets enthalten');
+        $br->post("/t/alpha/privacy/contact/$k/anonymize", ['confirm' => 'falsch']);
+        T::eq('petra@privat-mail.de', $db->value('SELECT email FROM contacts WHERE id = ?', [$k]), 'ohne Bestätigung nichts gelöscht');
+        T::eq(303, $br->post("/t/alpha/privacy/contact/$k/anonymize", ['confirm' => 'ANONYMISIEREN'])->status, 'anonymisiert');
+        $row = $db->one('SELECT * FROM contacts WHERE id = ?', [$k]);
+        T::ok($row['email'] === null && $row['phone'] === null && $row['first_name'] === '' && $row['anonymized_at'] !== null, 'Kontaktdaten entfernt');
+        $lead = $db->one('SELECT * FROM leads WHERE id = ?', [$l]);
+        T::ok($lead['email'] === null && $lead['notes'] === null, 'Lead mit gleicher Adresse ebenfalls');
+        T::eq(null, $db->value('SELECT requester_email FROM cases WHERE id = ?', [$case]), 'Ticket ohne Personenbezug');
+        T::eq('Rückfrage', $db->value('SELECT subject FROM cases WHERE id = ?', [$case]), 'Ticket selbst bleibt');
+        T::eq(1, (int)$db->value('SELECT COUNT(*) FROM suppressions WHERE tenant_id = ? AND email_hash = ?', [$t, hash('sha256', 'petra@privat-mail.de')]), 'Widerspruch als Prüfsumme');
+        T::eq(0, (int)$db->value("SELECT COUNT(*) FROM contacts WHERE email LIKE '%privat-mail%' OR last_name = 'Privat'"), 'kein Klartext mehr');
+        // fremder Mandant
+        $bb = $env->browser();
+        $bb->login('chef@beta.de');
+        $k2 = lk_contact($env, $t, ['email' => 'zweite@privat-mail.de', 'owner_user_id' => $admin]);
+        T::eq(404, $bb->get("/t/beta/privacy/contact/$k2/export")->status, 'fremder Mandant 404');
+        T::eq(404, $bb->post("/t/beta/privacy/contact/$k2/anonymize", ['confirm' => 'ANONYMISIEREN'])->status, 'fremder Mandant 404');
+    },
 ];
