@@ -120,9 +120,23 @@ final class SyncService
         $missing = array_diff($ids, array_map('intval', $seen));
         if ($missing) {
             // Tombstones: gelöscht oder nicht (mehr) sichtbar – UUID nur, wenn Datensatz zu diesem Mandanten gehört
-            foreach ($this->db->all("SELECT uuid FROM {$spec['table']} WHERE tenant_id = ? AND id IN (" . Db::placeholders(count($missing)) . ')', [$this->tid, ...$missing]) as $r) {
+            $gone = [];
+            foreach ($this->db->all("SELECT id, uuid FROM {$spec['table']} WHERE tenant_id = ? AND id IN (" . Db::placeholders(count($missing)) . ')', [$this->tid, ...$missing]) as $r) {
                 if ($r['uuid']) {
                     $out[] = ['resource' => $res, 'id' => $r['uuid'], 'deleted' => true];
+                    $gone[] = (int)$r['id'];
+                }
+            }
+            // Abhängige Datensätze (Ticketnachrichten, Kampagnenteilnehmer) verschwinden mit dem Elterndatensatz vom Gerät
+            foreach ($gone ? Registry::TABLES : [] as $child => $ctable) {
+                $cspec = Registry::spec($child);
+                if (($cspec['parent'][1] ?? null) !== $res) {
+                    continue;
+                }
+                $col = $cspec['parent'][0];
+                foreach ($this->db->all("SELECT uuid FROM $ctable WHERE tenant_id = ? AND $col IN (" . Db::placeholders(count($gone)) . ') AND uuid IS NOT NULL',
+                    [$this->tid, ...$gone]) as $r) {
+                    $out[] = ['resource' => $child, 'id' => $r['uuid'], 'deleted' => true];
                 }
             }
         }
@@ -418,6 +432,9 @@ final class SyncService
                 $f['status'] ??= 'new';
                 break;
             case 'activity':
+                if (!empty($f['assignee_user_id']) && (int)$f['assignee_user_id'] !== $this->uid && $this->authz->scope('activity', 'assign') === 0) {
+                    throw new HttpException(403, 'Für das Zuweisen fehlt die Berechtigung.');
+                }
                 if (empty($f['done_at']) && ($f['type'] ?? '') === 'note') {
                     $f['done_at'] = $now;
                 }
@@ -470,6 +487,11 @@ final class SyncService
                     }
                 }
                 break;
+            case 'activity':
+                if (array_key_exists('assignee_user_id', $f) && (int)$f['assignee_user_id'] !== (int)$row['assignee_user_id'] && !$this->authz->can('activity', 'assign', $row)) {
+                    throw new HttpException(403, 'Für das Zuweisen fehlt die Berechtigung.');
+                }
+                break;
             case 'case':
                 if (array_key_exists('assignee_user_id', $f) && (int)$f['assignee_user_id'] !== (int)$row['assignee_user_id'] && !$this->authz->can('case', 'assign', $row)) {
                     throw new HttpException(403, 'Für das Zuweisen fehlt die Berechtigung.');
@@ -501,6 +523,12 @@ final class SyncService
                 }
                 break;
             case 'campaign_member':
+                if (!Campaigns::memberVisible($this->authz, $this->tid, $row)) {
+                    throw new HttpException(404, 'Der Datensatz wurde nicht gefunden.');
+                }
+                if (!in_array($f['status'], Campaigns::MANUAL_STATUS, true)) {
+                    throw new HttpException(422, 'Dieser Status ergibt sich aus Versand, Klick, Abmeldung oder Konversion und lässt sich nicht von Hand setzen.');
+                }
                 Campaigns::setStatus($this->db, $this->tid, $id, (string)$f['status'], true, $this->uid);
                 return;
             case 'notification':

@@ -81,10 +81,17 @@ final class Messages
     public static function dispatch(Db $db, Mailer $mailer, string $baseUrl, int $limit = 100): array
     {
         $stats = ['sent' => 0, 'failed' => 0];
-        foreach ($db->all("SELECT m.*, t.is_demo, t.status AS tenant_status FROM outbound_messages m JOIN tenants t ON t.id = m.tenant_id
-                           WHERE m.status = 'queued' ORDER BY m.id LIMIT $limit") as $m) {
+        // Werbe-Mails pausierter Kampagnen bleiben in der Warteschlange und gehen erst nach dem Fortsetzen hinaus.
+        foreach ($db->all("SELECT m.*, t.is_demo, t.status AS tenant_status, c.status AS campaign_status FROM outbound_messages m
+                           JOIN tenants t ON t.id = m.tenant_id
+                           LEFT JOIN campaigns c ON c.tenant_id = m.tenant_id AND c.id = m.campaign_id
+                           WHERE m.status = 'queued' AND (m.is_marketing = 0 OR c.id IS NULL OR c.status <> 'paused') ORDER BY m.id LIMIT $limit") as $m) {
             if ((int)$m['is_demo'] === 1 || !in_array($m['tenant_status'], ['active', 'trial'], true)) {
                 $db->run("UPDATE outbound_messages SET status = 'suppressed', reason = 'Mandant versendet nicht' WHERE id = ?", [$m['id']]);
+                continue;
+            }
+            if ((int)$m['is_marketing'] === 1 && in_array($m['campaign_status'], ['completed', 'cancelled'], true)) {
+                $db->run("UPDATE outbound_messages SET status = 'suppressed', reason = 'Kampagne beendet' WHERE id = ? AND status = 'queued'", [$m['id']]);
                 continue;
             }
             if ((int)$m['is_marketing'] === 1 && ($why = self::marketingBlock($db, $m))) {

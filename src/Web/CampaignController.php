@@ -229,12 +229,13 @@ final class CampaignController
     public function memberStatus(Ctx $c): Response
     {
         $camp = $c->authz()->find('campaign', $c->id(), 'update');
-        $mid = (int)$c->db()->value('SELECT id FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND id = ?', [$c->tenantId(), $camp['id'], $c->id('mid')]);
-        if (!$mid) {
+        $m = $c->db()->one('SELECT * FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND id = ?', [$c->tenantId(), $camp['id'], $c->id('mid')]);
+        if (!$m || !Campaigns::memberVisible($c->authz(), $c->tenantId(), $m)) {
             throw new HttpException(404, 'Teilnehmer nicht gefunden.');
         }
+        $mid = (int)$m['id'];
         $to = $c->req->input('status');
-        if (!in_array($to, ['responded', 'registered', 'attended', 'excluded', 'bounced'], true)) {
+        if (!in_array($to, Campaigns::MANUAL_STATUS, true)) {
             throw new HttpException(422, 'Ungültiger Status.');
         }
         Campaigns::setStatus($c->db(), $c->tenantId(), $mid, $to, true, $c->userId());
@@ -249,6 +250,9 @@ final class CampaignController
         $c->authz()->require('opportunity.create');
         $tid = $c->tenantId();
         $m = $c->db()->one('SELECT * FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND id = ?', [$tid, $camp['id'], $c->id('mid')]) ?? throw new HttpException(404, 'Teilnehmer nicht gefunden.');
+        if (!Campaigns::memberVisible($c->authz(), $tid, $m)) {
+            throw new HttpException(404, 'Teilnehmer nicht gefunden.');
+        }
         if ($m['converted_opportunity_id']) {
             return $c->redirect($c->t('/opportunities/' . $m['converted_opportunity_id']));
         }

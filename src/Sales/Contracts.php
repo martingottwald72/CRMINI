@@ -61,7 +61,25 @@ final class Contracts
         return $c['end_date'] ? (new \DateTimeImmutable($c['end_date']))->modify('-' . (int)$c['notice_period_days'] . ' days')->format('Y-m-d') : null;
     }
 
-    public static function cancel(Db $db, int $tid, array $c, ?int $actor, string $reason, bool $immediate = false): void
+    /**
+     * Wirksames Ende einer ordentlichen Kündigung: Ist die Kündigungsfrist zum laufenden Laufzeitende verstrichen,
+     * endet ein automatisch verlängernder Vertrag erst zum nächsten (ggf. übernächsten) Laufzeitende.
+     */
+    public static function effectiveEnd(array $c, ?string $today = null): ?string
+    {
+        $today ??= gmdate('Y-m-d');
+        $end = $c['end_date'] ?: null;
+        if ($end === null || (int)$c['auto_renew'] !== 1 || (int)$c['renewal_term_months'] < 1) {
+            return $end;
+        }
+        for ($i = 0; $i < 600 && $today > self::noticeDeadline(['end_date' => $end] + $c); $i++) {
+            $end = (new \DateTimeImmutable($end))->modify('+' . (int)$c['renewal_term_months'] . ' months')->format('Y-m-d');
+        }
+        return $end;
+    }
+
+    /** @return string|null Datum, zu dem der Vertrag endet */
+    public static function cancel(Db $db, int $tid, array $c, ?int $actor, string $reason, bool $immediate = false): ?string
     {
         if (!in_array($c['status'], ['active', 'draft'], true)) {
             throw new HttpException(422, 'Nur aktive Verträge können gekündigt werden.');
@@ -70,13 +88,15 @@ final class Contracts
             throw new HttpException(422, 'Bitte einen Kündigungsgrund angeben.');
         }
         $now = utc_now();
+        $end = $immediate ? gmdate('Y-m-d') : self::effectiveEnd($c);
         $n = $db->run('UPDATE contracts SET status = ?, cancelled_at = ?, cancel_reason = ?, auto_renew = 0, end_date = ?, version = version + 1, updated_at = ?
             WHERE tenant_id = ? AND id = ? AND version = ?', [$immediate ? 'cancelled' : 'notice_given', $now, mb_substr($reason, 0, 190),
-            $immediate ? gmdate('Y-m-d') : $c['end_date'], $now, $tid, $c['id'], $c['version']])->rowCount();
+            $end, $now, $tid, $c['id'], $c['version']])->rowCount();
         if ($n !== 1) {
             throw new HttpException(409, 'Der Vertrag wurde zwischenzeitlich geändert. Bitte neu laden.');
         }
         Events::emit($db, $tid, $actor, 'contract.cancelled', 'contract', (int)$c['id']);
+        return $end;
     }
 
     /**

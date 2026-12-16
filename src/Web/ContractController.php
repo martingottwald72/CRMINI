@@ -98,7 +98,7 @@ final class ContractController
     {
         $x = $c->authz()->find('contract', $c->id(), 'update');
         try {
-            Contracts::cancel($c->db(), $c->tenantId(), $x, $c->userId(), $c->req->input('cancel_reason'), $c->req->input('immediate') === '1');
+            $end = Contracts::cancel($c->db(), $c->tenantId(), $x, $c->userId(), $c->req->input('cancel_reason'), $c->req->input('immediate') === '1');
         } catch (HttpException $e) {
             if ($e->status !== 422) {
                 throw $e;
@@ -106,7 +106,8 @@ final class ContractController
             return $this->show($c, $e->getMessage());
         }
         Support::audit($c, 'contract.cancelled', 'contract', (int)$x['id']);
-        $c->flash('success', 'Kündigung erfasst.');
+        $late = $end !== null && $x['end_date'] && $end !== $x['end_date'] && $c->req->input('immediate') !== '1';
+        $c->flash('success', 'Kündigung erfasst' . ($end ? ', Vertragsende ' . fmt_date($end) : '') . ($late ? ' (Kündigungsfrist zum ' . fmt_date($x['end_date']) . ' war verstrichen)' : '') . '.');
         return $c->redirect($c->t('/contracts/' . $x['id']));
     }
 

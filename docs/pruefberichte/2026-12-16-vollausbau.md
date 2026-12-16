@@ -79,3 +79,71 @@ Die Implementierung hat alle Befunde behoben; die Angriffsskripte der Prüfung (
 | 16 DOI per GET | Bestätigung per Knopf (POST); GET zeigt nur die Seite. KB-Aufrufzähler per GET bleibt (unkritisch) |
 
 Ergebnis: `php bin/console test` 65 bestanden (645 Prüfungen) auf SQLite **und** MariaDB 10.11.
+
+## Zweite unabhängige Prüfung (Endstand)
+
+Geprüfter Stand: Branch `crm-vollausbau`, HEAD `982ce79` (Behebungen in `74fe651`, danach nur CI/App-Build). Umgebung: PHP 8.3.6, SQLite, MariaDB 10.11 lokal. Rolle: Qualität und Release (unabhängig, behebt nichts). Neue Skripte nur unter `/tmp/qa2` (`attack2.php` Q1–Q6, `attack3.php` Q7–Q8), nicht im Repo.
+
+### Ausgeführt
+| Befehl | Ergebnis |
+| --- | --- |
+| `php bin/console lint` | 166 Dateien, 0 Fehler |
+| `php bin/console test` (SQLite) | 65 bestanden, 0 fehlgeschlagen, 645 Prüfungen |
+| `CRMINI_TEST_MYSQL="127.0.0.1;3306;crm;crm-test-pw" php bin/console test` | 65 bestanden, 0 fehlgeschlagen, 645 Prüfungen |
+| `php /tmp/qa/attack.php` (SQLite und MariaDB) | P1–P15: 15 × „nicht reproduzierbar“, 0 bewiesen (P15 nur Code-Analyse) |
+| `php /tmp/qa/iso.php` (SQLite und MariaDB) | alle Fremdmandanten-Zugriffe 404, Inbound fremdes Secret 404, Beta-Daten unverändert |
+| `php /tmp/qa2/attack2.php` (SQLite und MariaDB) | Q1–Q4, Q6 bewiesen; Q5 Positivprüfung DOI bestanden |
+| `php /tmp/qa2/attack3.php` (SQLite und MariaDB) | Q7, Q8 bewiesen |
+
+Ergebnisse auf beiden Datenbanken identisch.
+
+### Nachprüfung der 16 Behebungen (Code + Skripte)
+Alle 16 Befunde sind im geprüften Umfang behoben; P1–P15 nicht mehr reproduzierbar. Im Einzelnen geprüft:
+- `Consent::set` (neue Signatur mit `$liftSuppression`, Rückgabe bool): alle Aufrufer geprüft (ContactController, Forms, Importer, Messages::unsubscribe, DemoData). Aufheben der Sperrliste nur bei `Double-Opt-In bestätigt`. Rest: ContactController wertet die Rückgabe nicht aus (Q6).
+- `is_marketing`: gesetzt in `Messages::queue` für alle Pfade; Werbe-Pfade (Kampagnenschritt, Workflow `send_email`) laufen über `queueTemplate(…, marketing=true)`; `dispatch` prüft Sperrliste, Einwilligung, `do_not_contact`, Löschung vor dem Versand; Abmeldung unterdrückt wartende Werbe-Mails. DOI-, Ticket- und Umfrage-Mails bleiben bewusst nicht-werblich.
+- `Support::visible`: Scope-Prüfung + `scopeSql` mit Mandant; in Ticket- und Vertragsdetail für alle Bezüge genutzt.
+- `Campaigns::stats(…, $oppScope)`: alle vier Aufrufer (Kampagnenliste, -detail, Marketingbericht, API-Stats) übergeben den Chancen-Sichtbereich. Leads/Teilnehmerzahlen bleiben kampagnenweit (Kampagne selbst ist sichtbar) – vertretbar.
+- Inbound: Absender muss Anfragende oder Kontakt-E-Mail sein, sonst neues Ticket. Restrisiko gefälschter `From`-Header bleibt (nur mit bekannter Adresse + Nummer; vermutet, nicht weiter behandelt).
+- DOI per POST: GET zeigt nur Knopf, POST ohne CSRF → 419 ohne Wirkung, POST mit CSRF bestätigt und hebt Sperrliste auf (Q5, bewiesen).
+- Kampagnenstatus API: `status` nicht schreibbar; `/activate` verlangt `marketing.send`, Status planned/paused und Schritte.
+- Workflow „Feld setzen“ Status: Lead/Ticket über Übergangstabellen, Teilnehmer über `setStatus`.
+
+### Neue Befunde
+
+| # | Schwere | Ort | Befund | Nachweis | Vorschlag |
+| --- | --- | --- | --- | --- | --- |
+| Q1 | Mittel | `src/Sync/SyncService.php:355` (nur Mandantsprüfung), `:424`; Registry `activity.write` | Gleiche Lücke wie Befund 6, aber für Aufgaben: API/Sync erlaubt `assignee_user_id` bei Anlage und Änderung ohne `activity.assign`. Web (`ActivityController:64`) ignoriert die Zuweisung ohne dieses Recht. Betrifft Standardrollen Marketing und Service. | **Bewiesen**: Marketing (`activity.assign`=0) → `POST /api/v1/activities` mit Chef als Zuständigem 201, Zuständig=Chef; Web-POST gleicher Fall → Zuständig=selbst; `PATCH` → Zuständigkeit auf Service-Nutzer geändert (200). | In `create`/`update` für `activity` wie bei `case` `assign` prüfen (fremde Zuständigkeit nur mit `can('activity','assign')`); Regressionstest. |
+| Q2 | Mittel | `src/Reports/Reports.php:251–256` (Kundenbericht „gefährdete Kunden“) | Unterabfragen zählen Tickets, Verträge (`notice_given`) und NPS-Werte der sichtbaren Firmen ohne Sichtbereich von `case`/`contract`/`contact`. Verstößt gegen Regel 2 („Kennzahlen nie mehr, als die Person sehen darf“). | **Bewiesen**: Marketing hat `case.read`=0, Bericht `customers` (API) liefert `at_risk` mit `urgent_cases=1` für ein dringendes Ticket des Chefs. | Unterabfragen mit `scopeSql('case'|'contract','read')` bzw. NPS nur über sichtbare Kontakte; Test mit Rolle ohne `case.read`. |
+| Q3 | Mittel | `src/Sync/SyncService.php:113–131` (`changesFor`), Registry `parent` für `case_message`/`campaign_member` | Sync-Delta bei Rechteverlust: Der Elterndatensatz (Ticket) geht als Tombstone hinaus, die Kinddatensätze (Nachrichten) ändern sich nicht und werden nie zurückgezogen. Die App (`apple/CRMini/Data/Repository.swift:160–165`) löscht Kinder bei Eltern-Tombstone nicht → Nachrichtentexte bleiben offline auf dem Gerät. Widerspricht `docs/synchronisation.md` (nicht mehr sichtbare Datensätze → Tombstone). Gilt analog für Kampagnenteilnehmer. | **Bewiesen** (Server): Berater synchronisiert Ticket + Notiz; Ticket an anderes Team/Person → Delta: Ticket-Tombstone 1, Nachrichten-Tombstones 0; Server verweigert die Nachricht direkt (404). Verbleib auf dem Gerät: Code-Analyse der App (nicht ausgeführt). | Bei Tombstone eines Elternteils Tombstones der Kinder mitsenden (oder Client löscht Kinder per `parent`), Test „Sichtverlust Ticket → Nachrichten-Tombstones“. |
+| Q4 | Niedrig | `src/Web/CampaignController.php:229–240`, `src/Sync/SyncService.php:504`, Registry `campaign_member` | Befund 8 nur in der Oberfläche behoben: maskierte Teilnehmer lassen sich per Web-POST weiter ändern; API setzt beliebige Teilnehmerstatus (z. B. `converted`, `planned` nach `excluded`), Web nur fünf erlaubte. API-Liste liefert maskierte Teilnehmer (nur UUIDs). | **Bewiesen**: Teilnehmer im Web „nicht in Ihrem Sichtbereich“, Web-POST 303 → `attended`; `PATCH /api/v1/campaign-members/{uuid}` `converted` → 200, Status `converted` (verfälscht Konversionskennzahl). | Gleiche Positivliste wie Web in API; Statusänderung nur bei sichtbarer Person. |
+| Q5 | – | `src/Web/PublicController.php`, `templates/public/confirm.php` | DOI per POST (Positivprüfung) | Bestanden (siehe oben). | – |
+| Q6 | Niedrig | `src/Crm/ContactController.php:119–121` | Manuelle Einwilligung für abgemeldete Adresse wird korrekt blockiert (Protokoll „blocked“), die Seite meldet aber „Einwilligung erfasst.“ | **Bewiesen**: Einwilligung bleibt `revoked`, Flash „Einwilligung erfasst.“ | Rückgabewert auswerten, Hinweis „Abmeldung liegt vor – nur per Double-Opt-In aufhebbar“. |
+| Q7 | Mittel | `src/Sales/Contracts.php:64–80` (`cancel`) | Ordentliche Kündigung nach Ablauf der Kündigungsfrist beendet den Vertrag trotzdem zum laufenden Laufzeitende (Frist wird nicht geprüft, `auto_renew` wird 0). Fachlich müsste die Kündigung erst zum nächsten Laufzeitende wirken (oder abgelehnt/als Sonderkündigung gekennzeichnet werden). Gilt für Web und API (`status=notice_given`). | **Bewiesen**: Vertrag Ende +30 Tage, Frist 90 Tage (bis 17.10.2026 abgelaufen) → Kündigung 303, `notice_given`, Ende unverändert; `daily` am Tag nach Ende → `cancelled`. | Bei abgelaufener Frist Ende auf nächstes Laufzeitende verschieben (mit Hinweis) oder nur mit ausdrücklicher Option „außerordentlich“; Test. |
+| Q8 | Mittel | `src/Marketing/Messages.php:81–95` (`dispatch`), `src/Web/CampaignController.php:128ff.` (Status) | Pausieren/Abschließen/Abbrechen einer Kampagne stoppt bereits eingereihte Werbe-Mails nicht. `dispatch` verarbeitet 100 je Lauf, `processDue` reiht bis 500 ein → Rest geht nach dem Pausieren hinaus. | **Bewiesen**: 150 Teilnehmer, 1. tick: 100 versendet, 50 wartend; Pausieren 303 → `paused`; 2. tick: weitere 50 versendet. | Beim Statuswechsel weg von `active` wartende Mails der Kampagne zurückstellen bzw. in `dispatch` Kampagnenstatus prüfen; Test. |
+
+Weitere Beobachtungen (ohne Einstufung, nicht bewiesen): Kampagnenschritt „Lead-Status setzen“ (`Campaigns.php:177`) umgeht die Lead-Übergangstabelle (nur `converted` ausgenommen); `formConfirmShow` prüft Mandantenstatus und 14-Tage-Ablauf nicht (POST lehnt Ablauf ab); DOI-Mails gehen auch an Adressen auf der Sperrliste (nutzerausgelöst, nicht werblich); Vertriebsbericht zeigt Ziele anderer Personen, sobald eine ihrer Chancen sichtbar ist; offene Punkte aus der ersten Prüfung (Tick-Lock nicht atomar, `timeTriggers` LIMIT 500, globaler Snapshot-Cursor) unverändert.
+
+### Ohne neuen Befund geprüft
+- REST `list/get/write` für alle 16 Ressourcen: Liste/Einzelabruf über `visibleWhere` (Eltern-Sichtbereich für Kinder), Schreiben nur Registry-Positivliste, Verweise nur sichtbare UUIDs, Lead-/Ticket-/Phasen-/Vertragsstatus über Fachlogik, `case_message` nur mit `case.update`, Fachaktionen (`reply`, `enroll`, `activate`, `stats`, `convert`) mit Lese- und Aktionsrecht.
+- Kampagnenablauf `processDue` nur für `active` (pausiert/abgeschlossen: keine neuen Schritte), Teilnehmer in Endstatus übersprungen.
+- Verträge: Auto-Verlängerung nur `active` + `auto_renew`, Ablauf/Kündigung idempotent; Vertragsbericht über `scopeSql('contract')`.
+- Templates: Roh-Ausgaben (`sub`/`actions` der Seitenköpfe, Partials, Layout) setzen Nutzerdaten durchgehend über `e()` zusammen; keine ungeprüfte Ausgabe gefunden.
+
+### Freigabeempfehlung
+**Aus Qualitätssicht noch nicht freigabefähig.** Kein Blocker, kein Mandanten-Isolationsfehler, alle 16 ursprünglichen Befunde behoben. Es bleiben aber drei bewiesene Rechte- und Sichtbereichslücken (Q1–Q3, gleiche Klasse wie die behobenen Befunde 6, 9 und die Sync-Zusage) sowie zwei fachliche Fehler mit Außenwirkung (Q7 Vertragsende, Q8 Versand nach Pausieren). Empfehlung: Q1–Q3, Q7, Q8 mit Regressionstests beheben, danach erneute kurze Nachprüfung; Q4 und Q6 können folgen. UI-Zustände/Tastatur/360 px, native App und `release:build` wurden auch in dieser Prüfung nicht geprüft.
+
+## Behebung der zweiten Prüfung (16.12.2026)
+
+| # | Behebung | Regressionstest |
+| --- | --- | --- |
+| Q1 | `SyncService::create/update`: Zuständigkeit für Aufgaben nur mit `activity.assign` (sonst 403) | `ReviewFindings2Test` Q1 |
+| Q2 | Kundenbericht „gefährdete Kunden“: Tickets, Verträge und NPS nur im Sichtbereich (`scopeSql`) | Q2 |
+| Q3 | Delta: Löschvermerk des Elterndatensatzes erzeugt Löschvermerke für abhängige Datensätze (Ticketnachrichten, Kampagnenteilnehmer) | Q3 |
+| Q4 | `Campaigns::MANUAL_STATUS` gilt für Web und API; Teilnehmer außerhalb des Sichtbereichs → 404 (auch bei „In Chance umwandeln“) | Q4 |
+| Q6 | Kontakt-Einwilligung: Rückgabewert von `Consent::set` ausgewertet, klare Fehlermeldung bei Abmeldung | Q6 |
+| Q7 | `Contracts::effectiveEnd`: verspätete ordentliche Kündigung endet zum nächsten Laufzeitende; Meldung nennt das Ende | Q7 |
+| Q8 | `Messages::dispatch`: Werbe-Mails pausierter Kampagnen bleiben in der Warteschlange, bei abgeschlossener/abgebrochener Kampagne verworfen | Q8 |
+
+Vermutete Punkte: Vertriebsbericht hängt Ziele nur an Personen, deren Chancen ohnehin sichtbar sind – kein Leck. Bestätigungsmail an gesperrte Adresse ist gewollt (Person fordert selbst per Formular an). Offen und als niedrig eingestuft: gefälschte `From`-Adresse bei Inbound (Ticketnummer + Absender nötig), Kampagnenschritt „Lead-Status setzen“ ohne Übergangstabelle, Frist/Mandantenstatus auf der Bestätigungsseite (nur Anzeige; Bestätigen prüft beides).
+
+Nachweis: Skripte der Prüfung (`attack2.php`, `attack3.php`) – Q1–Q4, Q6–Q8 nicht mehr reproduzierbar. `php bin/console test`: 72 bestanden, 674 Prüfungen auf SQLite und MariaDB 10.11.

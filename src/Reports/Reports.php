@@ -248,11 +248,16 @@ final class Reports
             JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id AND $cw
             WHERE $ow GROUP BY co.id, co.name ORDER BY revenue DESC LIMIT 10", [...$cp, ...$op]);
         // Gefährdete Kunden: gekündigt, kritische Bewertung oder offene dringende Tickets
+        // Jede Teilzahl nur aus dem eigenen Sichtbereich (Tickets, Verträge, Bewertungen sichtbarer Kontakte)
+        [$csw, $csp] = $c->authz()->scopeSql('case', 'read', 'cs');
+        [$ctw, $ctp] = $c->authz()->scopeSql('contract', 'read', 'ct');
+        [$kw, $kp] = $c->authz()->scopeSql('contact', 'read', 'rk');
         $risk = $db->all("SELECT co.id, co.name,
-                (SELECT COUNT(*) FROM cases cs WHERE cs.tenant_id = co.tenant_id AND cs.company_id = co.id AND cs.deleted_at IS NULL AND cs.status IN ('new','open','pending') AND cs.priority IN ('high','urgent')) AS urgent_cases,
-                (SELECT MIN(r.score) FROM survey_responses r WHERE r.tenant_id = co.tenant_id AND r.company_id = co.id AND r.type = 'nps' AND r.answered_at >= ?) AS min_nps,
-                (SELECT COUNT(*) FROM contracts ct WHERE ct.tenant_id = co.tenant_id AND ct.company_id = co.id AND ct.deleted_at IS NULL AND ct.status = 'notice_given') AS notice
-            FROM companies co WHERE $cw AND co.customer_status = 'customer'", [$yearAgo, ...$cp]);
+                (SELECT COUNT(*) FROM cases cs WHERE cs.tenant_id = co.tenant_id AND cs.company_id = co.id AND cs.deleted_at IS NULL AND cs.status IN ('new','open','pending') AND cs.priority IN ('high','urgent') AND $csw) AS urgent_cases,
+                (SELECT MIN(r.score) FROM survey_responses r JOIN contacts rk ON rk.tenant_id = r.tenant_id AND rk.id = r.contact_id
+                    WHERE r.tenant_id = co.tenant_id AND r.company_id = co.id AND r.type = 'nps' AND r.answered_at >= ? AND $kw) AS min_nps,
+                (SELECT COUNT(*) FROM contracts ct WHERE ct.tenant_id = co.tenant_id AND ct.company_id = co.id AND ct.deleted_at IS NULL AND ct.status = 'notice_given' AND $ctw) AS notice
+            FROM companies co WHERE $cw AND co.customer_status = 'customer'", [...$csp, $yearAgo, ...$kp, ...$ctp, ...$cp]);
         $risk = array_values(array_filter($risk, fn($r) => (int)$r['urgent_cases'] > 0 || (int)$r['notice'] > 0 || ($r['min_nps'] !== null && (int)$r['min_nps'] <= 6)));
         $customers = (int)$db->value("SELECT COUNT(*) FROM companies co WHERE $cw AND co.customer_status = 'customer'", $cp);
         [$pw, $pp] = $c->authz()->scopeSql('project', 'read', 'x');

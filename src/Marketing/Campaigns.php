@@ -210,6 +210,20 @@ final class Campaigns
     }
 
     /** Status nur aufwärts fortschreiben (außer force), Ereignis + Scoring + Workflow. */
+    /** Status, die Nutzer von Hand setzen dürfen (Web und API); alles andere ergibt sich aus Versand, Klick, Abmeldung, Konversion. */
+    public const MANUAL_STATUS = ['responded', 'registered', 'attended', 'excluded', 'bounced'];
+
+    /** Die Person hinter einem Teilnehmer liegt im Sichtbereich des Nutzers. */
+    public static function memberVisible(\App\Authz\Authorizer $authz, int $tid, array $m): bool
+    {
+        foreach (['contact_id' => 'contact', 'lead_id' => 'lead'] as $col => $res) {
+            if ($m[$col] && !$authz->can($res, 'read', ['id' => (int)$m[$col], 'tenant_id' => $tid])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public static function setStatus(Db $db, int $tid, int $memberId, string $status, bool $force = false, ?int $actor = null): bool
     {
         $m = $db->one('SELECT * FROM campaign_members WHERE tenant_id = ? AND id = ?', [$tid, $memberId]);

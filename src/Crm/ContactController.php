@@ -116,8 +116,12 @@ final class ContactController
             $c->flash('error', 'Ohne E-Mail-Adresse kann keine Werbeeinwilligung erfasst werden.');
             return $c->redirect($c->t('/contacts/' . $row['id']));
         }
-        \App\Marketing\Consent::set($c->db(), $c->tenantId(), (int)$row['id'], null, $status, $source ?: 'manuell widerrufen', $c->userId());
-        Support::audit($c, 'contact.consent', 'contact', (int)$row['id'], ['status' => $status]);
+        $ok = \App\Marketing\Consent::set($c->db(), $c->tenantId(), (int)$row['id'], null, $status, $source ?: 'manuell widerrufen', $c->userId());
+        Support::audit($c, 'contact.consent', 'contact', (int)$row['id'], ['status' => $status, 'applied' => $ok]);
+        if (!$ok) {
+            $c->flash('error', 'Die Adresse hat sich von Werbung abgemeldet. Eine neue Einwilligung gilt erst, wenn die Person sie selbst per Double-Opt-In bestätigt.');
+            return $c->redirect($c->t('/contacts/' . $row['id']));
+        }
         $c->flash('success', $status === 'granted' ? 'Einwilligung erfasst.' : 'Einwilligung widerrufen.');
         return $c->redirect($c->t('/contacts/' . $row['id']));
     }
