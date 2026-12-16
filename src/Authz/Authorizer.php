@@ -82,7 +82,7 @@ final class Authorizer
         if ($level >= Permissions::SCOPES['own']) {
             $or[] = "$alias.owner_user_id = ?";
             $orParams[] = $this->userId;
-            if ($resource === 'activity') {
+            if ($resource === 'activity' || $resource === 'case') {
                 $or[] = "$alias.assignee_user_id = ?";
                 $orParams[] = $this->userId;
             }
@@ -141,6 +141,7 @@ final class Authorizer
             'company' => 'companies', 'contact' => 'contacts', 'lead' => 'leads',
             'opportunity' => 'opportunities', 'activity' => 'activities',
             'quote' => 'quotes', 'order' => 'orders', 'project' => 'projects',
+            'campaign' => 'campaigns', 'case' => 'cases', 'contract' => 'contracts', 'product' => 'products', 'kb' => 'kb_articles',
             default => throw new \InvalidArgumentException('Unbekannte Ressource'),
         };
     }

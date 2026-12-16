@@ -10,5 +10,6 @@
       <dt>Telefon</dt><dd><?= $row['phone'] ? '<a href="tel:' . e(preg_replace('/[^0-9+]/', '', $row['phone'])) . '">' . e($row['phone']) . '</a>' : '–' ?></dd>
       <dt>Unternehmen</dt><dd><?= $company ? '<a href="' . e($c->t('/companies/' . $company['id'])) . '">' . e($company['name']) . '</a>' : '–' ?></dd>
     </dl>
+    <?= $view->partial('partials/customer360', ['c' => $c, 'kind' => 'contact', 'row' => $row, 'canEdit' => $canEdit]) ?>
   </aside>
 </div>

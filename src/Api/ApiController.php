@@ -1,0 +1,300 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Api;
+
+use App\Authz\Authorizer;
+use App\Authz\Permissions;
+use App\Core\Auth;
+use App\Core\Ctx;
+use App\Core\HttpException;
+use App\Core\Response;
+use App\Crm\LeadController;
+use App\Marketing\Campaigns;
+use App\Marketing\Segments;
+use App\Reports\Reports;
+use App\Service\Cases;
+use App\Service\Inbound;
+use App\Support\Settings;
+use App\Sync\Registry;
+use App\Sync\SyncService;
+
+/**
+ * JSON-API v1 für native Clients (Apple-App) und Integrationen.
+ * Authentifizierung: Geräte-Token (Bearer), gebunden an genau eine Mitgliedschaft; Rechte = Rechte der Mitgliedschaft (je Anfrage neu).
+ */
+final class ApiController
+{
+    public const TOKEN_DAYS = 180;
+
+    /** Wird vom Kernel vor jedem geschützten Endpunkt aufgerufen. */
+    public static function authenticate(Ctx $c): void
+    {
+        $h = $c->req->header('authorization');
+        if (!preg_match('/^Bearer\s+(crm_[A-Za-z0-9_-]{20,})$/', $h, $m)) {
+            throw new HttpException(401, 'Anmeldung erforderlich.');
+        }
+        $db = $c->db();
+        $tok = $db->one('SELECT * FROM api_tokens WHERE token_hash = ?', [hash('sha256', $m[1])]);
+        if (!$tok || $tok['revoked_at'] || $tok['expires_at'] < utc_now()) {
+            throw new HttpException(401, 'Das Geräte-Token ist ungültig oder abgelaufen. Bitte erneut anmelden.');
+        }
+        $row = $db->one("SELECT t.*, m.id AS membership_id, u.id AS uid, u.email, u.name, u.status AS user_status, u.is_operator, u.session_epoch
+            FROM tenants t JOIN memberships m ON m.tenant_id = t.id AND m.id = ? AND m.status = 'active'
+            JOIN users u ON u.id = m.user_id AND u.id = ? WHERE t.id = ?", [$tok['membership_id'], $tok['user_id'], $tok['tenant_id']]);
+        if (!$row || $row['user_status'] !== 'active') {
+            throw new HttpException(401, 'Der Zugang ist nicht mehr aktiv.');
+        }
+        if (in_array($row['status'], ['suspended', 'cancelled'], true)) {
+            throw new HttpException(403, 'Dieser Mandant ist gesperrt.');
+        }
+        $c->user = ['id' => (int)$row['uid'], 'email' => $row['email'], 'name' => $row['name'], 'status' => 'active', 'is_operator' => 0];
+        $c->tenant = array_intersect_key($row, array_flip(['id', 'slug', 'name', 'status', 'is_demo', 'plan', 'timezone', 'membership_id']));
+        $c->authz = new Authorizer($db, (int)$row['id'], (int)$row['uid'], (int)$row['membership_id']);
+        $c->params['_token_id'] = (string)$tok['id'];
+        if (!$tok['last_used_at'] || $tok['last_used_at'] < gmdate('Y-m-d H:i:s', time() - 300)) {
+            $db->run('UPDATE api_tokens SET last_used_at = ? WHERE id = ?', [utc_now(), $tok['id']]);
+        }
+    }
+
+    public function token(Ctx $c): Response
+    {
+        $in = $c->req->json();
+        $auth = new Auth($c->db());
+        $user = $auth->attempt((string)($in['email'] ?? ''), (string)($in['password'] ?? ''), $c->req->ip);
+        if (!$user) {
+            throw new HttpException(401, 'E-Mail oder Passwort ist falsch.');
+        }
+        $tenants = $c->db()->all("SELECT t.id, t.slug, t.name, t.is_demo, t.timezone, t.status, m.id AS membership_id FROM memberships m JOIN tenants t ON t.id = m.tenant_id
+            WHERE m.user_id = ? AND m.status = 'active' AND t.status NOT IN ('suspended','cancelled') ORDER BY t.name", [$user['id']]);
+        $slug = (string)($in['tenant'] ?? '');
+        $tenant = null;
+        foreach ($tenants as $t) {
+            if ($t['slug'] === $slug || ($slug === '' && count($tenants) === 1)) {
+                $tenant = $t;
+            }
+        }
+        if (!$tenant) {
+            return Response::json(['error' => ['status' => 409, 'message' => 'Bitte einen Mandanten wählen.'],
+                'tenants' => array_map(fn($t) => ['slug' => $t['slug'], 'name' => $t['name'], 'is_demo' => (bool)$t['is_demo']], $tenants)], 409);
+        }
+        $token = 'crm_' . random_token(32);
+        $expires = gmdate('Y-m-d H:i:s', time() + self::TOKEN_DAYS * 86400);
+        $c->db()->insert('api_tokens', ['tenant_id' => (int)$tenant['id'], 'user_id' => (int)$user['id'], 'membership_id' => (int)$tenant['membership_id'],
+            'name' => mb_substr(trim((string)($in['device_name'] ?? 'Gerät')) ?: 'Gerät', 0, 120), 'platform' => mb_substr((string)($in['platform'] ?? ''), 0, 20) ?: null,
+            'token_hash' => hash('sha256', $token), 'expires_at' => $expires, 'created_at' => utc_now()]);
+        (new \App\Core\Audit($c->db()))->log((int)$tenant['id'], (int)$user['id'], 'api.token_created', null, null, ['device' => (string)($in['device_name'] ?? '')]);
+        return Response::json(['token' => $token, 'expires_at' => $expires,
+            'tenant' => ['slug' => $tenant['slug'], 'name' => $tenant['name'], 'timezone' => $tenant['timezone'], 'is_demo' => (bool)$tenant['is_demo']],
+            'user' => ['id' => (int)$user['id'], 'name' => $user['name'], 'email' => $user['email']]], 201);
+    }
+
+    public function revoke(Ctx $c): Response
+    {
+        $c->db()->run('UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND tenant_id = ?', [utc_now(), (int)$c->params['_token_id'], $c->tenantId()]);
+        return Response::json(['ok' => true]);
+    }
+
+    public function me(Ctx $c): Response
+    {
+        $perms = [];
+        foreach (array_keys(Permissions::all()) as $p) {
+            [$r, $a] = explode('.', $p, 2);
+            $lvl = $c->authz()->scope($r, $a);
+            if ($lvl) {
+                $perms[$p] = array_search($lvl, Permissions::SCOPES, true);
+            }
+        }
+        return Response::json(['user' => $c->user, 'tenant' => ['slug' => $c->tenant['slug'], 'name' => $c->tenant['name'], 'timezone' => $c->tz(), 'is_demo' => (bool)$c->tenant['is_demo']],
+            'permissions' => $perms, 'server_time' => utc_now(), 'api_version' => 1]);
+    }
+
+    /** Stammdaten für Auswahllisten in der App. */
+    public function meta(Ctx $c): Response
+    {
+        $db = $c->db();
+        $tid = $c->tenantId();
+        $stages = $db->all('SELECT s.id, s.pipeline_id, s.name, s.position, s.probability, s.kind FROM pipeline_stages s WHERE s.tenant_id = ? ORDER BY s.pipeline_id, s.position', [$tid]);
+        return Response::json([
+            'pipelines' => array_map(fn($p) => $p + ['stages' => array_values(array_filter($stages, fn($s) => $s['pipeline_id'] === $p['id']))],
+                $db->all('SELECT id, name, is_default FROM pipelines WHERE tenant_id = ? ORDER BY is_default DESC, name', [$tid])),
+            'members' => $db->all("SELECT u.id, u.name, u.email FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = ? AND m.status = 'active' AND u.status = 'active' ORDER BY u.name", [$tid]),
+            'teams' => $db->all('SELECT id, name FROM teams WHERE tenant_id = ? ORDER BY name', [$tid]),
+            'areas' => $db->all('SELECT id, name, kind FROM areas WHERE tenant_id = ? ORDER BY position, name', [$tid]),
+            'templates' => $db->all('SELECT id, name, subject FROM message_templates WHERE tenant_id = ? ORDER BY name', [$tid]),
+            'segments' => $db->all('SELECT id, name, entity FROM segments WHERE tenant_id = ? ORDER BY name', [$tid]),
+            'sla' => $db->all('SELECT priority, first_response_minutes, resolution_minutes FROM sla_policies WHERE tenant_id = ?', [$tid]),
+            'enums' => Registry::ENUMS,
+        ]);
+    }
+
+    public function syncPull(Ctx $c): Response
+    {
+        $svc = new SyncService($c->db(), $c->authz(), $c->tenantId(), $c->userId());
+        $snap = $c->req->q('snap');
+        return Response::json($svc->pull((int)$c->req->q('cursor', '0'), $snap === '' ? null : $snap, (int)$c->req->q('limit', (string)SyncService::PAGE)));
+    }
+
+    public function syncPush(Ctx $c): Response
+    {
+        $in = $c->req->json();
+        $svc = new SyncService($c->db(), $c->authz(), $c->tenantId(), $c->userId());
+        return Response::json(['results' => $svc->push(is_array($in['mutations'] ?? null) ? $in['mutations'] : [], (int)$c->params['_token_id'])]);
+    }
+
+    // ----------------------------------------------------------- REST je Ressource (Web-Integrationen, einfache Clients)
+
+    private function resource(Ctx $c): string
+    {
+        $map = ['companies' => 'company', 'contacts' => 'contact', 'leads' => 'lead', 'opportunities' => 'opportunity', 'activities' => 'activity',
+            'quotes' => 'quote', 'orders' => 'order', 'projects' => 'project', 'campaigns' => 'campaign', 'campaign-members' => 'campaign_member',
+            'cases' => 'case', 'case-messages' => 'case_message', 'contracts' => 'contract', 'products' => 'product', 'kb' => 'kb', 'notifications' => 'notification'];
+        return $map[$c->params['resource'] ?? ''] ?? throw new HttpException(404, 'Unbekannte Ressource.');
+    }
+
+    public function list(Ctx $c): Response
+    {
+        $res = $this->resource($c);
+        $svc = new SyncService($c->db(), $c->authz(), $c->tenantId(), $c->userId());
+        [$where, $params] = $svc->visibleWhere($res, 'x');
+        $spec = Registry::spec($res);
+        $q = $c->req->q('q');
+        if ($q !== '') {
+            $cols = array_values(array_intersect(['name', 'title', 'subject', 'last_name', 'email', 'number', 'company_name', 'text'], $spec['read']));
+            if ($cols) {
+                $where .= ' AND (' . implode(' OR ', array_map(fn($col) => "LOWER(COALESCE(x.$col,'')) LIKE LOWER(?) ESCAPE '!'", $cols)) . ')';
+                array_push($params, ...array_fill(0, count($cols), \App\Crm\Support::like($q)));
+            }
+        }
+        $limit = max(1, min(500, (int)$c->req->q('limit', '100')));
+        $offset = max(0, (int)$c->req->q('offset', '0'));
+        $rows = $c->db()->all("SELECT x.* FROM {$spec['table']} x WHERE $where ORDER BY x.id DESC LIMIT $limit OFFSET $offset", $params);
+        return Response::json(['items' => $svc->serializeRows($res, $rows), 'limit' => $limit, 'offset' => $offset]);
+    }
+
+    public function get(Ctx $c): Response
+    {
+        $res = $this->resource($c);
+        $svc = new SyncService($c->db(), $c->authz(), $c->tenantId(), $c->userId());
+        $id = $c->db()->value('SELECT id FROM ' . Registry::TABLES[$res] . ' WHERE tenant_id = ? AND uuid = ?', [$c->tenantId(), strtolower($c->params['uuid'] ?? '')]);
+        $rec = $id ? $svc->serializeOne($res, (int)$id) : null;
+        if (!$rec) {
+            throw new HttpException(404, 'Datensatz nicht gefunden.');
+        }
+        return Response::json($rec);
+    }
+
+    public function write(Ctx $c): Response
+    {
+        $res = $this->resource($c);
+        $in = $c->req->json();
+        $method = $c->req->method;
+        $op = $method === 'POST' ? 'create' : ($method === 'DELETE' ? 'delete' : 'update');
+        $uuid = $op === 'create' ? (is_uuid($in['id'] ?? null) ? $in['id'] : uuid_v4()) : ($c->params['uuid'] ?? '');
+        $ifMatch = $c->req->header('if-match');
+        $svc = new SyncService($c->db(), $c->authz(), $c->tenantId(), $c->userId());
+        $r = $svc->push([['mutation_id' => uuid_v4(), 'resource' => $res, 'op' => $op, 'id' => $uuid,
+            'base_version' => $ifMatch !== '' ? (int)trim($ifMatch, '"W/') : ($in['base_version'] ?? null), 'data' => $in['data'] ?? $in]], (int)$c->params['_token_id'])[0];
+        $status = match ($r['status']) { 'applied' => $op === 'create' ? 201 : 200, 'conflict' => 409, default => $r['code'] ?? 422 };
+        return Response::json($r, $status);
+    }
+
+    // ----------------------------------------------------------- Fachaktionen
+
+    public function caseReply(Ctx $c): Response
+    {
+        $case = $this->byUuid($c, 'case', 'update');
+        $body = trim((string)($c->req->json()['body'] ?? ''));
+        if ($body === '') {
+            throw new HttpException(422, 'Bitte einen Text eingeben.');
+        }
+        Cases::reply($c->db(), $c->tenantId(), $case, $c->userId(), $body, (bool)($c->req->json()['wait_for_customer'] ?? true));
+        return Response::json((new SyncService($c->db(), $c->authz(), $c->tenantId(), $c->userId()))->serializeOne('case', (int)$case['id']));
+    }
+
+    public function campaignEnroll(Ctx $c): Response
+    {
+        $camp = $this->byUuid($c, 'campaign', 'update');
+        $in = $c->req->json();
+        $contactIds = [];
+        $leadIds = [];
+        if (!empty($in['segment_id'])) {
+            $seg = $c->db()->one('SELECT * FROM segments WHERE tenant_id = ? AND id = ?', [$c->tenantId(), (int)$in['segment_id']]);
+            if (!$seg) {
+                throw new HttpException(422, 'Unbekanntes Segment.');
+            }
+            $ids = Segments::ids($c->db(), $c->tenantId(), $seg, $c->authz()->scopeSql($seg['entity'], 'read', 'x'));
+            $seg['entity'] === 'lead' ? $leadIds = $ids : $contactIds = $ids;
+        }
+        foreach (['contact_ids' => 'contact', 'lead_ids' => 'lead'] as $key => $res) {
+            foreach ((array)($in[$key] ?? []) as $u) {
+                $row = is_uuid($u) ? $c->db()->one('SELECT * FROM ' . Registry::TABLES[$res] . ' WHERE tenant_id = ? AND uuid = ?', [$c->tenantId(), strtolower($u)]) : null;
+                if ($row && $c->authz()->can($res, 'read', $row)) {
+                    $res === 'contact' ? $contactIds[] = (int)$row['id'] : $leadIds[] = (int)$row['id'];
+                }
+            }
+        }
+        $n = Campaigns::enroll($c->db(), $c->tenantId(), (int)$camp['id'], $contactIds, $leadIds, 'api');
+        return Response::json(['enrolled' => $n]);
+    }
+
+    public function campaignActivate(Ctx $c): Response
+    {
+        $c->authz()->require('marketing.send');
+        $camp = $this->byUuid($c, 'campaign', 'update');
+        Campaigns::activate($c->db(), $c->tenantId(), (int)$camp['id']);
+        return Response::json(['ok' => true]);
+    }
+
+    public function campaignStats(Ctx $c): Response
+    {
+        $camp = $this->byUuid($c, 'campaign', 'read');
+        return Response::json(Campaigns::stats($c->db(), $c->tenantId(), $camp) + ['steps' => Campaigns::steps($c->db(), $c->tenantId(), (int)$camp['id'])]);
+    }
+
+    public function leadConvert(Ctx $c): Response
+    {
+        $lead = $this->byUuid($c, 'lead', 'update');
+        $c->authz()->require('opportunity.create');
+        $c->params['id'] = (string)$lead['id'];
+        (new LeadController())->convert($c);
+        $oppId = (int)$c->db()->value('SELECT converted_opportunity_id FROM leads WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $lead['id']]);
+        return Response::json(['opportunity' => (new SyncService($c->db(), $c->authz(), $c->tenantId(), $c->userId()))->serializeOne('opportunity', $oppId)]);
+    }
+
+    public function report(Ctx $c): Response
+    {
+        $c->authz()->require('reports.read');
+        return Response::json(Reports::run($c, (string)($c->params['name'] ?? '')));
+    }
+
+    /** E-Mail-Eingang per Webhook (z. B. Weiterleitung von vertrieb@/info@ über einen Mail-Dienst). */
+    public function inbound(Ctx $c): Response
+    {
+        $tenant = $c->db()->one("SELECT id, status FROM tenants WHERE slug = ?", [$c->params['tenant'] ?? '']);
+        $secret = $tenant ? Settings::get($c->db(), (int)$tenant['id'], 'inbound_secret') : '';
+        if (!$tenant || $secret === '' || !hash_equals($secret, (string)($c->params['secret'] ?? '')) || !in_array($tenant['status'], ['active', 'trial'], true)) {
+            throw new HttpException(404, 'Nicht gefunden.');
+        }
+        if (!(new Auth($c->db()))->hit('inbound:' . $tenant['id'], 600, 3600)) {
+            throw new HttpException(429, 'Zu viele Nachrichten.');
+        }
+        $in = $c->req->json();
+        $r = Inbound::handle($c->db(), (int)$tenant['id'], (string)($in['from'] ?? ''), (string)($in['to'] ?? ''), (string)($in['subject'] ?? ''),
+            mb_substr((string)($in['text'] ?? ''), 0, 50000), (string)($in['from_name'] ?? ''));
+        return Response::json($r, 201);
+    }
+
+    private function byUuid(Ctx $c, string $res, string $action): array
+    {
+        $uuid = strtolower($c->params['uuid'] ?? '');
+        $row = is_uuid($uuid) ? $c->db()->one('SELECT * FROM ' . Registry::TABLES[$res] . ' WHERE tenant_id = ? AND uuid = ? AND deleted_at IS NULL', [$c->tenantId(), $uuid]) : null;
+        if (!$row || !$c->authz()->can($res, 'read', $row)) {
+            throw new HttpException(404, 'Datensatz nicht gefunden.');
+        }
+        if ($action !== 'read' && !$c->authz()->can($res, $action, $row)) {
+            throw new HttpException(403, 'Für diese Aktion fehlt die Berechtigung.');
+        }
+        return $row;
+    }
+}

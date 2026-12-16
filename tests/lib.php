@@ -111,6 +111,11 @@ final class Env
         return new Browser($this->app);
     }
 
+    public function api(?string $token = null): ApiClient
+    {
+        return new ApiClient($this->app, $token);
+    }
+
     public function mails(): array
     {
         return glob($this->dir . '/mail/*.eml') ?: [];
@@ -166,5 +171,57 @@ final class Browser
     {
         $this->get('/login');
         return $this->post('/login', ['email' => $email, 'password' => $password]);
+    }
+}
+
+
+/** Simulierter API-Client (Bearer-Token, JSON). */
+final class ApiClient
+{
+    public function __construct(private App $app, public ?string $token = null)
+    {
+    }
+
+    /** @return array{0:int,1:array} Status und dekodierter Body */
+    public function call(string $method, string $path, ?array $body = null, array $headers = []): array
+    {
+        $parts = parse_url($path);
+        parse_str($parts['query'] ?? '', $q);
+        if ($this->token) {
+            $headers['authorization'] = 'Bearer ' . $this->token;
+        }
+        $r = $this->app->handle(new Request($method, $parts['path'], $q, [], '127.0.0.1', true, $headers, $body === null ? '' : json_encode($body)), Session::memory());
+        return [$r->status, json_decode($r->body, true) ?? ['_raw' => $r->body]];
+    }
+
+    public function login(string $email, string $tenant = '', string $password = 'ein-langes-passwort'): array
+    {
+        [$st, $b] = $this->call('POST', '/api/v1/auth/token', ['email' => $email, 'password' => $password, 'tenant' => $tenant, 'device_name' => 'Test-Mac', 'platform' => 'macOS']);
+        if ($st === 201) {
+            $this->token = $b['token'];
+        }
+        return [$st, $b];
+    }
+
+    /** Vollständiger Abgleich: Snapshot, danach Deltas bis has_more=false. */
+    public function syncAll(int $cursor = 0): array
+    {
+        $all = [];
+        $snap = null;
+        for ($i = 0; $i < 100; $i++) {
+            [$st, $b] = $this->call('GET', '/api/v1/sync?cursor=' . $cursor . ($snap ? '&snap=' . $snap : '') . '&limit=50');
+            if ($st !== 200) {
+                throw new RuntimeException('Sync ' . $st . ' ' . json_encode($b));
+            }
+            foreach ($b['changes'] as $c) {
+                $all[$c['resource'] . ':' . $c['id']] = $c;
+            }
+            $cursor = $b['cursor'];
+            $snap = $b['snap'];
+            if (!$b['has_more']) {
+                break;
+            }
+        }
+        return ['cursor' => $cursor, 'records' => $all];
     }
 }

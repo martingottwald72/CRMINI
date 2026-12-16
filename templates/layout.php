@@ -42,19 +42,37 @@ $nav = static function (string $href, string $label, bool $exact = false) use ($
       <ul class="nav">
       <?php if ($t && $c->authz): $a = $c->authz; $b = '/t/' . $t['slug']; ?>
         <?= $nav($b, 'Start', true) ?>
+        <?php $unread = \App\Support\Notifications::unread($c->db(), (int)$t['id'], $c->userId()); ?>
+        <li><a href="<?= e("$b/notifications") ?>" class="bell"<?= str_starts_with($path, "$b/notifications") ? ' aria-current="page"' : '' ?>>Benachrichtigungen<?= $unread ? ' <span class="count">' . $unread . '<span class="visually-hidden"> ungelesen</span></span>' : '' ?></a></li>
+        <?php if ($a->scope('activity', 'read')) echo $nav("$b/tasks", 'Aufgaben') ?>
+        <?= $nav("$b/search", 'Suche') ?>
+        <?php if ($a->scope('campaign', 'read') || $a->has('marketing.admin') || $a->has('import.run')): ?>
+          <li class="sep" aria-hidden="true">Marketing</li>
+          <?php if ($a->scope('campaign', 'read')) echo $nav("$b/campaigns", 'Kampagnen') ?>
+          <?php if ($a->has('marketing.admin')) { echo $nav("$b/segments", 'Zielgruppen'); echo $nav("$b/templates", 'E-Mail-Vorlagen'); echo $nav("$b/forms", 'Webformulare'); } ?>
+          <?php if ($a->has('import.run')) echo $nav("$b/import", 'Adressen importieren') ?>
+        <?php endif ?>
+        <li class="sep" aria-hidden="true">Vertrieb</li>
         <?php if ($a->scope('lead', 'read') || $a->has('lead.create')) echo $nav("$b/leads", 'Leads') ?>
         <?php if ($a->scope('opportunity', 'read')) { echo $nav("$b/pipeline", 'Pipeline'); echo $nav("$b/opportunities", 'Verkaufschancen'); } ?>
         <?php if ($a->scope('quote', 'read')) echo $nav("$b/quotes", 'Angebote') ?>
         <?php if ($a->scope('order', 'read')) echo $nav("$b/orders", 'Aufträge') ?>
         <?php if ($a->scope('project', 'read')) echo $nav("$b/projects", 'Projekte') ?>
+        <?php if ($a->scope('contract', 'read')) echo $nav("$b/contracts", 'Verträge') ?>
+        <?php if ($a->scope('product', 'read')) echo $nav("$b/products", 'Produkte') ?>
         <?php if ($a->scope('company', 'read')) echo $nav("$b/companies", 'Unternehmen') ?>
         <?php if ($a->scope('contact', 'read')) echo $nav("$b/contacts", 'Kontakte') ?>
-        <?php if ($a->scope('activity', 'read')) echo $nav("$b/tasks", 'Aufgaben') ?>
-        <?= $nav("$b/search", 'Suche') ?>
-        <?php if ($a->has('users.admin')): ?>
-          <li class="sep" aria-hidden="true">Verwaltung</li>
-          <?= $nav("$b/admin/members", 'Nutzer & Rollen') ?>
+        <?php if ($a->scope('case', 'read') || $a->scope('kb', 'read')): ?>
+          <li class="sep" aria-hidden="true">Kundenservice</li>
+          <?php if ($a->scope('case', 'read')) echo $nav("$b/cases", 'Tickets') ?>
+          <?php if ($a->scope('kb', 'read')) echo $nav("$b/kb", 'Wissensdatenbank') ?>
         <?php endif ?>
+        <?php if ($a->has('reports.read')): ?><li class="sep" aria-hidden="true">Steuerung</li><?= $nav("$b/reports", 'Auswertungen') ?><?php endif ?>
+        <li class="sep" aria-hidden="true">Verwaltung</li>
+        <?php if ($a->has('workflow.admin')) echo $nav("$b/workflows", 'Workflows') ?>
+        <?php if ($a->has('tenant.admin') || $a->has('service.admin') || $a->has('marketing.admin')) echo $nav("$b/settings", 'Einstellungen') ?>
+        <?php if ($a->has('users.admin')) echo $nav("$b/admin/members", 'Nutzer & Rollen') ?>
+        <?= $nav("$b/devices", 'Apps & Geräte') ?>
       <?php endif ?>
       <?php if (!empty($c->user['is_operator'])): ?>
           <li class="sep" aria-hidden="true">Betrieb</li>

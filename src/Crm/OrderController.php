@@ -73,6 +73,7 @@ final class OrderController
                 throw $e;
             }
         }
+        \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'order.created', 'order', (int)$orderId);
         $c->flash('success', 'Auftrag und Beratungsprojekt angelegt, Übergabeaufgaben geplant.');
         return $c->redirect($c->t("/orders/$orderId"));
     }

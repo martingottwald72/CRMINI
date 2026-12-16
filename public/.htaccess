@@ -1,5 +1,7 @@
 Options -Indexes
 RewriteEngine On
+# Authorization-Header an PHP durchreichen (API-Token der App; CGI/FPM verwirft ihn sonst)
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^ index.php [QSA,L]
 <FilesMatch "\.(php)$">

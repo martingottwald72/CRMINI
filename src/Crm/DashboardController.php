@@ -55,6 +55,21 @@ final class DashboardController
                  WHERE $w AND $ew ORDER BY x.end_date LIMIT 10", [...$p, ...$ep]
             );
         }
-        return $c->render('crm/dashboard', ['title' => 'Start', 'tasks' => $tasks, 'stale' => $stale, 'newLeads' => $newLeads, 'ending' => $ending]);
+        // Vollausbau: Service, Marketing, Kundenpflege auf einen Blick (je im Sichtbereich)
+        $extra = ['myCases' => null, 'breached' => null, 'activeCampaigns' => null, 'renewals' => null];
+        if ($a->scope('case', 'read') > 0) {
+            [$w, $p] = $a->scopeSql('case', 'read', 'x');
+            $extra['myCases'] = (int)$db->value("SELECT COUNT(*) FROM cases x WHERE $w AND x.assignee_user_id = ? AND x.status IN ('new','open','pending')", [...$p, $c->userId()]);
+            $extra['breached'] = (int)$db->value("SELECT COUNT(*) FROM cases x WHERE $w AND x.sla_breached = 1 AND x.status IN ('new','open','pending')", $p);
+        }
+        if ($a->scope('campaign', 'read') > 0) {
+            [$w, $p] = $a->scopeSql('campaign', 'read', 'x');
+            $extra['activeCampaigns'] = (int)$db->value("SELECT COUNT(*) FROM campaigns x WHERE $w AND x.status = 'active'", $p);
+        }
+        if ($a->scope('contract', 'read') > 0) {
+            [$w, $p] = $a->scopeSql('contract', 'read', 'x');
+            $extra['renewals'] = (int)$db->value("SELECT COUNT(*) FROM contracts x WHERE $w AND x.status = 'active' AND x.end_date IS NOT NULL AND x.end_date <= ?", [...$p, gmdate('Y-m-d', time() + 90 * 86400)]);
+        }
+        return $c->render('crm/dashboard', ['title' => 'Start', 'tasks' => $tasks, 'stale' => $stale, 'newLeads' => $newLeads, 'ending' => $ending] + $extra);
     }
 }

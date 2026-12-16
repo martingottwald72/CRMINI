@@ -1,0 +1,108 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Web;
+
+use App\Core\Auth;
+use App\Core\Ctx;
+use App\Core\HttpException;
+use App\Core\Response;
+use App\Marketing\Forms;
+use App\Marketing\Messages;
+use App\Service\Surveys;
+
+/** Öffentliche Seiten ohne Anmeldung: Webformular, Double-Opt-In, Abmeldung, Klickzählung, Umfrage. Alle tokenbasiert, ratenbegrenzt. */
+final class PublicController
+{
+    private function limit(Ctx $c, string $what, int $max = 30): void
+    {
+        if (!(new Auth($c->db()))->hit("public:$what:" . hash('sha256', $c->req->ip), $max, 600)) {
+            throw new HttpException(429, 'Zu viele Anfragen. Bitte später erneut versuchen.');
+        }
+    }
+
+    private function page(Ctx $c, string $tpl, array $vars, int $status = 200): Response
+    {
+        return $c->render($tpl, $vars, $status, 'layout-plain');
+    }
+
+    private function form(Ctx $c): array
+    {
+        $f = $c->db()->one("SELECT f.*, t.name AS tenant_name FROM web_forms f JOIN tenants t ON t.id = f.tenant_id AND t.status IN ('active','trial') WHERE f.public_token = ? AND f.is_active = 1", [$c->params['token'] ?? '']);
+        return $f ?? throw new HttpException(404, 'Dieses Formular ist nicht verfügbar.');
+    }
+
+    public function formShow(Ctx $c, ?string $error = null, array $old = []): Response
+    {
+        $f = $this->form($c);
+        return $this->page($c, 'public/form', ['title' => $f['name'], 'f' => $f, 'error' => $error, 'old' => $old, 'done' => null], $error ? 422 : 200);
+    }
+
+    public function formSubmit(Ctx $c): Response
+    {
+        $f = $this->form($c);
+        $this->limit($c, 'form', 10);
+        if (($c->req->post['website'] ?? '') !== '') {   // Honeypot gegen Bots
+            return $this->page($c, 'public/form', ['title' => $f['name'], 'f' => $f, 'error' => null, 'old' => [], 'done' => 'created']);
+        }
+        try {
+            $done = Forms::submit($c->db(), $f, $c->req->post);
+        } catch (HttpException $e) {
+            if ($e->status !== 422) {
+                throw $e;
+            }
+            return $this->formShow($c, $e->getMessage(), $c->req->post);
+        }
+        return $this->page($c, 'public/form', ['title' => $f['name'], 'f' => $f, 'error' => null, 'old' => [], 'done' => $done]);
+    }
+
+    public function formConfirm(Ctx $c): Response
+    {
+        $this->limit($c, 'confirm');
+        $f = Forms::confirm($c->db(), (string)($c->params['token'] ?? ''));
+        return $this->page($c, 'public/message', ['title' => $f ? 'Bestätigt' : 'Link ungültig',
+            'text' => $f ? 'Vielen Dank – Ihre Anfrage ist bestätigt. Wir melden uns in Kürze.' : 'Der Bestätigungslink ist ungültig oder abgelaufen.'], $f ? 200 : 404);
+    }
+
+    public function click(Ctx $c): Response
+    {
+        $url = Messages::click($c->db(), (string)($c->params['token'] ?? ''), (int)($c->params['n'] ?? -1));
+        if (!$url) {
+            throw new HttpException(404, 'Link nicht gefunden.');
+        }
+        return Response::redirect($url, 302);
+    }
+
+    public function unsubscribeShow(Ctx $c): Response
+    {
+        return $this->page($c, 'public/unsubscribe', ['title' => 'Abmelden', 'done' => false, 'token' => (string)($c->params['token'] ?? '')]);
+    }
+
+    public function unsubscribe(Ctx $c): Response
+    {
+        $this->limit($c, 'unsub');
+        $ok = Messages::unsubscribe($c->db(), (string)($c->params['token'] ?? ''));
+        return $this->page($c, $ok ? 'public/unsubscribe' : 'public/message', $ok ? ['title' => 'Abgemeldet', 'done' => true, 'token' => '']
+            : ['title' => 'Link ungültig', 'text' => 'Dieser Abmeldelink ist ungültig.'], $ok ? 200 : 404);
+    }
+
+    public function surveyShow(Ctx $c, ?string $error = null): Response
+    {
+        $r = Surveys::find($c->db(), (string)($c->params['token'] ?? '')) ?? throw new HttpException(404, 'Diese Umfrage ist nicht verfügbar.');
+        return $this->page($c, 'public/survey', ['title' => 'Ihre Bewertung', 'r' => $r, 'error' => $error, 'token' => $c->params['token']], $error ? 422 : 200);
+    }
+
+    public function surveyAnswer(Ctx $c): Response
+    {
+        $this->limit($c, 'survey');
+        try {
+            Surveys::answer($c->db(), (string)($c->params['token'] ?? ''), (int)$c->req->input('score', '-1'), $c->req->input('comment'));
+        } catch (HttpException $e) {
+            if ($e->status !== 422) {
+                throw $e;
+            }
+            return $this->surveyShow($c, $e->getMessage());
+        }
+        return $this->page($c, 'public/message', ['title' => 'Danke!', 'text' => 'Vielen Dank für Ihre Bewertung.']);
+    }
+}

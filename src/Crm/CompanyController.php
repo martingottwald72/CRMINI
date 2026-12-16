@@ -40,6 +40,7 @@ final class CompanyController
             $now = utc_now();
             $id = $c->db()->insert('companies', $data + ['tenant_id' => $c->tenantId(), 'created_at' => $now, 'updated_at' => $now]);
             Support::audit($c, 'company.created', 'company', $id);
+            \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'company.created', 'company', $id);
             $c->flash('success', 'Unternehmen angelegt.');
             return $c->redirect($c->t("/companies/$id"));
         }, fn($err) => $this->create($c, $c->req->post, $err));
@@ -93,6 +94,8 @@ final class CompanyController
             $web = 'https://' . $web;
         }
         return ['name' => mb_substr($name, 0, 190), 'website' => $web, 'industry' => Support::str($c, 'industry'),
-            'city' => Support::str($c, 'city'), 'notes' => Support::str($c, 'notes', 5000)];
+            'city' => Support::str($c, 'city'), 'notes' => Support::str($c, 'notes', 5000),
+            'customer_status' => in_array($c->req->input('customer_status'), \App\Sync\Registry::ENUMS['company.customer_status'], true) ? $c->req->input('customer_status') : 'prospect',
+            'employees' => $c->req->input('employees') === '' ? null : max(0, (int)$c->req->input('employees'))];
     }
 }

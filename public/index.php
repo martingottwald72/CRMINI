@@ -22,7 +22,8 @@ if ($cfg['env'] === 'prod' && !$request->https) {
     header('Location: https://' . ($_SERVER['HTTP_HOST'] ?? '') . ($_SERVER['REQUEST_URI'] ?? '/'), true, 301);
     exit;
 }
-$session = Session::native($cfg);
+// API: zustandslos (Bearer-Token), keine Sitzungscookies
+$session = str_starts_with($request->path, '/api/') ? Session::memory() : Session::native($cfg);
 $response = $app->handle($request, $session);
 $session->commit();
 $response->send();

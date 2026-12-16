@@ -1,0 +1,7 @@
+<?= $view->partial('partials/page-header', ['title' => 'Wissensdatenbank', 'sub' => 'Lösungen und Standardantworten – schneller antworten, einheitlich beraten.',
+    'actions' => $c->authz()->has('kb.create') ? '<a class="btn btn-primary" href="' . e($c->t('/kb/new')) . '">Neuer Artikel</a>' : '']) ?>
+<form class="filters" method="get"><label class="visually-hidden" for="q">Suche</label><input id="q" type="search" name="q" value="<?= e($q) ?>" placeholder="Stichwort"><button class="btn" type="submit">Suchen</button></form>
+<?php if (!$rows): ?><div class="card"><?= $view->partial('partials/empty', ['heading' => 'Keine Artikel', 'text' => 'Halten Sie häufige Fragen und Lösungen fest.', 'href' => $c->authz()->has('kb.create') ? $c->t('/kb/new') : null, 'label' => 'Artikel schreiben']) ?></div>
+<?php else: ?><div class="table-wrap"><table class="data"><thead><tr><th scope="col">Artikel</th><th scope="col">Kategorie</th><th scope="col" class="num">Aufrufe</th><th scope="col" class="num hide-sm">Hilfreich</th></tr></thead><tbody>
+<?php foreach ($rows as $r): ?><tr><td><a class="row-link" href="<?= e($c->t('/kb/' . $r['id'])) ?>"><?= e($r['title']) ?></a><?= $r['status'] === 'draft' ? ' <span class="badge">Entwurf</span>' : '' ?></td><td><?= e($r['category'] ?? '–') ?></td><td class="num"><?= (int)$r['views'] ?></td><td class="num hide-sm"><?= (int)$r['helpful_yes'] ?> / <?= (int)$r['helpful_no'] ?></td></tr><?php endforeach ?>
+</tbody></table></div><?php endif ?>

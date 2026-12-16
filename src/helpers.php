@@ -89,3 +89,36 @@ function random_token(int $bytes = 32): string
 {
     return rtrim(strtr(base64_encode(random_bytes($bytes)), '+/', '-_'), '=');
 }
+
+/** Zufällige UUID (RFC 4122, Version 4) – Kennung für synchronisierte Datensätze. */
+function uuid_v4(): string
+{
+    $b = random_bytes(16);
+    $b[6] = chr((ord($b[6]) & 0x0f) | 0x40);
+    $b[8] = chr((ord($b[8]) & 0x3f) | 0x80);
+    $h = bin2hex($b);
+    return sprintf('%s-%s-%s-%s-%s', substr($h, 0, 8), substr($h, 8, 4), substr($h, 12, 4), substr($h, 16, 4), substr($h, 20));
+}
+
+function is_uuid(mixed $v): bool
+{
+    return is_string($v) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $v) === 1;
+}
+
+/** Schutz gegen Formel-Injektion in CSV-Exporten (=, +, -, @, Tab, CR am Anfang). */
+function csv_safe(mixed $v): string
+{
+    $s = (string)($v ?? '');
+    return $s !== '' && strpbrk($s[0], "=+-@\t\r") !== false ? "'" . $s : $s;
+}
+
+function fmt_pct(?float $v, int $dec = 0): string
+{
+    return $v === null ? '–' : number_format($v * 100, $dec, ',', '.') . ' %';
+}
+
+/** Cent → Eingabeformat „1.234,56“ (für Formulare). */
+function cents_input(mixed $cents): string
+{
+    return $cents === null || $cents === '' ? '' : number_format((int)$cents / 100, 2, ',', '.');
+}

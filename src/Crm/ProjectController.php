@@ -108,6 +108,9 @@ final class ProjectController
                 Support::history($c, ['project_id' => $pr['id'], 'company_id' => $pr['company_id']], 'Projektstatus: ' . self::STATUS[$pr['status']] . ' → ' . self::STATUS[$status]);
             }
             Support::audit($c, 'project.updated', 'project', (int)$pr['id']);
+            if ($status === 'completed' && $pr['status'] !== 'completed') {
+                \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'project.completed', 'project', (int)$pr['id']);
+            }
             $c->flash('success', $status === 'completed' && $pr['status'] !== 'completed'
                 ? 'Projekt abgeschlossen. Planen Sie jetzt Abschlussgespräch, Feedback und Wiedervorlage.' : 'Änderungen gespeichert.');
             return $c->redirect($c->t('/projects/' . $pr['id']));

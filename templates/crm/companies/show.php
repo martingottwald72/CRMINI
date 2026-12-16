@@ -36,5 +36,6 @@ $actions = ($canEdit ? '<a class="btn" href="' . e($c->t('/companies/' . $row['i
       <?php endforeach ?></ul>
       <?php endif ?>
     </section>
+    <section class="card"><?= $view->partial('partials/customer360', ['c' => $c, 'kind' => 'company', 'row' => $row, 'canEdit' => $canEdit]) ?></section>
   </aside>
 </div>

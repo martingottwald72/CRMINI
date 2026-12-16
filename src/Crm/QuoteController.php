@@ -178,6 +178,12 @@ final class QuoteController
             return 'set';
         });
         Support::audit($c, 'quote.status', 'quote', (int)$q['id'], ['to' => $to]);
+        if (in_array($to, ['accepted', 'rejected'], true)) {
+            \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'quote.' . $to, 'quote', (int)$q['id']);
+        }
+        if ($won === 'set') {
+            \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'opportunity.won', 'opportunity', (int)$opp['id']);
+        }
         $msg = 'Status: ' . self::STATUS[$to] . '.';
         if ($to === 'accepted') {
             $msg .= match (true) {

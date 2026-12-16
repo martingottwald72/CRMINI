@@ -68,6 +68,9 @@ final class Db
     public function insert(string $table, array $data): int
     {
         self::assertIdent($table);
+        if (!array_key_exists('uuid', $data) && in_array($table, \App\Sync\Registry::TABLES, true)) {
+            $data['uuid'] = uuid_v4(); // jede synchronisierbare Zeile bekommt eine stabile, global eindeutige Kennung
+        }
         $cols = array_keys($data);
         array_walk($cols, [self::class, 'assertIdent']);
         $sql = 'INSERT INTO ' . $table . ' (' . implode(', ', $cols) . ') VALUES (' . implode(', ', array_fill(0, count($cols), '?')) . ')';

@@ -61,6 +61,7 @@ final class LeadController
             $now = utc_now();
             $id = $c->db()->insert('leads', $data + ['tenant_id' => $c->tenantId(), 'status' => 'new', 'created_at' => $now, 'updated_at' => $now]);
             Support::audit($c, 'lead.created', 'lead', $id);
+            \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'lead.created', 'lead', $id);
             $c->flash('success', 'Lead erfasst.');
             return $c->redirect($c->t("/leads/$id"));
         }, fn($err) => $this->create($c, $c->req->post, $err));
@@ -113,6 +114,7 @@ final class LeadController
             [$to, utc_now(), $c->tenantId(), $row['id']]);
         Support::history($c, ['lead_id' => $row['id']], 'Status: ' . self::STATUS[$row['status']] . ' → ' . self::STATUS[$to]);
         Support::audit($c, 'lead.status', 'lead', (int)$row['id'], ['to' => $to]);
+        \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'lead.status_changed', 'lead', (int)$row['id'], ['field' => 'status', 'from' => $row['status'], 'to' => $to]);
         $c->flash('success', 'Status geändert.');
         return $c->redirect($c->t('/leads/' . $row['id']));
     }
@@ -172,6 +174,9 @@ final class LeadController
             Support::audit($c, 'lead.converted', 'lead', (int)$lead['id'], ['opportunity_id' => $oppId]);
             return $oppId;
         });
+        if (!$lead['converted_opportunity_id']) {
+            \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'opportunity.created', 'opportunity', $oppId);
+        }
         $c->flash('success', 'Lead in eine Verkaufschance überführt.');
         return $c->redirect($c->t("/opportunities/$oppId"));
     }

@@ -28,18 +28,30 @@ final class App
      */
     public function route(string $method, string $pattern, callable|array $handler, array $opts = []): void
     {
-        $this->routes[] = [$method, $pattern, $handler, $opts + ['auth' => true, 'perm' => null, 'operator' => false]];
+        $this->routes[] = [$method, $pattern, $handler, $opts + ['auth' => true, 'perm' => null, 'operator' => false, 'api' => false]];
     }
 
     public function handle(Request $req, Session $session): Response
     {
         $ctx = new Ctx($this, $req, $session);
+        $isApi = str_starts_with($req->path, '/api/');
         try {
             if (is_file($this->cfg['storage'] . '/ops/maintenance') && $req->path !== '/health') {
                 throw new HttpException(503, 'Wartungsarbeiten – bitte in wenigen Minuten erneut versuchen.');
             }
             [$handler, $opts, $params] = $this->match($req);
             $ctx->params = $params;
+            if ($isApi) {
+                // API: zustandslos, Bearer-Token statt Sitzung, daher keine CSRF-Prüfung (kein Umgebungs-Credential)
+                if ($opts['auth']) {
+                    \App\Api\ApiController::authenticate($ctx);
+                }
+                if ($opts['perm'] !== null) {
+                    $ctx->authz()->require($opts['perm']);
+                }
+                $response = is_array($handler) ? (new $handler[0]())->{$handler[1]}($ctx) : $handler($ctx);
+                return $this->finish($response, $req);
+            }
             $this->loadUser($ctx);
 
             if ($opts['auth'] && !$ctx->user) {
@@ -69,11 +81,12 @@ final class App
             }
             $response = is_array($handler) ? (new $handler[0]())->{$handler[1]}($ctx) : $handler($ctx);
         } catch (HttpException $e) {
-            $response = $ctx->render('error', ['status' => $e->status, 'message' => $e->getMessage()], $e->status);
+            $response = $isApi ? Response::json(['error' => ['status' => $e->status, 'message' => $e->getMessage()]], $e->status)
+                : $ctx->render('error', ['status' => $e->status, 'message' => $e->getMessage()], $e->status);
         } catch (\Throwable $e) {
             $this->logError($e);
             $msg = $this->cfg['env'] === 'prod' ? 'Ein interner Fehler ist aufgetreten.' : get_class($e) . ': ' . $e->getMessage();
-            $response = $ctx->render('error', ['status' => 500, 'message' => $msg], 500);
+            $response = $isApi ? Response::json(['error' => ['status' => 500, 'message' => $msg]], 500) : $ctx->render('error', ['status' => 500, 'message' => $msg], 500);
         }
         return $this->finish($response, $req);
     }

@@ -72,6 +72,7 @@ final class OpportunityController
                 'created_at' => $now, 'updated_at' => $now,
             ]);
             Support::audit($c, 'opportunity.created', 'opportunity', $id);
+            \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'opportunity.created', 'opportunity', $id);
             $c->flash('success', 'Verkaufschance angelegt.');
             return $c->redirect($c->t("/opportunities/$id"));
         }, fn($err) => $this->create($c, $c->req->post, $err));
@@ -162,6 +163,12 @@ final class OpportunityController
         $old = $this->stageRow($c, (int)$row['stage_id']);
         Support::history($c, ['opportunity_id' => $row['id'], 'company_id' => $row['company_id']], 'Phase: ' . $old['name'] . ' → ' . $stage['name']);
         Support::audit($c, 'opportunity.stage', 'opportunity', (int)$row['id'], ['stage' => (int)$stage['id']]);
+        if ((int)$old['id'] !== (int)$stage['id']) {
+            \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'opportunity.stage_changed', 'opportunity', (int)$row['id'], ['field' => 'stage_id', 'from' => (string)$old['id'], 'to' => (string)$stage['id']]);
+            if ($stage['kind'] !== 'open' && $old['kind'] === 'open') {
+                \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'opportunity.' . $stage['kind'], 'opportunity', (int)$row['id']);
+            }
+        }
         $c->flash('success', 'Phase geändert: ' . $stage['name'] . '.');
         return $c->redirect($back);
     }

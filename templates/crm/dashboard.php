@@ -48,6 +48,10 @@ $taskList = function (array $rows, bool $showDone = true) use ($c): string {
     <h2 id="h-misc">Arbeitsvorrat</h2>
     <div class="kpis">
       <div class="kpi"><div class="value"><?= (int)$newLeads ?></div><div class="label"><a href="<?= e($c->t('/leads?status=new')) ?>">neue Leads</a></div></div>
+      <?php if ($myCases !== null): ?><div class="kpi"><div class="value"><?= (int)$myCases ?></div><div class="label"><a href="<?= e($c->t('/cases?view=mine')) ?>">meine offenen Tickets</a></div></div>
+      <div class="kpi"><div class="value<?= $breached ? ' overdue' : '' ?>"><?= (int)$breached ?></div><div class="label"><a href="<?= e($c->t('/cases?view=breached')) ?>">SLA verletzt</a></div></div><?php endif ?>
+      <?php if ($activeCampaigns !== null): ?><div class="kpi"><div class="value"><?= (int)$activeCampaigns ?></div><div class="label"><a href="<?= e($c->t('/campaigns')) ?>">aktive Kampagnen</a></div></div><?php endif ?>
+      <?php if ($renewals !== null): ?><div class="kpi"><div class="value"><?= (int)$renewals ?></div><div class="label"><a href="<?= e($c->t('/contracts?view=renewal')) ?>">Verlängerungen in 90 Tagen</a></div></div><?php endif ?>
       <?php if ($a->scope('activity', 'assign') > 0): ?><div class="kpi"><div class="value"><?= count($tasks['unassigned']) ?></div><div class="label"><a href="<?= e($c->t('/tasks?view=unassigned')) ?>">nicht zugewiesene Aufgaben</a></div></div><?php endif ?>
     </div>
     <?php if ($ending): ?><h3 class="muted small">Projekte enden bald – ohne geplante Wiedervorlage</h3>

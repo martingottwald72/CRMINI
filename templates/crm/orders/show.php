@@ -9,6 +9,9 @@ if ($canEdit) {
             . '<input type="hidden" name="status" value="' . e($to) . '"><button class="btn' . ($to === 'cancelled' ? ' btn-danger' : '') . '" type="submit">' . e($labels[$to]) . '</button></form>';
     }
 }
+if ($c->authz()->has('contract.create')) {
+    $actions .= '<a class="btn" href="' . e($c->t('/contracts/new?order_id=' . $o['id'])) . '">Vertrag anlegen</a>';
+}
 ?>
 <?= $view->partial('partials/page-header', ['title' => $o['number'] . ' · ' . $o['title'], 'crumb' => [$c->t('/orders'), 'Aufträge'],
     'sub' => '<span class="badge">' . e(OrderController::STATUS[$o['status']]) . '</span>' . ($company ? ' ' . e($company) : ''), 'actions' => $actions]) ?>
