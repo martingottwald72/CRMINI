@@ -1,4 +1,4 @@
-<?php $labels = ['company' => 'Unternehmen', 'contact' => 'Kontakte', 'lead' => 'Leads', 'opportunity' => 'Verkaufschancen', 'quote' => 'Angebote',
+<?php $labels = ['company' => 'Unternehmen', 'contact' => 'Kontakte', 'lead' => 'Leads', 'opportunity' => 'Verkaufschancen', 'quote' => 'Angebote', 'order' => 'Aufträge',
     'contract' => 'Verträge', 'case' => 'Tickets', 'campaign' => 'Kampagnen', 'project' => 'Projekte', 'kb' => 'Wissensartikel']; ?>
 <?= $view->partial('partials/page-header', ['title' => 'Suche']) ?>
 <form method="get" class="filters" role="search">

@@ -85,6 +85,24 @@ final class Support
     }
 
     /**
+     * Zuweisen mit Team-Sichtbereich nur an sich selbst oder an Mitglieder der eigenen Teams – sonst ließe sich der
+     * eigene Sichtbereich über eine fremde Person ausweiten. Mandantenweites Zuweisrecht: jedes aktive Mitglied.
+     */
+    public static function assertAssignable(Ctx $c, string $resource, ?int $uid): void
+    {
+        if ($uid === null || $uid === $c->userId() || $c->authz()->scope($resource, 'assign') >= \App\Authz\Permissions::SCOPES['tenant']) {
+            return;
+        }
+        $mine = $c->authz()->teamIds();
+        $ok = $mine && $c->db()->value(
+            'SELECT 1 FROM team_members tm JOIN memberships m ON m.tenant_id = tm.tenant_id AND m.id = tm.membership_id
+             WHERE tm.tenant_id = ? AND m.user_id = ? AND m.status = \'active\' AND tm.team_id IN (' . \App\Core\Db::placeholders(count($mine)) . ')', [$c->tenantId(), $uid, ...$mine]);
+        if (!$ok) {
+            throw new HttpException(422, 'Zuweisen ist nur an Personen aus den eigenen Teams möglich.');
+        }
+    }
+
+    /**
      * Zuständigkeit setzen: nur mit assign-Recht frei wählbar, sonst eigene Person.
      * @return array{owner_user_id:?int, team_id:?int}
      */
@@ -100,18 +118,10 @@ final class Support
             $changed = !$existing || $owner !== ($existing['owner_user_id'] !== null ? (int)$existing['owner_user_id'] : null)
                 || $team !== ($existing['team_id'] !== null ? (int)$existing['team_id'] : null);
             if ($changed && $level < \App\Authz\Permissions::SCOPES['tenant']) {
-                $mine = $c->authz()->teamIds();
-                if ($team !== null && !in_array($team, $mine, true)) {
+                if ($team !== null && !in_array($team, $c->authz()->teamIds(), true)) {
                     throw new HttpException(422, 'Zuweisen ist nur an eigene Teams möglich.');
                 }
-                if ($owner !== null && $owner !== $c->userId()) {
-                    $inTeam = $mine && $c->db()->value(
-                        'SELECT 1 FROM team_members tm JOIN memberships m ON m.tenant_id = tm.tenant_id AND m.id = tm.membership_id
-                         WHERE tm.tenant_id = ? AND m.user_id = ? AND tm.team_id IN (' . \App\Core\Db::placeholders(count($mine)) . ')', [$c->tenantId(), $owner, ...$mine]);
-                    if (!$inTeam) {
-                        throw new HttpException(422, 'Verantwortlich kann nur eine Person aus den eigenen Teams sein.');
-                    }
-                }
+                self::assertAssignable($c, $resource, $owner);
             }
             return ['owner_user_id' => $owner, 'team_id' => $team];
         }

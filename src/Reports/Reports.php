@@ -205,7 +205,10 @@ final class Reports
             $d = ($now - strtotime($r['created_at'] . ' UTC')) / 86400;
             $aging[$d < 1 ? '< 1 Tag' : ($d < 3 ? '1–3 Tage' : ($d < 7 ? '3–7 Tage' : '> 7 Tage'))]++;
         }
-        $overdue = (int)$db->value("SELECT COUNT(*) FROM cases x WHERE $openWhere AND x.resolution_due_at < ?", [...$p, utc_now()]);
+        // offene Tickets mit überschrittener Lösungsfrist, überschrittener Erstreaktionsfrist (noch keine Antwort) oder markiertem SLA-Verstoß
+        $nowUtc = utc_now();
+        $overdue = (int)$db->value("SELECT COUNT(*) FROM cases x WHERE $openWhere AND (x.resolution_due_at < ? OR (x.first_responded_at IS NULL AND x.first_response_due_at < ?) OR x.sla_breached = 1)",
+            [...$p, $nowUtc, $nowUtc]);
         [$kw, $kp] = $c->authz()->scopeSql('kb', 'read', 'x');
         $kb = $db->all("SELECT x.id, x.title, x.views, x.helpful_yes, x.helpful_no FROM kb_articles x WHERE $kw AND x.status = 'published' ORDER BY x.views DESC LIMIT 5", $kp);
         return [

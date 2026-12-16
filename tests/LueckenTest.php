@@ -815,4 +815,54 @@ return [
             T::eq(9, (int)$db->value("SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ? AND status = 'waitlisted'", [$ev2]), 'alle anderen auf der Warteliste');
         }
     },
+    'Fachabnahme 2: Kosten je Lead, Prognose ab Versand, manueller MQL-Auslöser, Ticket-Zuweisung im Team, Auftragssuche, Fristen im Service-Bericht' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $now = utc_now();
+        $vt = $env->teamId($t, 'Vertrieb');
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        // Kosten je Lead: überführter Lead zählt einmal
+        $camp = $db->insert('campaigns', ['tenant_id' => $t, 'name' => 'Messe', 'type' => 'event', 'status' => 'active', 'actual_cost_cents' => 30000, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        $l = $env->lead($t, 'Messekontakt', $admin);
+        $db->run('UPDATE leads SET campaign_id = ? WHERE id = ?', [$camp, $l]);
+        App\Marketing\Campaigns::enroll($db, $t, $camp, [], [$l], 'manual');
+        $db->run("UPDATE campaign_members SET status = 'converted' WHERE campaign_id = ?", [$camp]);
+        $st = App\Marketing\Campaigns::stats($db, $t, $db->one('SELECT * FROM campaigns WHERE id = ?', [$camp]));
+        T::eq(30000, $st['cost_per_lead_cents'], 'Kosten je Lead 300 € (nicht doppelt gezählt)');
+        // Prognose ab Versand
+        $co = $env->company($t, 'Kunde F GmbH', $admin);
+        $stg = $db->one("SELECT id, pipeline_id FROM pipeline_stages WHERE tenant_id = ? AND kind = 'open' ORDER BY position LIMIT 1", [$t]);
+        $opp = $db->insert('opportunities', ['tenant_id' => $t, 'title' => 'Wartung', 'company_id' => $co, 'pipeline_id' => $stg['pipeline_id'], 'stage_id' => $stg['id'], 'currency' => 'EUR',
+            'amount_cents' => 0, 'probability' => 20, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        $br->post('/t/alpha/quotes', ['opportunity_id' => (string)$opp, 'title' => 'Wartung', 'currency' => 'EUR', 'valid_until' => gmdate('Y-m-d', time() + 20 * 86400),
+            'item_product' => [''], 'item_desc' => ['Wartung'], 'item_qty' => ['1'], 'item_price' => ['2.000,00'], 'item_discount' => ['0'], 'item_tax' => ['19']]);
+        $q = $db->one('SELECT * FROM quotes WHERE tenant_id = ? AND opportunity_id = ?', [$t, $opp]);
+        T::eq(0, (int)$db->value('SELECT amount_cents FROM opportunities WHERE id = ?', [$opp]), 'Entwurf ändert den Chancenwert nicht');
+        $br->post("/t/alpha/quotes/{$q['id']}/status", ['status' => 'sent', 'version' => (string)$q['version']]);
+        T::eq(200000, (int)$db->value('SELECT amount_cents FROM opportunities WHERE id = ?', [$opp]), 'versendetes Angebot wird Chancenwert');
+        // Auftragssuche
+        $db->insert('orders', ['tenant_id' => $t, 'opportunity_id' => $opp, 'company_id' => $co, 'number' => 'AU-2026-077', 'title' => 'Wartung', 'amount_cents' => 200000,
+            'ordered_at' => $now, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        T::contains('AU-2026-077', $br->get('/t/alpha/search?q=AU-2026-077')->body, 'Auftrag über Nummer auffindbar');
+        // manueller MQL-Wechsel löst Workflow aus
+        $db->insert('workflow_rules', ['tenant_id' => $t, 'name' => 'MQL', 'trigger_event' => 'contact.lifecycle_changed', 'match_mode' => 'all',
+            'conditions' => json_encode([['field' => 'lifecycle_stage', 'op' => 'eq', 'value' => 'mql']]), 'actions' => json_encode([['type' => 'create_task', 'subject' => 'MQL von Hand: {{name}}', 'due_days' => 1]]),
+            'is_active' => 1, 'priority' => 1, 'created_at' => $now, 'updated_at' => $now]);
+        $k = lk_contact($env, $t, ['first_name' => 'Clara', 'last_name' => 'Hand', 'email' => 'clara@kunde-f.de', 'lifecycle_stage' => 'lead', 'owner_user_id' => $admin]);
+        $br->post("/t/alpha/contacts/$k", ['first_name' => 'Clara', 'last_name' => 'Hand', 'email' => 'clara@kunde-f.de', 'lifecycle_stage' => 'mql', 'version' => '1']);
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM activities WHERE tenant_id = ? AND subject = 'MQL von Hand: Clara Hand'", [$t]), 'Workflow auch bei manuellem Wechsel');
+        // Ticket-Zuweisung durch Teamleitung nur im eigenen Team
+        $tl = $env->user('tl@alpha.de');
+        $env->member($t, $tl, 'teamlead', 'Vertrieb');
+        $bt = $env->browser();
+        $bt->login('tl@alpha.de');
+        $r = $bt->post('/t/alpha/cases', ['subject' => 'Frage', 'priority' => 'normal', 'channel' => 'phone', 'assignee_user_id' => (string)$other]);
+        T::eq(422, $r->status, 'Ticket nicht an Person außerhalb der eigenen Teams');
+        // Fristen im Service-Bericht
+        $case = App\Service\Cases::create($db, $t, $admin, ['subject' => 'Ohne Antwort', 'owner_user_id' => $admin]);
+        $db->run('UPDATE cases SET first_response_due_at = ?, resolution_due_at = ? WHERE id = ?', [gmdate('Y-m-d H:i:s', time() - 3600), gmdate('Y-m-d H:i:s', time() + 86400), $case]);
+        $rep = $br->get('/t/alpha/reports?r=service')->body;
+        T::ok(preg_match('#<div class="value">([1-9]\d*)</div><div class="label">[^<]*(Frist|überfällig)#u', $rep) === 1, 'verletzte Erstreaktionsfrist zählt als Frist überschritten');
+    },
 ];

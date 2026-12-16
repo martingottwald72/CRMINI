@@ -86,6 +86,10 @@ final class ContactController
                 return $this->edit($c, null, 'Der Datensatz wurde zwischenzeitlich geändert. Bitte prüfen und erneut speichern.');
             }
             Support::audit($c, 'contact.updated', 'contact', (int)$row['id']);
+            if (($data['lifecycle_stage'] ?? $row['lifecycle_stage']) !== $row['lifecycle_stage']) {   // auch von Hand gesetzt → Workflows
+                \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'contact.lifecycle_changed', 'contact', (int)$row['id'],
+                    ['field' => 'lifecycle_stage', 'from' => (string)$row['lifecycle_stage'], 'to' => (string)$data['lifecycle_stage']]);
+            }
             \App\Marketing\Scoring::recomputeContact($c->db(), $c->tenantId(), (int)$row['id']);   // Punkte und MQL-Stufe aktuell halten
             $c->flash('success', 'Änderungen gespeichert.');
             return $c->redirect($c->t('/contacts/' . $row['id']));

@@ -46,7 +46,7 @@ final class CaseController
     public function create(Ctx $c, array $row = [], ?string $error = null): Response
     {
         $row += ['priority' => 'normal', 'channel' => 'phone', 'contact_id' => $c->req->q('contact_id'), 'company_id' => $c->req->q('company_id')];
-        return $c->render('service/cases/form', $this->vars($c, 'Neues Ticket', $row, $error, $c->authz()->scope('case', 'assign') > 0));
+        return $c->render('service/cases/form', $this->vars($c, 'Neues Ticket', $row, $error, $c->authz()->scope('case', 'assign') > 0), $error ? 422 : 200);
     }
 
     public function store(Ctx $c): Response
@@ -56,6 +56,7 @@ final class CaseController
             $own = Support::ownership($c, 'case');
             if ($c->authz()->scope('case', 'assign') > 0) {
                 $d['assignee_user_id'] = Support::member($c, $c->req->input('assignee_user_id'));
+                Support::assertAssignable($c, 'case', $d['assignee_user_id']);
             } else {
                 $d['assignee_user_id'] = $c->userId();
             }
@@ -150,6 +151,7 @@ final class CaseController
         if (isset($c->req->post['assignee_user_id']) && $c->authz()->can('case', 'assign', $case)) {
             $uid = Support::member($c, $c->req->input('assignee_user_id'));
             if ($uid !== ($case['assignee_user_id'] ? (int)$case['assignee_user_id'] : null)) {
+                Support::assertAssignable($c, 'case', $uid);
                 $set['assignee_user_id'] = $uid;
                 if ($uid && $uid !== $c->userId()) {
                     Notifications::add($c->db(), $c->tenantId(), $uid, 'Ticket zugewiesen: ' . $case['number'] . ' ' . $case['subject'], '/cases/' . $case['id']);

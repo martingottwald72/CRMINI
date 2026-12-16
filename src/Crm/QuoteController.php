@@ -165,6 +165,9 @@ final class QuoteController
             }
             Support::history($c, ['opportunity_id' => $q['opportunity_id'], 'company_id' => $q['company_id']],
                 "Angebot {$q['number']} (Version {$q['current_version']}): " . self::STATUS[$to]);
+            if ($to === 'sent') {
+                self::forecast($c, $q);
+            }
             if (!$canWin) {
                 return null;
             }
@@ -204,6 +207,17 @@ final class QuoteController
         }
         $c->flash($won === 'lost' || ($to === 'accepted' && $won === null) ? 'info' : 'success', $msg);
         return $c->redirect($c->t('/quotes/' . $q['id']));
+    }
+
+    /** Versendetes Angebot: Netto der Version wird Wert der noch offenen Chance (Pipeline und Prognose), nur mit Änderungsrecht an der Chance. */
+    private static function forecast(Ctx $c, array $q): void
+    {
+        $tid = $c->tenantId();
+        $opp = $c->db()->one('SELECT o.*, s.kind FROM opportunities o JOIN pipeline_stages s ON s.tenant_id = o.tenant_id AND s.id = o.stage_id
+                              WHERE o.tenant_id = ? AND o.id = ? AND o.deleted_at IS NULL', [$tid, $q['opportunity_id']]);
+        if ($opp && $opp['kind'] === 'open' && $c->authz()->can('opportunity', 'update', $opp)) {
+            self::takeOverAmount($c->db(), $tid, $q, (int)$opp['id']);
+        }
     }
 
     /** Der Nettobetrag der angenommenen Angebotsversion wird Wert der Verkaufschance (Prognose, Gewinnumsatz, ROI, Kundenwert). */
@@ -372,6 +386,7 @@ final class QuoteController
             'body' => "Guten Tag,\n\n" . ($note !== '' ? $note . "\n\n" : '') . "Ihr Angebot {$q['number']} (Version {$q['current_version']}) können Sie hier ansehen und ausdrucken:\n{{base}}/q/$token\n\n"
                 . 'Der Link ist gültig bis ' . fmt_date(substr($until, 0, 10)) . ".\n\nMit freundlichen Grüßen\n$sender"], false);
         Support::history($c, ['opportunity_id' => $q['opportunity_id'], 'company_id' => $q['company_id']], "Angebot {$q['number']} (Version {$q['current_version']}) an $to versendet");
+        self::forecast($c, $q);
         Support::audit($c, 'quote.sent', 'quote', (int)$q['id'], ['to' => $to]);
         $c->flash('success', "Angebot an $to versendet. Der Kunde erhält einen Link zur Online-Ansicht.");
         return $c->redirect($c->t('/quotes/' . $q['id']));

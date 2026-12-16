@@ -440,7 +440,8 @@ final class Campaigns
             WHERE o.tenant_id = ? AND o.campaign_id = ? AND o.deleted_at IS NULL$ow", [$tid, $cid, ...$op]);
         $cost = (int)$camp['actual_cost_cents'] ?: (int)$camp['budget_cents'];
         $won = (int)$opps['won'];
-        $conv = $by['converted'] ?? 0;
+        // Konvertierte Teilnehmer ohne Lead (Kontakt direkt zur Chance) – ein überführter Lead ist schon in $leads enthalten
+        $conv = (int)$db->value("SELECT COUNT(*) FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND status = 'converted' AND lead_id IS NULL", [$tid, $cid]);
         return [
             'members' => $members, 'by_status' => $by, 'sent' => $sent, 'suppressed' => $suppressed, 'reached' => $reached,
             'clicked' => $clicked, 'responded' => $responded, 'unsubscribed' => $by['unsubscribed'] ?? 0,
