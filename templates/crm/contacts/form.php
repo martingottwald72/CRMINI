@@ -25,5 +25,6 @@
   </div>
   <label class="check"><input type="checkbox" name="do_not_contact" value="1"<?= !empty($row['do_not_contact']) ? ' checked' : '' ?>> Nicht für Werbung kontaktieren (Sperrvermerk)</label>
   <?= $view->partial('partials/owner-fields', compact('c', 'row', 'members', 'teams', 'canAssign')) ?>
+  <?php if ($isNew && $error && str_contains($error, 'bereits einen Kontakt')): ?><label class="check"><input type="checkbox" name="allow_duplicate" value="1"> Trotzdem neu anlegen</label><?php endif ?>
   <div class="form-actions"><button class="btn btn-primary" type="submit">Speichern</button><a class="btn" href="<?= e($isNew ? $c->t('/contacts') : $c->t('/contacts/' . $row['id'])) ?>">Abbrechen</a></div>
 </form>

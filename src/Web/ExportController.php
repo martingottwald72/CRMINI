@@ -26,7 +26,27 @@ final class ExportController
             x.sla_breached AS \"SLA verletzt\", x.csat_score AS Zufriedenheit FROM cases x WHERE %s ORDER BY x.id DESC"],
         'contracts' => ['contract', "SELECT x.number AS Nummer, x.title AS Titel, co.name AS Unternehmen, x.status AS Status, x.start_date AS Beginn, x.end_date AS Ende,
             x.value_cents AS \"Wert (Cent)\", x.billing_interval AS Abrechnung FROM contracts x LEFT JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id WHERE %s ORDER BY x.number"],
+        'quotes' => ['quote', "SELECT x.number AS Nummer, x.title AS Titel, co.name AS Unternehmen, x.status AS Status, x.current_version AS Version, v.amount_cents AS \"Netto (Cent)\",
+            v.currency AS Währung, v.valid_until AS \"Gültig bis\", x.sent_at AS Versendet, x.decided_at AS Entschieden FROM quotes x
+            LEFT JOIN quote_versions v ON v.tenant_id = x.tenant_id AND v.quote_id = x.id AND v.version_no = x.current_version
+            LEFT JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id WHERE %s AND x.deleted_at IS NULL ORDER BY x.id DESC"],
+        'orders' => ['order', "SELECT x.number AS Nummer, x.title AS Titel, co.name AS Unternehmen, x.status AS Status, x.amount_cents AS \"Betrag (Cent)\", x.currency AS Währung,
+            x.ordered_at AS Beauftragt FROM orders x LEFT JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id WHERE %s AND x.deleted_at IS NULL ORDER BY x.id DESC"],
     ];
+
+    /** Betragsspalten „… (Cent)“ als Euro-Betrag mit Komma ausgeben (Excel-tauglich), Spaltenname ohne „(Cent)“. */
+    private static function money(array $row): array
+    {
+        $out = [];
+        foreach ($row as $k => $v) {
+            if (str_ends_with((string)$k, ' (Cent)')) {
+                $k = substr((string)$k, 0, -7);
+                $v = $v === null ? null : number_format((int)$v / 100, 2, ',', '');
+            }
+            $out[$k] = $v;
+        }
+        return $out;
+    }
 
     public function export(Ctx $c): Response
     {
@@ -34,7 +54,7 @@ final class ExportController
         [$res, $sql] = self::LISTS[$list] ?? throw new HttpException(404, 'Unbekannte Liste.');
         $c->authz()->require("$res.export");
         [$w, $p] = $c->authz()->scopeSql($res, 'export', 'x');
-        $rows = $c->db()->all(sprintf($sql, $w) . ' LIMIT 50000', $p);
+        $rows = array_map([self::class, 'money'], $c->db()->all(sprintf($sql, $w) . ' LIMIT 50000', $p));
         $out = fopen('php://temp', 'w+');
         fwrite($out, "\xEF\xBB\xBF");
         if ($rows) {

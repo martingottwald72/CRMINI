@@ -109,6 +109,7 @@ return static function (App $app): void {
 
     $app->route('GET', "$t/tasks", [ActivityController::class, 'index'], ['perm' => 'activity.read']);
     $app->route('POST', "$t/activities", [ActivityController::class, 'store'], ['perm' => 'activity.create']);
+    $app->route('POST', "$t/mail/{kind}/{id}", [ActivityController::class, 'mail'], ['perm' => 'activity.create']);
     $app->route('POST', "$t/activities/{id}/done", [ActivityController::class, 'done'], ['perm' => 'activity.update']);
 
     $adm = ['perm' => 'users.admin'];

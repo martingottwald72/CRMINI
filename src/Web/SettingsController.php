@@ -74,6 +74,11 @@ final class SettingsController
                         throw new HttpException(422, 'Geschäftszeiten im Format „1-5 08:00-17:00“ (Wochentage 1 = Montag) oder leer lassen.');
                     }
                     Settings::set($db, $tid, 'business_hours', $bh);
+                    $care = (int)$c->req->input('care_days', '90');
+                    if ($care < 7 || $care > 730) {
+                        throw new HttpException(422, 'Kundenpflege: zwischen 7 und 730 Tagen angeben.');
+                    }
+                    Settings::set($db, $tid, 'care_days', (string)$care);
                     foreach (array_keys(Cases::PRIORITY) as $prio) {
                         $first = (int)($c->req->post['first'][$prio] ?? 0);
                         $res = (int)($c->req->post['resolution'][$prio] ?? 0);

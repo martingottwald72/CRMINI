@@ -287,7 +287,7 @@ final class Reports
         return [
             'customers' => $customers, 'active_contracts' => count(array_filter($active, fn($x) => $x['status'] === 'active')),
             'mrr' => $mrr, 'arr' => $mrr * 12, 'renewals_90d' => $renewals,
-            'churned_12m' => count($churned), 'churned_mrr' => $churnedMrr, 'churn_rate' => $startBase ? count($churned) / $startBase : null,
+            'churned_12m' => count($churned), 'churned_mrr' => $churnedMrr, 'churn_rate' => ($den = max($startBase, count($active) + count($churned))) ? count($churned) / $den : null,
             'nps' => Surveys::nps($nps), 'nps_n' => count($nps), 'top_customers' => $top, 'at_risk' => $risk,
             'project_feedback_avg' => $feedback['avg'] !== null ? round((float)$feedback['avg'], 1) : null, 'project_feedback_n' => (int)$feedback['n'],
         ];

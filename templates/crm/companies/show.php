@@ -16,6 +16,23 @@ $actions = ($canEdit ? '<a class="btn" href="' . e($c->t('/companies/' . $row['i
       <?php endforeach ?></ul>
       <?php endif ?>
     </section>
+    <section class="card" aria-labelledby="h-business">
+      <h2 id="h-business">Geschäft mit diesem Kunden</h2>
+      <div class="kpis small">
+        <div class="kpi"><div class="value"><?= e(fmt_money($business['value']['clv'])) ?></div><div class="label">Kundenwert bisher</div></div>
+        <div class="kpi"><div class="value"><?= e(fmt_money($business['value']['won'])) ?></div><div class="label">gewonnene Chancen</div></div>
+        <div class="kpi"><div class="value"><?= e(fmt_money($business['value']['contract'])) ?></div><div class="label">Vertragsumsatz bisher</div></div>
+        <div class="kpi"><div class="value"><?= e(fmt_money($business['value']['mrr'])) ?></div><div class="label">MRR aktiv</div></div>
+      </div>
+      <?php foreach (['quote' => ['Angebote', '/quotes/', \App\Crm\QuoteController::STATUS], 'order' => ['Aufträge', '/orders/', \App\Crm\OrderController::STATUS], 'project' => ['Projekte', '/projects/', \App\Crm\ProjectController::STATUS]] as $k => [$label, $path, $st]): ?>
+        <h3 class="small muted"><?= e($label) ?></h3>
+        <?php if (!$business[$k]): ?><p class="muted small">Keine.</p><?php else: ?>
+        <ul class="plain small"><?php foreach ($business[$k] as $b): ?>
+          <li><a href="<?= e($c->t($path . $b['id'])) ?>"><?= e(trim(($b['number'] ?? '') . ' ' . $b['title'])) ?></a> · <?= e($st[$b['status']] ?? $b['status']) ?><?= isset($b['amount_cents']) && $b['amount_cents'] !== null ? ' · ' . e(fmt_money((int)$b['amount_cents'], $b['currency'] ?? 'EUR')) : '' ?></li>
+        <?php endforeach ?></ul>
+        <?php endif ?>
+      <?php endforeach ?>
+    </section>
     <?= $view->partial('partials/timeline', compact('c', 'timeline', 'refs', 'members')) ?>
   </div>
   <aside>

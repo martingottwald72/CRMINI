@@ -277,3 +277,4 @@ label.check { display: flex; align-items: center; gap: var(--sp-2); font-weight:
 .data select { width: auto; max-width: 100%; }
 .doc .accept { margin-top: 1.5rem; padding: 1rem; border: 1px solid #ccc; border-radius: 6px; }
 @media print { .doc .accept { display: none; } }
+details > summary .inline-heading { display: inline; font-size: var(--fs-md, 1rem); margin: 0; }

@@ -648,4 +648,63 @@ return [
         $r = $br->post("/t/alpha/custom/contact/$p1", ['cf' => [$fid => '1e999']]);
         T::eq(0, (int)$db->value('SELECT COUNT(*) FROM custom_values WHERE field_id = ?', [$fid]), 'unendliche Zahl abgelehnt');
     },
+    'Laufzeit-Abnahme Rest: Leadansicht, Kundenpflege-Tage, Kündigungsquote, CSV in Euro, Angebotsexport, Firmenseite, Einzelmail, Dublettenwarnung' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $now = utc_now();
+        $vt = $env->teamId($t, 'Vertrieb');
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        // Leadansicht
+        $l = $env->lead($t, 'Anfrage Lübeck', $admin);
+        $db->run("UPDATE leads SET score = 42, email = 'lead@kunde-r.de', email_consent = 'granted' WHERE id = ?", [$l]);
+        $page = $br->get("/t/alpha/leads/$l")->body;
+        T::contains('Punkte', $page, 'Punkte am Lead');
+        T::contains('42', $page, 'Punktzahl');
+        T::contains('erteilt', $page, 'Werbeeinwilligung am Lead');
+        // Kundenpflege-Tage
+        $r = $br->post('/t/alpha/settings', ['section' => 'sla', 'business_hours' => '', 'care_days' => '120',
+            'first' => ['low' => '480', 'normal' => '240', 'high' => '60', 'urgent' => '30'], 'resolution' => ['low' => '4800', 'normal' => '2400', 'high' => '480', 'urgent' => '240']]);
+        T::eq('120', App\Support\Settings::get($db, $t, 'care_days'), 'Kundenpflege-Tage einstellbar');
+        // Kündigungsquote auch bei jungen Verträgen
+        $co = $env->company($t, 'Kunde R GmbH', $admin);
+        foreach ([['V-1', 'active', null], ['V-2', 'cancelled', $now]] as [$no, $st, $ca]) {
+            $db->insert('contracts', ['tenant_id' => $t, 'number' => $no, 'title' => 'Wartung', 'company_id' => $co, 'status' => $st, 'start_date' => gmdate('Y-m-d', time() - 60 * 86400),
+                'value_cents' => 10000, 'cancelled_at' => $ca, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        }
+        T::ok(preg_match('#<div class="value">50 %</div><div class="label">Kündigungsquote#', (string)$br->get('/t/alpha/reports?r=customers')->body) === 1, 'Kündigungsquote 50 % statt „–“');
+        // CSV in Euro, Angebots- und Auftragsexport
+        $st = $db->one("SELECT id, pipeline_id FROM pipeline_stages WHERE tenant_id = ? AND kind = 'open' ORDER BY position LIMIT 1", [$t]);
+        $db->insert('opportunities', ['tenant_id' => $t, 'title' => 'Chance R', 'company_id' => $co, 'pipeline_id' => $st['pipeline_id'], 'stage_id' => $st['id'], 'currency' => 'EUR',
+            'amount_cents' => 123456, 'probability' => 20, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        $csv = $br->get('/t/alpha/export/opportunities')->body;
+        T::contains('1234,56', $csv, 'Betrag in Euro');
+        T::notContains('(Cent)', $csv, 'keine Cent-Spalte');
+        T::eq(200, $br->get('/t/alpha/export/quotes')->status, 'Angebotsexport');
+        T::eq(200, $br->get('/t/alpha/export/orders')->status, 'Auftragsexport');
+        $ro = $env->browser();
+        $ro->login('service@alpha.de');
+        T::eq(403, $ro->get('/t/alpha/export/quotes')->status, 'ohne Exportrecht verweigert');
+        // Firmenseite mit Geschäft und Kundenwert
+        $cpage = $br->get("/t/alpha/companies/$co")->body;
+        T::contains('Geschäft mit diesem Kunden', $cpage, 'Abschnitt Geschäft');
+        T::contains('Kundenwert bisher', $cpage, 'Kundenwert');
+        // Einzelmail
+        $k = lk_contact($env, $t, ['first_name' => 'Rita', 'last_name' => 'Rund', 'email' => 'rita@kunde-r.de', 'owner_user_id' => $admin]);
+        T::contains('E-Mail schreiben', $br->get("/t/alpha/contacts/$k")->body, 'Formular am Kontakt');
+        T::eq(303, $br->post("/t/alpha/mail/contact/$k", ['subject' => 'Ihr Termin', 'body' => 'Guten Tag, anbei die Unterlagen.'])->status, 'gesendet');
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM outbound_messages WHERE tenant_id = ? AND to_email = 'rita@kunde-r.de' AND is_marketing = 0 AND contact_id = ?", [$t, $k]), 'in der Warteschlange');
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM activities WHERE tenant_id = ? AND contact_id = ? AND type = 'email' AND subject = 'E-Mail: Ihr Termin'", [$t, $k]), 'im Verlauf');
+        $db->run('UPDATE contacts SET do_not_contact = 1 WHERE id = ?', [$k]);
+        $br->post("/t/alpha/mail/contact/$k", ['subject' => 'Noch was', 'body' => 'x']);
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM outbound_messages WHERE tenant_id = ? AND to_email = 'rita@kunde-r.de'", [$t]), 'Sperrvermerk verhindert Versand');
+        $bb = $env->browser();
+        $bb->login('chef@beta.de');
+        T::eq(404, $bb->post("/t/beta/mail/contact/$k", ['subject' => 'a', 'body' => 'b'])->status, 'fremder Mandant');
+        // Dublettenwarnung
+        $r = $br->post('/t/alpha/contacts', ['first_name' => 'Rita', 'last_name' => 'Rund', 'email' => 'RITA@kunde-r.de']);
+        T::eq(422, $r->status, 'Warnung bei bekannter Adresse');
+        T::contains('Trotzdem neu anlegen', $r->body, 'Ausweg angeboten');
+        T::eq(303, $br->post('/t/alpha/contacts', ['first_name' => 'Rita', 'last_name' => 'Rund', 'email' => 'rita@kunde-r.de', 'allow_duplicate' => '1'])->status, 'bewusst angelegt');
+    },
 ];
