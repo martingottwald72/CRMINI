@@ -19,6 +19,9 @@ BF_KIT, PKG_REF, PKG_PROD = oid(20), oid(21), oid(22)
 PROJECT, CL_PROJECT, CL_TARGET = oid(30), oid(31), oid(32)
 CFG_P_DEBUG, CFG_P_RELEASE, CFG_T_DEBUG, CFG_T_RELEASE = oid(40), oid(41), oid(42), oid(43)
 FR_INFO, FR_ENT = oid(50), oid(51)
+# UI-Tests (Barrierefreiheits-Audit mit XCUIApplication.performAccessibilityAudit)
+UIT, UIT_PRODUCT, UIT_GROUP, UIT_PH_SOURCES, UIT_PH_FRAMEWORKS, UIT_PH_RESOURCES = oid(60), oid(61), oid(62), oid(63), oid(64), oid(65)
+UIT_PROXY, UIT_DEP, UIT_CL, UIT_CFG_DEBUG, UIT_CFG_RELEASE = oid(66), oid(67), oid(68), oid(69), oid(70)
 
 def settings(d: dict) -> str:
     lines = []
@@ -57,6 +60,23 @@ project_release = dict(project_common, **{
     "COPY_PHASE_STRIP": "NO", "DEBUG_INFORMATION_FORMAT": "dwarf-with-dsym", "ENABLE_NS_ASSERTIONS": "NO",
     "SWIFT_COMPILATION_MODE": "wholemodule", "MTL_ENABLE_DEBUG_INFO": "NO",
 })
+uitest_common = {
+    "CODE_SIGN_STYLE": "Automatic",
+    "CURRENT_PROJECT_VERSION": "1",
+    "DEVELOPMENT_TEAM": "",
+    "GENERATE_INFOPLIST_FILE": "YES",
+    "MARKETING_VERSION": "1.0",
+    "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE_ID + ".uitests",
+    "PRODUCT_NAME": "$(TARGET_NAME)",
+    "SDKROOT": "auto",
+    "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator macosx",
+    "SWIFT_VERSION": "5.0",
+    "TARGETED_DEVICE_FAMILY": "1,2",
+    "TEST_TARGET_NAME": "CRMini",
+    "IPHONEOS_DEPLOYMENT_TARGET": "17.0",
+    "MACOSX_DEPLOYMENT_TARGET": "14.0",
+}
+
 target_common = {
     "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
     "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
@@ -107,14 +127,26 @@ pbx = f"""// !$*UTF8*$!
 		{BF_KIT} /* CRMiniKit in Frameworks */ = {{isa = PBXBuildFile; productRef = {PKG_PROD} /* CRMiniKit */; }};
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		{UIT_PROXY} /* PBXContainerItemProxy */ = {{
+			isa = PBXContainerItemProxy;
+			containerPortal = {PROJECT} /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = {APP};
+			remoteInfo = CRMini;
+		}};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		{PRODUCT} /* CRMini.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CRMini.app; sourceTree = BUILT_PRODUCTS_DIR; }};
+		{UIT_PRODUCT} /* CRMiniUITests.xctest */ = {{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CRMiniUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; }};
 		{FR_INFO} /* Info.plist */ = {{isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; }};
 		{FR_ENT} /* CRMini-macOS.entitlements */ = {{isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "CRMini-macOS.entitlements"; sourceTree = "<group>"; }};
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		{GROUP_SRC} /* CRMini */ = {{isa = PBXFileSystemSynchronizedRootGroup; path = CRMini; sourceTree = "<group>"; }};
+		{UIT_GROUP} /* CRMiniUITests */ = {{isa = PBXFileSystemSynchronizedRootGroup; path = CRMiniUITests; sourceTree = "<group>"; }};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -126,6 +158,13 @@ pbx = f"""// !$*UTF8*$!
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		}};
+		{UIT_PH_FRAMEWORKS} /* Frameworks */ = {{
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		}};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -133,6 +172,7 @@ pbx = f"""// !$*UTF8*$!
 			isa = PBXGroup;
 			children = (
 				{GROUP_SRC} /* CRMini */,
+				{UIT_GROUP} /* CRMiniUITests */,
 				{GROUP_CONFIG} /* Config */,
 				{GROUP_PRODUCTS} /* Products */,
 			);
@@ -151,6 +191,7 @@ pbx = f"""// !$*UTF8*$!
 			isa = PBXGroup;
 			children = (
 				{PRODUCT} /* CRMini.app */,
+				{UIT_PRODUCT} /* CRMiniUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -181,6 +222,27 @@ pbx = f"""// !$*UTF8*$!
 			productReference = {PRODUCT} /* CRMini.app */;
 			productType = "com.apple.product-type.application";
 		}};
+		{UIT} /* CRMiniUITests */ = {{
+			isa = PBXNativeTarget;
+			buildConfigurationList = {UIT_CL} /* Build configuration list for PBXNativeTarget "CRMiniUITests" */;
+			buildPhases = (
+				{UIT_PH_SOURCES} /* Sources */,
+				{UIT_PH_FRAMEWORKS} /* Frameworks */,
+				{UIT_PH_RESOURCES} /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				{UIT_DEP} /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				{UIT_GROUP} /* CRMiniUITests */,
+			);
+			name = CRMiniUITests;
+			productName = CRMiniUITests;
+			productReference = {UIT_PRODUCT} /* CRMiniUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		}};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -193,6 +255,10 @@ pbx = f"""// !$*UTF8*$!
 				TargetAttributes = {{
 					{APP} = {{
 						CreatedOnToolsVersion = 16.0;
+					}};
+					{UIT} = {{
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = {APP};
 					}};
 				}};
 			}};
@@ -214,12 +280,20 @@ pbx = f"""// !$*UTF8*$!
 			projectRoot = "";
 			targets = (
 				{APP} /* CRMini */,
+				{UIT} /* CRMiniUITests */,
 			);
 		}};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		{PH_RESOURCES} /* Resources */ = {{
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		}};
+		{UIT_PH_RESOURCES} /* Resources */ = {{
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -236,7 +310,22 @@ pbx = f"""// !$*UTF8*$!
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		}};
+		{UIT_PH_SOURCES} /* Sources */ = {{
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		}};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		{UIT_DEP} /* PBXTargetDependency */ = {{
+			isa = PBXTargetDependency;
+			target = {APP} /* CRMini */;
+			targetProxy = {UIT_PROXY} /* PBXContainerItemProxy */;
+		}};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		{CFG_P_DEBUG} /* Debug */ = {{
@@ -267,6 +356,20 @@ pbx = f"""// !$*UTF8*$!
 			}};
 			name = Release;
 		}};
+		{UIT_CFG_DEBUG} /* Debug */ = {{
+			isa = XCBuildConfiguration;
+			buildSettings = {{
+{settings(uitest_common)}
+			}};
+			name = Debug;
+		}};
+		{UIT_CFG_RELEASE} /* Release */ = {{
+			isa = XCBuildConfiguration;
+			buildSettings = {{
+{settings(uitest_common)}
+			}};
+			name = Release;
+		}};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -284,6 +387,15 @@ pbx = f"""// !$*UTF8*$!
 			buildConfigurations = (
 				{CFG_T_DEBUG} /* Debug */,
 				{CFG_T_RELEASE} /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		}};
+		{UIT_CL} /* Build configuration list for PBXNativeTarget "CRMiniUITests" */ = {{
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				{UIT_CFG_DEBUG} /* Debug */,
+				{UIT_CFG_RELEASE} /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -319,6 +431,12 @@ scheme = f"""<?xml version="1.0" encoding="UTF-8"?>
       </BuildActionEntries>
    </BuildAction>
    <TestAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv = "YES">
+      <Testables>
+         <TestableReference skipped = "NO">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "{UIT}" BuildableName = "CRMiniUITests.xctest" BlueprintName = "CRMiniUITests" ReferencedContainer = "container:CRMini.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+      </Testables>
    </TestAction>
    <LaunchAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle = "0" useCustomWorkingDirectory = "NO" ignoresPersistentStateOnLaunch = "NO" debugDocumentVersioning = "YES" debugServiceExtension = "internal" allowLocationSimulation = "YES">
       <BuildableProductRunnable runnableDebuggingMode = "0">
