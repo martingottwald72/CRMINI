@@ -20,12 +20,12 @@ final class DashboardController
         $tasks = ['overdue' => [], 'today' => [], 'upcoming' => [], 'unassigned' => []];
         if ($a->scope('activity', 'read') > 0) {
             [$w, $p] = $a->scopeSql('activity', 'read', 'a');
-            $mine = "$w AND a.type = 'task' AND a.done_at IS NULL AND a.assignee_user_id = ?";
+            $mine = "$w AND " . ActivityController::PLANNED . " AND a.done_at IS NULL AND a.assignee_user_id = ?";
             $tasks['overdue'] = $db->all(ActivityController::listSql("$mine AND a.due_at < ?") . ' ORDER BY a.due_at', [...$p, $c->userId(), $startToday]);
             $tasks['today'] = $db->all(ActivityController::listSql("$mine AND a.due_at >= ? AND a.due_at < ?") . ' ORDER BY a.due_at', [...$p, $c->userId(), $startToday, $endToday]);
             $tasks['upcoming'] = $db->all(ActivityController::listSql("$mine AND (a.due_at >= ? AND a.due_at < ? OR a.due_at IS NULL)") . ' ORDER BY a.due_at LIMIT 20', [...$p, $c->userId(), $endToday, $in7]);
             if ($a->scope('activity', 'assign') > 0) {
-                $tasks['unassigned'] = $db->all(ActivityController::listSql("$w AND a.type = 'task' AND a.done_at IS NULL AND a.assignee_user_id IS NULL") . ' ORDER BY a.due_at LIMIT 20', $p);
+                $tasks['unassigned'] = $db->all(ActivityController::listSql("$w AND " . ActivityController::PLANNED . " AND a.done_at IS NULL AND a.assignee_user_id IS NULL") . ' ORDER BY a.due_at LIMIT 20', $p);
             }
         }
         $stale = [];

@@ -15,7 +15,7 @@ final class ActivityController
     {
         [$w, $p] = $c->authz()->scopeSql('activity', 'read', 'a');
         $view = $c->req->q('view', 'mine');
-        $w .= " AND a.type = 'task'";
+        $w .= ' AND ' . self::PLANNED;
         if ($view === 'done') {
             $w .= ' AND a.done_at IS NOT NULL AND a.assignee_user_id = ?';
             $p[] = $c->userId();
@@ -29,8 +29,11 @@ final class ActivityController
             $p[] = $c->userId();
         }
         $rows = $c->db()->all(self::listSql($w) . ' ORDER BY CASE WHEN a.due_at IS NULL THEN 1 ELSE 0 END, a.due_at LIMIT 300', $p);
-        return $c->render('crm/activities/index', ['title' => 'Aufgaben', 'rows' => $rows, 'view' => $view]);
+        return $c->render('crm/activities/index', ['title' => 'Aufgaben', 'rows' => $rows, 'tab' => $view]);
     }
+
+    /** Aufgaben sowie geplante Anrufe und Termine (mit Fälligkeit). */
+    public const PLANNED = "(a.type = 'task' OR (a.type IN ('call','meeting') AND a.due_at IS NOT NULL))";
 
     public static function listSql(string $where): string
     {

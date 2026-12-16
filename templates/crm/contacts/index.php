@@ -1,4 +1,4 @@
-<?php $actions = $c->authz()->has('contact.create') ? '<a class="btn btn-primary" href="' . e($c->t('/contacts/new')) . '">Kontakt anlegen</a>' : ''; ?>
+<?php $actions = $c->authz()->has('contact.create') ? '<a class="btn btn-primary" href="' . e($c->t('/contacts/new')) . '">Kontakt anlegen</a>' : ''; $actions .= $c->authz()->has('contact.export') ? '<a class="btn" href="' . e($c->t('/export/contacts')) . '">CSV-Export</a>' : ''; ?>
 <?= $view->partial('partials/page-header', ['title' => 'Kontakte', 'actions' => $actions]) ?>
 <form method="get" class="filters" role="search">
   <label class="visually-hidden" for="q">Kontakte durchsuchen</label>

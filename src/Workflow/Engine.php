@@ -280,7 +280,11 @@ final class Engine
                 if (!$refs['contact_id'] || !in_array($a['stage'] ?? '', $allowed, true)) {
                     return 'kein Kontakt oder ungültige Stufe';
                 }
+                $from = (string)$this->db->value('SELECT lifecycle_stage FROM contacts WHERE tenant_id = ? AND id = ?', [$tid, $refs['contact_id']]);
                 $this->db->run('UPDATE contacts SET lifecycle_stage = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?', [$a['stage'], $now, $tid, $refs['contact_id']]);
+                if ($from !== $a['stage']) {
+                    Events::emit($this->db, $tid, null, 'contact.lifecycle_changed', 'contact', (int)$refs['contact_id'], ['field' => 'lifecycle_stage', 'from' => $from, 'to' => $a['stage']]);
+                }
                 return 'Lebenszyklus gesetzt';
         }
         return 'unbekannt';

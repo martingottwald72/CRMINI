@@ -21,7 +21,7 @@ if ($canConvert) {
       <?php if ($row['converted_opportunity_id']): ?><p>Überführt in <a href="<?= e($c->t('/opportunities/' . $row['converted_opportunity_id'])) ?>">Verkaufschance öffnen</a>.</p><?php endif ?>
       <?php if ($canEdit && LeadController::TRANSITIONS[$row['status']]): ?>
       <form method="post" action="<?= e($c->t('/leads/' . $row['id'] . '/status')) ?>" class="filters">
-        <?= $c->csrf() ?>
+        <?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$row['version'] ?>">
         <label for="status">Status ändern</label>
         <select id="status" name="status">
           <?php foreach (LeadController::TRANSITIONS[$row['status']] as $to): ?><option value="<?= e($to) ?>"><?= e(LeadController::STATUS[$to]) ?></option><?php endforeach ?>

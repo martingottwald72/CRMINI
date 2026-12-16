@@ -110,8 +110,11 @@ final class LeadController
         if (!in_array($to, self::TRANSITIONS[$row['status']] ?? [], true)) {
             throw new HttpException(422, 'Dieser Statuswechsel ist nicht möglich.');
         }
-        $c->db()->run('UPDATE leads SET status = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?',
-            [$to, utc_now(), $c->tenantId(), $row['id']]);
+        $expected = $c->req->input('version') !== '' ? (int)$c->req->input('version') : (int)$row['version'];
+        if ($c->db()->run('UPDATE leads SET status = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND version = ?',
+            [$to, utc_now(), $c->tenantId(), $row['id'], $expected])->rowCount() !== 1) {
+            throw new HttpException(409, 'Der Lead wurde zwischenzeitlich geändert. Bitte neu laden.');
+        }
         Support::history($c, ['lead_id' => $row['id']], 'Status: ' . self::STATUS[$row['status']] . ' → ' . self::STATUS[$to]);
         Support::audit($c, 'lead.status', 'lead', (int)$row['id'], ['to' => $to]);
         \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'lead.status_changed', 'lead', (int)$row['id'], ['field' => 'status', 'from' => $row['status'], 'to' => $to]);

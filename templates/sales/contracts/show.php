@@ -31,4 +31,8 @@
     </form></section>
   <?php endif ?>
 <?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'contract', 'id' => (int)$x['id'], 'row' => $x]) ?>
+<?php if ($history): ?><section class="card" aria-labelledby="h-hist"><h2 id="h-hist">Vertragshistorie</h2><ul class="plain small"><?php foreach ($history as $h): $m = json_decode((string)$h['meta'], true) ?: []; ?>
+  <li><?= e(fmt_dt($h['created_at'], $c->tz())) ?> · <?= e($h['actor'] ?? 'System') ?> · <?= e(['contract.updated' => 'geändert', 'contract.cancelled' => 'gekündigt', 'contract.created' => 'angelegt', 'attachment.added' => 'Datei hinzugefügt', 'attachment.removed' => 'Datei entfernt'][$h['action']] ?? $h['action']) ?>
+    <?php if ($h['action'] === 'contract.updated'): ?><?= e(implode('; ', array_map(fn($k, $v) => $k . ': ' . ($v[0] ?? '–') . ' → ' . ($v[1] ?? '–'), array_keys($m), $m))) ?><?php endif ?></li>
+<?php endforeach ?></ul></section><?php endif ?>
 </aside></div>

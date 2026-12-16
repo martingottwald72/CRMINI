@@ -71,7 +71,9 @@ final class ContractController
             'order' => Support::visible($c, 'order', $x['order_id'], 'x.id, x.number'),
             'renewal' => Support::visible($c, 'opportunity', $x['renewal_opportunity_id'], 'x.id, x.title'),
             'cases' => $db->all("SELECT k.id, k.number, k.subject, k.status FROM cases k WHERE $cw AND k.contract_id = ? ORDER BY k.id DESC LIMIT 20", [...$cp, $x['id']]),
-            'canEdit' => $c->authz()->can('contract', 'update', $x), 'deadline' => Contracts::noticeDeadline($x), 'mrr' => Contracts::mrr($x)]);
+            'canEdit' => $c->authz()->can('contract', 'update', $x), 'deadline' => Contracts::noticeDeadline($x), 'mrr' => Contracts::mrr($x),
+            'history' => $db->all("SELECT a.action, a.meta, a.created_at, u.name AS actor FROM audit_log a LEFT JOIN users u ON u.id = a.actor_user_id
+                                   WHERE a.tenant_id = ? AND a.resource = 'contract' AND a.record_id = ? ORDER BY a.id DESC LIMIT 30", [$tid, $x['id']])]);
     }
 
     public function edit(Ctx $c, ?array $override = null, ?string $error = null): Response
@@ -88,6 +90,18 @@ final class ContractController
             $d = $this->input($c) + Support::ownership($c, 'contract', $x);
             if (!Support::updateVersioned($c, 'contracts', $x, $d)) {
                 return $this->edit($c, $c->req->post, 'Der Vertrag wurde zwischenzeitlich geändert.');
+            }
+            // Vertragshistorie: geänderte Felder mit altem und neuem Wert
+            $changes = [];
+            foreach ($d as $k => $v) {
+                if (array_key_exists($k, $x) && (string)$x[$k] !== (string)$v) {
+                    $changes[$k] = [$x[$k], $v];
+                }
+            }
+            if ($changes) {
+                Support::audit($c, 'contract.updated', 'contract', (int)$x['id'], $changes);
+                Support::history($c, ['company_id' => $x['company_id'], 'contact_id' => $x['contact_id']],
+                    "Vertrag {$x['number']} geändert: " . implode(', ', array_keys($changes)));
             }
             $c->flash('success', 'Vertrag gespeichert.');
             return $c->redirect($c->t('/contracts/' . $x['id']));

@@ -316,4 +316,84 @@ return [
         T::ok($first > '2026-12-21 06:59:59', 'Frist läuft über das Wochenende nicht weiter');
         T::eq(422, (function () use ($br) { $r = $br->post('/t/alpha/settings', ['section' => 'sla', 'business_hours' => 'werktags', 'first' => [], 'resolution' => []]); return $r->status === 303 && str_contains((string)$br->get('/t/alpha/settings')->body, 'Format') ? 422 : $r->status; })(), 'ungültiges Format abgelehnt');
     },
+
+    'Pipeline-Pflege, Versionsprüfung beim Phasenwechsel, erweiterte Suche, Listenexport, Änderungsprotokoll' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        T::eq(200, $br->get('/t/alpha/settings/pipelines')->status, 'Pipeline-Seite');
+        $def = (int)$db->value('SELECT id FROM pipelines WHERE tenant_id = ? AND is_default = 1', [$t]);
+        $br->post('/t/alpha/settings/pipelines', ['action' => 'stage_add', 'pipeline_id' => (string)$def, 'name' => 'Workshop vereinbart', 'probability' => '35']);
+        T::eq(35, (int)$db->value("SELECT probability FROM pipeline_stages WHERE tenant_id = ? AND name = 'Workshop vereinbart'", [$t]), 'Phase angelegt');
+        $won = (int)$db->value("SELECT id FROM pipeline_stages WHERE tenant_id = ? AND pipeline_id = ? AND kind = 'won'", [$t, $def]);
+        $r = $br->post('/t/alpha/settings/pipelines', ['action' => 'stage_delete', 'stage_id' => (string)$won]);
+        T::contains('Gewonnen', $r->body . (string)$db->value('SELECT name FROM pipeline_stages WHERE id = ?', [$won]), 'letzte Gewonnen-Phase bleibt');
+        T::ok((bool)$db->value('SELECT 1 FROM pipeline_stages WHERE id = ?', [$won]), 'nicht gelöscht');
+        $br->post('/t/alpha/settings/pipelines', ['action' => 'pipeline_add', 'name' => 'Wartung']);
+        $wp = (int)$db->value("SELECT id FROM pipelines WHERE tenant_id = ? AND name = 'Wartung'", [$t]);
+        T::ok((int)$db->value('SELECT COUNT(*) FROM pipeline_stages WHERE pipeline_id = ?', [$wp]) >= 3, 'zweite Pipeline mit Phasen');
+        T::eq(200, $br->get("/t/alpha/pipeline?pipeline=$wp")->status, 'Board der zweiten Pipeline');
+        $cons2 = $env->browser();
+        $cons2->login('berater@alpha.de');
+        T::eq(403, $cons2->get('/t/alpha/settings/pipelines')->status, 'nur Administration');
+        // Versionsprüfung
+        $st = $db->one("SELECT id, pipeline_id FROM pipeline_stages WHERE tenant_id = ? AND pipeline_id = ? AND kind = 'open' ORDER BY position LIMIT 1", [$t, $def]);
+        $now = utc_now();
+        $opp = $db->insert('opportunities', ['tenant_id' => $t, 'title' => 'Chance V', 'pipeline_id' => $def, 'stage_id' => $st['id'], 'currency' => 'EUR', 'probability' => 10,
+            'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        $ws = (int)$db->value("SELECT id FROM pipeline_stages WHERE tenant_id = ? AND name = 'Workshop vereinbart'", [$t]);
+        T::eq(409, $br->post("/t/alpha/opportunities/$opp/stage", ['stage_id' => (string)$ws, 'version' => '99'])->status, 'veraltete Version → Konflikt');
+        T::eq(303, $br->post("/t/alpha/opportunities/$opp/stage", ['stage_id' => (string)$ws, 'version' => '1'])->status, 'aktuelle Version');
+        // Suche
+        $case = App\Service\Cases::create($db, $t, $admin, ['subject' => 'Heizungsausfall Lager', 'owner_user_id' => $admin]);
+        $hit = $br->get('/t/alpha/search?q=Heizungsausfall');
+        T::contains('Tickets', $hit->body, 'Tickets in der Suche');
+        $cons2b = $env->browser();
+        $cons2b->login('fremd@alpha.de');
+        T::notContains('/cases/' . $case, $cons2b->get('/t/alpha/search?q=Heizungsausfall')->body, 'fremdes Ticket nicht gefunden');
+        // Export
+        lk_contact($env, $t, ['first_name' => '=HYPERLINK("x")', 'last_name' => 'Formel', 'email' => 'f@kunde-f.de', 'owner_user_id' => $admin]);
+        $csv = $br->get('/t/alpha/export/contacts');
+        T::eq(200, $csv->status, 'Kontakte exportiert');
+        T::contains("'=HYPERLINK", $csv->body, 'Formelschutz');
+        T::eq(403, $cons2->get('/t/alpha/export/contacts')->status, 'ohne Exportrecht verweigert');
+        // Protokoll
+        $aud = $br->get('/t/alpha/admin/audit?q=export');
+        T::eq(200, $aud->status, 'Änderungsprotokoll');
+        T::contains('list.export', $aud->body, 'Export protokolliert');
+        T::eq(403, $cons2->get('/t/alpha/admin/audit')->status, 'Protokoll nur für Administration');
+    },
+
+    'Auslöser: Marketing-qualifiziert, Kunde ohne Kontakt; geplante Anrufe in Aufgaben; versandte Mails in der Kundensicht' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $now = utc_now();
+        $db->insert('workflow_rules', ['tenant_id' => $t, 'name' => 'MQL an Vertrieb', 'trigger_event' => 'contact.lifecycle_changed', 'match_mode' => 'all',
+            'conditions' => json_encode([['field' => 'lifecycle_stage', 'op' => 'eq', 'value' => 'mql']]), 'actions' => json_encode([['type' => 'create_task', 'subject' => 'MQL anrufen', 'due_days' => 1]]),
+            'is_active' => 1, 'priority' => 1, 'created_at' => $now, 'updated_at' => $now]);
+        $k = lk_contact($env, $t, ['email' => 'mql@kunde-m.de', 'owner_user_id' => $admin, 'lifecycle_stage' => 'lead']);
+        $db->insert('scoring_rules', ['tenant_id' => $t, 'entity' => 'contact', 'field' => 'email', 'op' => 'contains', 'value' => 'kunde-m', 'points' => 60, 'created_at' => $now, 'updated_at' => $now]);
+        App\Marketing\Scoring::recomputeContact($db, $t, $k);
+        T::eq('mql', $db->value('SELECT lifecycle_stage FROM contacts WHERE id = ?', [$k]), 'MQL erreicht');
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM activities WHERE tenant_id = ? AND subject = 'MQL anrufen'", [$t]), 'Workflow auf Lebenszyklus-Wechsel');
+        // Kundenpflege-Auslöser
+        $co = $env->company($t, 'Stiller Kunde', $admin);
+        $db->run("UPDATE companies SET customer_status = 'customer', created_at = ? WHERE id = ?", [gmdate('Y-m-d H:i:s', time() - 200 * 86400), $co]);
+        $db->insert('workflow_rules', ['tenant_id' => $t, 'name' => 'Pflege', 'trigger_event' => 'company.no_contact', 'match_mode' => 'all', 'conditions' => '[]',
+            'actions' => json_encode([['type' => 'create_task', 'subject' => 'Kunde anrufen (Pflege)', 'due_days' => 3]]), 'is_active' => 1, 'priority' => 1, 'created_at' => $now, 'updated_at' => $now]);
+        App\Ops\Tick::run($db, new App\Core\Mailer($env->cfg), $env->cfg);
+        App\Ops\Tick::run($db, new App\Core\Mailer($env->cfg), $env->cfg);
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM activities WHERE tenant_id = ? AND subject = 'Kunde anrufen (Pflege)' AND company_id = ?", [$t, $co]), 'einmal je Monat ausgelöst');
+        // geplanter Anruf in Aufgaben
+        $db->insert('activities', ['tenant_id' => $t, 'uuid' => uuid_v4(), 'type' => 'call', 'subject' => 'Rückruf Frau Meier', 'due_at' => gmdate('Y-m-d H:i:s', time() + 3600),
+            'assignee_user_id' => $admin, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        T::contains('Rückruf Frau Meier', $br->get('/t/alpha/tasks')->body, 'geplanter Anruf in Aufgaben');
+        T::contains('Rückruf Frau Meier', $br->get('/t/alpha')->body, 'und auf der Startseite');
+        // versandte Mails in der Kundensicht
+        App\Marketing\Messages::queue($db, $t, ['to_email' => 'mql@kunde-m.de', 'subject' => 'Ihre Unterlagen', 'body' => 'x', 'contact_id' => $k], false);
+        T::contains('Ihre Unterlagen', $br->get("/t/alpha/contacts/$k")->body, 'Mail in der Kundensicht');
+    },
 ];

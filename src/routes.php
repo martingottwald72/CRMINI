@@ -71,6 +71,10 @@ return static function (App $app): void {
     $app->route('POST', "$t/files", [\App\Web\AttachmentController::class, 'upload']);
     $app->route('GET', "$t/files/{id}", [\App\Web\AttachmentController::class, 'download']);
     $app->route('POST', "$t/files/{id}/delete", [\App\Web\AttachmentController::class, 'delete']);
+    $app->route('GET', "$t/settings/pipelines", [\App\Web\PipelineController::class, 'index'], ['perm' => 'tenant.admin']);
+    $app->route('POST', "$t/settings/pipelines", [\App\Web\PipelineController::class, 'save'], ['perm' => 'tenant.admin']);
+    $app->route('GET', "$t/export/{list}", [\App\Web\ExportController::class, 'export']);
+    $app->route('GET', "$t/admin/audit", [\App\Web\AuditController::class, 'index'], ['perm' => 'users.admin']);
     $app->route('GET', "$t/duplicates", [\App\Crm\DuplicateController::class, 'index']);
     $app->route('POST', "$t/duplicates/merge", [\App\Crm\DuplicateController::class, 'merge']);
     $app->route('POST', "$t/leads/{id}/status", [LeadController::class, 'status'], ['perm' => 'lead.update']);
