@@ -98,6 +98,7 @@ final class LeadController
                 return $this->edit($c, null, 'Der Lead wurde zwischenzeitlich geändert. Bitte prüfen und erneut speichern.');
             }
             Support::audit($c, 'lead.updated', 'lead', (int)$row['id']);
+            \App\Marketing\Scoring::recomputeLead($c->db(), $c->tenantId(), (int)$row['id']);   // Punkte und MQL-Stufe aktuell halten
             $c->flash('success', 'Änderungen gespeichert.');
             return $c->redirect($c->t('/leads/' . $row['id']));
         }, fn($err) => $this->edit($c, $c->req->post, $err));

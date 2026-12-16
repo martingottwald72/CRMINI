@@ -24,7 +24,10 @@ final class QuoteItems
     public static function parse(array $post, array $products): array
     {
         $out = [];
-        $n = min(self::MAX_ITEMS + 5, count((array)($post['item_desc'] ?? [])));
+        $n = count((array)($post['item_desc'] ?? []));
+        if ($n > self::MAX_ITEMS + 5) {
+            throw new HttpException(422, 'Höchstens ' . self::MAX_ITEMS . ' Positionen je Angebot.');   // nie stillschweigend kürzen
+        }
         for ($i = 0; $i < $n; $i++) {
             $desc = trim((string)($post['item_desc'][$i] ?? ''));
             $pid = (int)($post['item_product'][$i] ?? 0);

@@ -25,6 +25,13 @@ $recipient = trim(($company['name'] ?? '') . "\n" . ($contact ? trim($contact['f
   <p class="meta">Alle Preise zuzüglich der gesetzlichen Umsatzsteuer.</p>
   <?php endif ?>
   <?php if ($terms !== ''): ?><section class="terms"><h2 class="small">Bedingungen</h2><?= e($terms) ?></section><?php endif ?>
-  <?php if ($public): ?><p class="meta">Zur Annahme antworten Sie bitte einfach auf die E-Mail, mit der Sie dieses Angebot erhalten haben.</p><?php endif ?>
+  <?php if ($public && $q['status'] === 'sent'): ?>
+  <section class="accept" aria-labelledby="h-accept"><h2 id="h-accept" class="small">Angebot annehmen</h2>
+    <form method="post" action="/q/<?= e($token ?? '') ?>/accept"><?= $c->csrf() ?>
+      <div class="field"><label for="acc-name">Ihr vollständiger Name</label><input id="acc-name" name="name" required minlength="3" maxlength="120" autocomplete="name"></div>
+      <label class="check"><input type="checkbox" name="confirm" value="1" required> Ich nehme dieses Angebot (Version <?= (int)$v['version_no'] ?>) verbindlich an.</label>
+      <button class="btn btn-primary" type="submit">Verbindlich annehmen</button>
+    </form></section>
+  <?php elseif ($public && $q['status'] === 'accepted'): ?><p class="meta"><strong>Dieses Angebot wurde angenommen.</strong></p><?php endif ?>
   <?php if ($footer !== ''): ?><footer><?= e($footer) ?></footer><?php endif ?>
 </article>

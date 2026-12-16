@@ -101,11 +101,14 @@ final class Forms
                 'owner_user_id' => $contact['owner_user_id'] ?? $owner, 'team_id' => $contact['team_id'] ?? ($area['default_team_id'] ?? null), 'created_at' => $now, 'updated_at' => $now]);
         }
         $db->run('UPDATE form_submissions SET lead_id = ? WHERE tenant_id = ? AND id = ?', [$leadId, $tid, $subId]);
-        if ($consent) {
-            Consent::set($db, $tid, null, $leadId, 'granted', $source, null, $how === 'Double-Opt-In bestätigt');
-            if ($contact) {
-                Consent::set($db, $tid, (int)$contact['id'], null, 'granted', $source, null, $how === 'Double-Opt-In bestätigt');
-            }
+        // Ohne Double-Opt-In ist nicht belegt, dass die Adresse der eintragenden Person gehört: dann nur für den neu angelegten Lead,
+        // nie für bereits bekannte Personen (bestehender Lead oder Kontakt) – sonst könnten Dritte deren Werbeeinwilligung erteilen.
+        $confirmed = $how === 'Double-Opt-In bestätigt';
+        if ($consent && ($confirmed || !$existing)) {
+            Consent::set($db, $tid, null, $leadId, 'granted', $source, null, $confirmed);
+        }
+        if ($consent && $contact && $confirmed) {
+            Consent::set($db, $tid, (int)$contact['id'], null, 'granted', $source, null, true);
         }
         if ($form['campaign_id']) {
             Campaigns::enroll($db, $tid, (int)$form['campaign_id'], [], [$leadId], 'form');

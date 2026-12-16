@@ -67,9 +67,15 @@ final class ActivityController
         if ($c->authz()->scope('activity', 'assign') > 0 && $c->req->input('assignee_user_id') !== '') {
             $assignee = Support::member($c, $c->req->input('assignee_user_id'));
         }
-        $isTask = $type === 'task' || $c->req->input('plan') === '1';
         $due = local_to_utc($c->req->input('due_at'), $c->tz());
         $now = utc_now();
+        // Aufgaben sind immer geplant; Anrufe und Termine in der Zukunft (oder ausdrücklich vorgemerkt) ebenfalls
+        $isTask = $type === 'task' || $c->req->input('plan') === '1'
+            || (in_array($type, ['call', 'meeting'], true) && $due !== null && $due > $now);
+        if ($isTask && $type !== 'task' && $due === null) {
+            $c->flash('error', 'Für einen geplanten Anruf oder Termin bitte Datum und Uhrzeit angeben.');
+            return $c->redirect($this->back($c));
+        }
         $id = $c->db()->insert('activities', $refs + [
             'tenant_id' => $c->tenantId(), 'type' => $type, 'subject' => mb_substr($subject, 0, 190),
             'body' => Support::str($c, 'body', 10000), 'due_at' => $isTask ? $due : null,
@@ -78,7 +84,7 @@ final class ActivityController
             'created_at' => $now, 'updated_at' => $now,
         ]);
         Support::audit($c, 'activity.created', 'activity', $id);
-        $c->flash('success', $isTask ? 'Aufgabe geplant.' : 'Aktivität dokumentiert.');
+        $c->flash('success', $isTask ? ($type === 'task' ? 'Aufgabe geplant.' : self::TYPES[$type] . ' geplant – erscheint in Aufgaben und auf der Startseite.') : 'Aktivität dokumentiert.');
         return $c->redirect($this->back($c));
     }
 

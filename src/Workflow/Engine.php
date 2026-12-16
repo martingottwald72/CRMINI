@@ -167,6 +167,9 @@ final class Engine
     /** Platzhalter {{feld}} aus dem Datensatz (nur skalare Werte, gekürzt). */
     public static function render(string $text, array $record): string
     {
+        // {{name}}: Personenname, sonst Titel/Betreff/Name des Datensatzes
+        $person = trim(($record['first_name'] ?? '') . ' ' . ($record['last_name'] ?? ''));
+        $record['name'] = $person !== '' ? $person : ($record['contact_name'] ?? $record['name'] ?? $record['title'] ?? $record['subject'] ?? '');
         return preg_replace_callback('/\{\{\s*([a-z_]+)\s*\}\}/', static function ($m) use ($record) {
             $v = $record[$m[1]] ?? '';
             return is_scalar($v) ? mb_substr((string)$v, 0, 120) : '';

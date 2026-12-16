@@ -77,6 +77,7 @@ final class ContactController
                 return $this->edit($c, null, 'Der Datensatz wurde zwischenzeitlich geändert. Bitte prüfen und erneut speichern.');
             }
             Support::audit($c, 'contact.updated', 'contact', (int)$row['id']);
+            \App\Marketing\Scoring::recomputeContact($c->db(), $c->tenantId(), (int)$row['id']);   // Punkte und MQL-Stufe aktuell halten
             $c->flash('success', 'Änderungen gespeichert.');
             return $c->redirect($c->t('/contacts/' . $row['id']));
         }, fn($err) => $this->edit($c, $c->req->post, $err));

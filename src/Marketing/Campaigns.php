@@ -73,7 +73,13 @@ final class Campaigns
             if (!$seg) {
                 continue;
             }
-            $ids = Segments::ids($db, $tid, $seg);
+            // Sichtbereich der verantwortlichen Person der Kampagne – wie bei der manuellen Aufnahme; ohne aktive Mitgliedschaft keine Aufnahme
+            $mid = $camp['owner_user_id'] ? $db->value("SELECT id FROM memberships WHERE tenant_id = ? AND user_id = ? AND status = 'active'", [$tid, $camp['owner_user_id']]) : null;
+            if (!$mid) {
+                continue;
+            }
+            $authz = new \App\Authz\Authorizer($db, $tid, (int)$camp['owner_user_id'], (int)$mid);
+            $ids = Segments::ids($db, $tid, $seg, $authz->scopeSql($seg['entity'], 'read', 'x'));
             $added = $seg['entity'] === 'lead' ? self::enroll($db, $tid, (int)$camp['id'], [], $ids, 'segment') : self::enroll($db, $tid, (int)$camp['id'], $ids, [], 'segment');
             if ($added) {
                 foreach ($db->all('SELECT id FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? ORDER BY id DESC LIMIT ' . (int)$added, [$tid, $camp['id']]) as $m) {
@@ -246,13 +252,44 @@ final class Campaigns
     public const MANUAL_STATUS = ['responded', 'waitlisted', 'registered', 'attended', 'excluded', 'bounced'];
 
     /** Anmeldung zu einer Veranstaltung: bei voller Kapazität auf die Warteliste. */
-    public static function register(Db $db, int $tid, int $memberId): string
+    public static function register(Db $db, int $tid, int $memberId, ?int $actor = null): string
     {
-        $m = $db->one('SELECT m.campaign_id, c.capacity FROM campaign_members m JOIN campaigns c ON c.tenant_id = m.tenant_id AND c.id = m.campaign_id WHERE m.tenant_id = ? AND m.id = ?', [$tid, $memberId]);
-        $taken = $m && $m['capacity'] !== null ? (int)$db->value("SELECT COUNT(*) FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND status IN ('registered','attended') AND id <> ?", [$tid, $m['campaign_id'], $memberId]) : 0;
-        $status = $m && $m['capacity'] !== null && $taken >= (int)$m['capacity'] ? 'waitlisted' : 'registered';
-        self::setStatus($db, $tid, $memberId, $status, $status === 'registered');
-        return $status;
+        return $db->tx(function (Db $db) use ($tid, $memberId, $actor): string {
+            $cid = (int)$db->value('SELECT campaign_id FROM campaign_members WHERE tenant_id = ? AND id = ?', [$tid, $memberId]);
+            // Kampagnenzeile sperren: gleichzeitige Anmeldungen werden nacheinander gezählt (keine Überbuchung)
+            self::lock($db, $tid, $cid);
+            $cap = $db->value('SELECT capacity FROM campaigns WHERE tenant_id = ? AND id = ?', [$tid, $cid]);
+            $taken = $cap !== null ? (int)$db->value("SELECT COUNT(*) FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND status IN ('registered','attended') AND id <> ?", [$tid, $cid, $memberId]) : 0;
+            $status = $cap !== null && $taken >= (int)$cap ? 'waitlisted' : 'registered';
+            self::setStatus($db, $tid, $memberId, $status, $actor !== null || $status === 'registered', $actor);
+            return $status;
+        });
+    }
+
+    /** Zeilensperre auf die Kampagne innerhalb der laufenden Transaktion (MariaDB: FOR UPDATE; SQLite: Schreibsperre der Datenbank). */
+    private static function lock(Db $db, int $tid, int $campaignId): void
+    {
+        $db->driver === 'mysql'
+            ? $db->value('SELECT id FROM campaigns WHERE tenant_id = ? AND id = ? FOR UPDATE', [$tid, $campaignId])
+            : $db->run('UPDATE campaigns SET capacity = capacity WHERE tenant_id = ? AND id = ?', [$tid, $campaignId]);
+    }
+
+    /** Freie Plätze an die Warteliste vergeben (in Reihenfolge der Anmeldung). Gibt die Zahl der Nachrücker zurück. */
+    public static function promoteWaitlist(Db $db, int $tid, int $campaignId, ?int $actor = null): int
+    {
+        return $db->tx(function (Db $db) use ($tid, $campaignId, $actor): int {
+            self::lock($db, $tid, $campaignId);
+            $cap = $db->value('SELECT capacity FROM campaigns WHERE tenant_id = ? AND id = ?', [$tid, $campaignId]);
+            $taken = (int)$db->value("SELECT COUNT(*) FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND status IN ('registered','attended')", [$tid, $campaignId]);
+            $free = $cap === null ? PHP_INT_MAX : max(0, (int)$cap - $taken);
+            $n = 0;
+            foreach ($free > 0 ? $db->all("SELECT id FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND status = 'waitlisted' ORDER BY responded_at, id LIMIT " . min($free, 10000), [$tid, $campaignId]) : [] as $w) {
+                self::setStatus($db, $tid, (int)$w['id'], 'registered', true, $actor);
+                self::event($db, $tid, (int)$w['id'], 'waitlist_promoted');
+                $n++;
+            }
+            return $n;
+        });
     }
 
     /** Die Person hinter einem Teilnehmer liegt im Sichtbereich des Nutzers. */

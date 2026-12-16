@@ -86,6 +86,7 @@ final class Attachments
     public static function cleanName(string $name): string
     {
         $name = basename(str_replace('\\', '/', $name));
+        $name = preg_replace('/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', '', $name) ?? '';   // Schreibrichtungs- und unsichtbare Zeichen (täuschende Endungen)
         $name = preg_replace('/[\x00-\x1F\x7F"\\\\\/:*?<>|]+/u', '_', $name) ?? 'datei';
         $name = trim($name, ". \t");
         return mb_substr($name !== '' ? $name : 'datei', -150);

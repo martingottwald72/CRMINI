@@ -64,8 +64,8 @@ final class CustomFields
                 $n = str_replace([' ', "\u{00A0}"], '', $raw);
                 // deutsches Format (1.234,5) oder Punkt als Dezimaltrenner (1234.5)
                 $n = str_contains($n, ',') ? str_replace(',', '.', str_replace('.', '', $n)) : $n;
-                if (!is_numeric($n)) {
-                    throw new HttpException(422, "„{$d['label']}“: bitte eine Zahl angeben.");
+                if (!is_numeric($n) || !is_finite((float)$n) || abs((float)$n) >= 1e15) {
+                    throw new HttpException(422, "„{$d['label']}“: bitte eine Zahl (höchstens 15 Stellen) angeben.");
                 }
                 return (string)(0 + $n);
             case 'date':

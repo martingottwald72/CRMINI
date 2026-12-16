@@ -169,8 +169,11 @@ final class QuoteController
                 return null;
             }
             $current = $db->one('SELECT * FROM pipeline_stages WHERE tenant_id = ? AND id = ?', [$tid, $opp['stage_id']]);
+            if ($current['kind'] !== 'lost') {
+                self::takeOverAmount($db, $tid, $q, (int)$opp['id']);
+            }
             if ($current['kind'] !== 'open') {
-                return $current['kind'];                      // bereits gewonnen oder verloren → unverändert lassen
+                return $current['kind'];                      // bereits gewonnen oder verloren → Phase unverändert lassen
             }
             $wonStage = $db->one("SELECT * FROM pipeline_stages WHERE tenant_id = ? AND pipeline_id = ? AND kind = 'won' ORDER BY position LIMIT 1", [$tid, $opp['pipeline_id']]);
             if (!$wonStage) {
@@ -201,6 +204,65 @@ final class QuoteController
         }
         $c->flash($won === 'lost' || ($to === 'accepted' && $won === null) ? 'info' : 'success', $msg);
         return $c->redirect($c->t('/quotes/' . $q['id']));
+    }
+
+    /** Der Nettobetrag der angenommenen Angebotsversion wird Wert der Verkaufschance (Prognose, Gewinnumsatz, ROI, Kundenwert). */
+    public static function takeOverAmount(Db $db, int $tid, array $q, int $oppId): void
+    {
+        $v = $db->one('SELECT amount_cents, currency FROM quote_versions WHERE tenant_id = ? AND quote_id = ? AND version_no = ?', [$tid, $q['id'], $q['current_version']]);
+        if ($v) {
+            $db->run('UPDATE opportunities SET amount_cents = ?, currency = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?',
+                [(int)$v['amount_cents'], $v['currency'], utc_now(), $tid, $oppId]);
+        }
+    }
+
+    /**
+     * Online-Annahme durch den Kunden (Link aus der Versandmail): Angebot angenommen, Chance gewonnen mit Angebotswert,
+     * Verantwortliche benachrichtigt. Kein Nutzerkontext – alles im Mandanten des Angebots.
+     */
+    public static function acceptOnline(Db $db, array $q, string $name): void
+    {
+        $tid = (int)$q['tenant_id'];
+        $now = utc_now();
+        $won = $db->tx(function (Db $db) use ($tid, $q, $name, $now): bool {
+            $n = $db->run("UPDATE quotes SET status = 'accepted', decided_at = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND status = 'sent' AND version = ?",
+                [$now, $now, $tid, $q['id'], $q['version']])->rowCount();
+            if ($n !== 1) {
+                throw new HttpException(409, 'Dieses Angebot wurde bereits entschieden oder zwischenzeitlich geändert.');
+            }
+            $opp = $db->one('SELECT * FROM opportunities WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$tid, $q['opportunity_id']]);
+            $db->insert('activities', ['tenant_id' => $tid, 'type' => 'system', 'subject' => mb_substr("Angebot {$q['number']} (Version {$q['current_version']}) online angenommen von $name", 0, 190),
+                'done_at' => $now, 'opportunity_id' => $q['opportunity_id'], 'company_id' => $q['company_id'], 'owner_user_id' => $opp['owner_user_id'] ?? null,
+                'team_id' => $opp['team_id'] ?? null, 'created_at' => $now, 'updated_at' => $now]);
+            if (!$opp) {
+                return false;
+            }
+            $current = $db->one('SELECT * FROM pipeline_stages WHERE tenant_id = ? AND id = ?', [$tid, $opp['stage_id']]);
+            if ($current['kind'] === 'lost') {
+                return false;
+            }
+            self::takeOverAmount($db, $tid, $q, (int)$opp['id']);
+            if ($current['kind'] !== 'open') {
+                return false;
+            }
+            $wonStage = $db->one("SELECT * FROM pipeline_stages WHERE tenant_id = ? AND pipeline_id = ? AND kind = 'won' ORDER BY position LIMIT 1", [$tid, $opp['pipeline_id']]);
+            if (!$wonStage) {
+                return false;
+            }
+            $db->run('UPDATE opportunities SET stage_id = ?, probability = ?, won_at = ?, closed_at = ?, lost_reason = NULL, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?',
+                [$wonStage['id'], (int)$wonStage['probability'], $now, $now, $now, $tid, $opp['id']]);
+            return true;
+        });
+        $owner = $db->value('SELECT owner_user_id FROM quotes WHERE tenant_id = ? AND id = ?', [$tid, $q['id']]);
+        if ($owner) {
+            \App\Support\Notifications::add($db, $tid, (int)$owner, "Angebot {$q['number']} wurde online angenommen ($name)", '/quotes/' . $q['id']);
+        }
+        $db->insert('audit_log', ['tenant_id' => $tid, 'actor_user_id' => null, 'action' => 'quote.accepted_online', 'resource' => 'quote', 'record_id' => (int)$q['id'],
+            'meta' => json_encode(['name' => $name], JSON_UNESCAPED_UNICODE), 'created_at' => $now]);
+        \App\Workflow\Events::emit($db, $tid, null, 'quote.accepted', 'quote', (int)$q['id']);
+        if ($won) {
+            \App\Workflow\Events::emit($db, $tid, null, 'opportunity.won', 'opportunity', (int)$q['opportunity_id']);
+        }
     }
 
     /** @return array{0: array, 1: list<array>} Versionsdaten und Positionen */

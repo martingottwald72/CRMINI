@@ -9,7 +9,7 @@ $rows = array_map(fn($it) => [
     'price' => $it['price'] ?? (isset($it['unit_price_cents']) ? cents_input((int)$it['unit_price_cents']) : ''),
     'discount_pct' => (int)($it['discount_pct'] ?? 0), 'tax_rate' => (string)($it['tax_rate'] ?? ''),
 ], $items);
-$target = max(count($rows) + 3, 5);
+$target = min(max(count($rows) + 3, 5), \App\Sales\QuoteItems::MAX_ITEMS + 5);
 for ($i = count($rows); $i < $target; $i++) {
     $rows[] = ['description' => '', 'product_id' => null, 'qty' => '', 'price' => '', 'discount_pct' => 0, 'tax_rate' => ''];
 }

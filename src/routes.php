@@ -180,6 +180,7 @@ return static function (App $app): void {
     // ---------- Öffentliche Seiten (tokenbasiert) ----------
     $app->route('GET', '/datenschutz', [PublicController::class, 'privacy'], $pub);
     $app->route('GET', '/q/{token}', [PublicController::class, 'quote'], $pub);
+    $app->route('POST', '/q/{token}/accept', [PublicController::class, 'quoteAccept'], $pub);
     $app->route('GET', '/hilfe/{slug}', [PublicController::class, 'help'], $pub);
     $app->route('GET', '/hilfe/{slug}/{id}', [PublicController::class, 'help'], $pub);
     $app->route('GET', '/f/confirm/{token}', [PublicController::class, 'formConfirmShow'], $pub);

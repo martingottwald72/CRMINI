@@ -120,7 +120,8 @@ final class CampaignController
             if (!Support::updateVersioned($c, 'campaigns', $row, $data)) {
                 return $this->edit($c, $c->req->post, 'Die Kampagne wurde zwischenzeitlich geändert. Bitte prüfen und erneut speichern.');
             }
-            $c->flash('success', 'Änderungen gespeichert.');
+            $promoted = Campaigns::promoteWaitlist($c->db(), $c->tenantId(), (int)$row['id'], $c->userId());   // mehr Plätze → Warteliste rückt nach
+            $c->flash('success', 'Änderungen gespeichert.' . ($promoted ? " $promoted Person(en) von der Warteliste nachgerückt." : ''));
             return $c->redirect($c->t('/campaigns/' . $row['id']));
         }, fn($err) => $this->edit($c, $c->req->post, $err));
     }
@@ -243,8 +244,15 @@ final class CampaignController
         if (!in_array($to, Campaigns::MANUAL_STATUS, true)) {
             throw new HttpException(422, 'Ungültiger Status.');
         }
-        Campaigns::setStatus($c->db(), $c->tenantId(), $mid, $to, true, $c->userId());
-        $c->flash('success', 'Status: ' . Campaigns::MEMBER_STATUS[$to] . '.');
+        if ($to === 'registered' && !in_array($m['status'], ['registered', 'attended'], true)) {
+            $to = Campaigns::register($c->db(), $c->tenantId(), $mid, $c->userId());   // Kapazität gilt auch bei manueller Anmeldung
+        } else {
+            Campaigns::setStatus($c->db(), $c->tenantId(), $mid, $to, true, $c->userId());
+        }
+        $promoted = in_array($m['status'], ['registered', 'attended'], true) && !in_array($to, ['registered', 'attended'], true)
+            ? Campaigns::promoteWaitlist($c->db(), $c->tenantId(), (int)$camp['id'], $c->userId()) : 0;
+        $c->flash('success', 'Status: ' . Campaigns::MEMBER_STATUS[$to] . '.' . ($to === 'waitlisted' && $c->req->input('status') === 'registered' ? ' Die Veranstaltung ist ausgebucht – auf die Warteliste gesetzt.' : '')
+            . ($promoted ? " $promoted Person(en) von der Warteliste nachgerückt." : ''));
         return $c->redirect($c->t('/campaigns/' . $camp['id']) . '#teilnehmer');
     }
 

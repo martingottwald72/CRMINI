@@ -22,11 +22,31 @@ final class Privacy
         $email = $row['email'] ? mb_strtolower((string)$row['email']) : null;
         $contacts = $kind === 'contact' ? [$id] : [];
         $leads = $kind === 'lead' ? [$id] : [];
+        $ids = fn(string $sql, array $p) => array_map('intval', array_column($db->all($sql, $p), 'id'));
         if ($email) {
-            $contacts = array_values(array_unique([...$contacts, ...array_map('intval', array_column($db->all('SELECT id FROM contacts WHERE tenant_id = ? AND LOWER(email) = ?', [$tid, $email]), 'id'))]));
-            $leads = array_values(array_unique([...$leads, ...array_map('intval', array_column($db->all('SELECT id FROM leads WHERE tenant_id = ? AND LOWER(email) = ?', [$tid, $email]), 'id'))]));
+            $contacts = array_values(array_unique([...$contacts, ...$ids('SELECT id FROM contacts WHERE tenant_id = ? AND LOWER(email) = ?', [$tid, $email])]));
+            $leads = array_values(array_unique([...$leads, ...$ids('SELECT id FROM leads WHERE tenant_id = ? AND LOWER(email) = ?', [$tid, $email])]));
         }
-        return ['contacts' => $contacts, 'leads' => $leads, 'email' => $email];
+        // Verknüpfte Datensätze derselben Person auch mit abweichender Adresse (Lead → überführter Kontakt und umgekehrt)
+        if ($leads) {
+            $contacts = array_values(array_unique([...$contacts, ...$ids('SELECT contact_id AS id FROM leads WHERE tenant_id = ? AND contact_id IS NOT NULL AND id IN (' . Db::placeholders(count($leads)) . ')', [$tid, ...$leads])]));
+        }
+        if ($contacts) {
+            $leads = array_values(array_unique([...$leads, ...$ids('SELECT id FROM leads WHERE tenant_id = ? AND contact_id IN (' . Db::placeholders(count($contacts)) . ')', [$tid, ...$contacts])]));
+        }
+        // weitere Adressen und Namen der Person (für das Entfernen aus Freitexten, Protokoll und Benachrichtigungen)
+        $terms = [];
+        foreach ($contacts ? $db->all('SELECT first_name, last_name, email FROM contacts WHERE tenant_id = ? AND id IN (' . Db::placeholders(count($contacts)) . ')', [$tid, ...$contacts]) : [] as $r) {
+            $terms[] = (string)$r['email'];
+            $terms[] = trim($r['first_name'] . ' ' . $r['last_name']);
+        }
+        foreach ($leads ? $db->all('SELECT contact_name, email FROM leads WHERE tenant_id = ? AND id IN (' . Db::placeholders(count($leads)) . ')', [$tid, ...$leads]) : [] as $r) {
+            $terms[] = (string)$r['email'];
+            $terms[] = trim((string)$r['contact_name']);
+        }
+        $terms = array_values(array_unique(array_filter($terms, fn($t) => mb_strlen($t) >= 5 && !str_starts_with($t, 'Gelöschte'))));
+        $emails = array_values(array_unique(array_map('mb_strtolower', array_filter($terms, fn($t) => str_contains($t, '@')))));
+        return ['contacts' => $contacts, 'leads' => $leads, 'email' => $email, 'emails' => $emails, 'terms' => $terms];
     }
 
     /** Auskunft: alle personenbezogenen Daten in maschinenlesbarer Form. */
@@ -112,13 +132,42 @@ final class Privacy
                 $db->run('UPDATE cases SET requester_email = NULL, requester_name = NULL, updated_at = ? WHERE tenant_id = ? AND LOWER(requester_email) = ?', [$now, $tid, $s['email']]);
                 $db->run('UPDATE case_messages SET from_email = NULL WHERE tenant_id = ? AND LOWER(from_email) = ?', [$tid, $s['email']]);
             }
-            $db->run("UPDATE cases SET requester_email = NULL, requester_name = NULL, updated_at = ? WHERE tenant_id = ? AND contact_id IN ($pc)", [$now, $tid, ...$c]);
+            // Tickets der Person: Inhalt, Nachrichten, Bewertungskommentar und Ticketdateien entfernen; Kennzahlen (Status, Zeiten) bleiben
+            $emails = $s['emails'] ?: ['-'];
+            $pe = Db::placeholders(count($emails));
+            $caseIds = array_map('intval', array_column($db->all("SELECT id FROM cases WHERE tenant_id = ? AND (contact_id IN ($pc) OR LOWER(requester_email) IN ($pe))", [$tid, ...$c, ...$emails]), 'id')) ?: [0];
+            $pk = Db::placeholders(count($caseIds));
+            $db->run("UPDATE cases SET subject = '(gelöscht – Datenschutz)', description = NULL, csat_comment = NULL, requester_email = NULL, requester_name = NULL, updated_at = ?
+                      WHERE tenant_id = ? AND id IN ($pk)", [$now, $tid, ...$caseIds]);
+            $db->run("UPDATE case_messages SET body = '(gelöscht – Datenschutz)', from_email = NULL WHERE tenant_id = ? AND case_id IN ($pk)", [$tid, ...$caseIds]);
+            foreach ($db->all("SELECT id, storage_key, deleted_at FROM attachments WHERE tenant_id = ? AND resource = 'case' AND record_id IN ($pk)", [$tid, ...$caseIds]) as $a) {
+                @unlink(rtrim($storage, '/') . "/files/$tid/" . $a['storage_key']);
+                $db->run("UPDATE attachments SET deleted_at = COALESCE(deleted_at, ?), filename = '(gelöscht)' WHERE tenant_id = ? AND id = ?", [$now, $tid, $a['id']]);
+            }
+            // Dateinamen auch bereits entfernter Anhänge der Person
+            $db->run("UPDATE attachments SET filename = '(gelöscht)' WHERE tenant_id = ? AND ((resource = 'contact' AND record_id IN ($pc)) OR (resource = 'lead' AND record_id IN ($pl)))", [$tid, ...$c, ...$l]);
             $db->run("DELETE FROM custom_values WHERE tenant_id = ? AND field_id IN (SELECT id FROM custom_fields WHERE tenant_id = ? AND resource = 'contact') AND record_id IN ($pc)", [$tid, $tid, ...$c]);
             $db->run("DELETE FROM custom_values WHERE tenant_id = ? AND field_id IN (SELECT id FROM custom_fields WHERE tenant_id = ? AND resource = 'lead') AND record_id IN ($pl)", [$tid, $tid, ...$l]);
             $db->run("DELETE FROM taggings WHERE tenant_id = ? AND ((resource = 'contact' AND record_id IN ($pc)) OR (resource = 'lead' AND record_id IN ($pl)))", [$tid, ...$c, ...$l]);
             foreach ($db->all("SELECT id, storage_key FROM attachments WHERE tenant_id = ? AND deleted_at IS NULL AND ((resource = 'contact' AND record_id IN ($pc)) OR (resource = 'lead' AND record_id IN ($pl)))", [$tid, ...$c, ...$l]) as $a) {
                 @unlink(rtrim($storage, '/') . "/files/$tid/" . $a['storage_key']);
                 $db->run("UPDATE attachments SET deleted_at = ?, filename = '(gelöscht)' WHERE tenant_id = ? AND id = ?", [$now, $tid, $a['id']]);
+            }
+            // Adressen und Namen aus Freitexten entfernen: Verlauf, Benachrichtigungen, Änderungsprotokoll, Antwortspeicher der Synchronisation
+            $fileNames = array_column($db->all("SELECT DISTINCT a.meta FROM audit_log a WHERE a.tenant_id = ? AND a.action = 'attachment.removed'
+                AND ((a.resource = 'contact' AND a.record_id IN ($pc)) OR (a.resource = 'lead' AND a.record_id IN ($pl)))", [$tid, ...$c, ...$l]), 'meta');
+            foreach ($fileNames as $meta) {
+                $db->run("UPDATE audit_log SET meta = '{}' WHERE tenant_id = ? AND action = 'attachment.removed' AND meta = ?", [$tid, $meta]);
+            }
+            foreach ($s['terms'] as $term) {
+                $variants = array_values(array_unique([$term, mb_strtolower($term), json_encode($term) !== false ? trim((string)json_encode($term), '"') : $term]));
+                foreach ($variants as $v) {
+                    $like = '%' . strtr($v, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+                    $db->run("UPDATE activities SET subject = REPLACE(subject, ?, '[anonymisiert]'), body = REPLACE(body, ?, '[anonymisiert]') WHERE tenant_id = ? AND (subject LIKE ? ESCAPE '!' OR body LIKE ? ESCAPE '!')", [$v, $v, $tid, $like, $like]);
+                    $db->run("UPDATE notifications SET text = REPLACE(text, ?, '[anonymisiert]') WHERE tenant_id = ? AND text LIKE ? ESCAPE '!'", [$v, $tid, $like]);
+                    $db->run("UPDATE audit_log SET meta = REPLACE(meta, ?, '[anonymisiert]') WHERE tenant_id = ? AND meta LIKE ? ESCAPE '!'", [$v, $tid, $like]);
+                    $db->run("DELETE FROM sync_mutations WHERE tenant_id = ? AND result LIKE ? ESCAPE '!'", [$tid, $like]);
+                }
             }
             $db->insert('audit_log', ['tenant_id' => $tid, 'actor_user_id' => $actor, 'action' => 'privacy.anonymized', 'resource' => 'person',
                 'record_id' => (int)($s['contacts'][0] ?? $s['leads'][0] ?? 0), 'meta' => json_encode(['contacts' => $s['contacts'], 'leads' => $s['leads']]), 'created_at' => $now]);

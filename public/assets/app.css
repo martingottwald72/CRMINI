@@ -275,3 +275,5 @@ label.check { display: flex; align-items: center; gap: var(--sp-2); font-weight:
 .inline-unit { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .inline-unit input[type="number"] { width: 5.5em; }
 .data select { width: auto; max-width: 100%; }
+.doc .accept { margin-top: 1.5rem; padding: 1rem; border: 1px solid #ccc; border-radius: 6px; }
+@media print { .doc .accept { display: none; } }

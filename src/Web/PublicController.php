@@ -42,7 +42,26 @@ final class PublicController
         if (!$q) {
             return $this->page($c, 'public/message', ['title' => 'Link ungültig', 'text' => 'Dieser Angebotslink ist ungültig oder abgelaufen. Bitte wenden Sie sich an Ihre Ansprechperson.'], 404);
         }
-        return $c->render('crm/quotes/document', \App\Crm\QuoteController::documentData($db, (int)$q['tenant_id'], $q) + ['public' => true], 200, 'layout-document');
+        return $c->render('crm/quotes/document', \App\Crm\QuoteController::documentData($db, (int)$q['tenant_id'], $q) + ['public' => true, 'token' => (string)$c->params['token']], 200, 'layout-document');
+    }
+
+    /** Online-Annahme: nur offen versendete, gültige Angebote; Name als Unterschrift, Bestätigung per Checkbox. */
+    public function quoteAccept(Ctx $c): Response
+    {
+        $this->limit($c, 'quote-accept', 10);
+        $db = $c->db();
+        $q = $db->one("SELECT q.* FROM quotes q JOIN tenants t ON t.id = q.tenant_id AND t.status IN ('active','trial')
+                       WHERE q.public_token_hash = ? AND q.deleted_at IS NULL AND q.public_until >= ? AND q.status = 'sent'",
+            [hash('sha256', (string)($c->params['token'] ?? '')), utc_now()]);
+        if (!$q) {
+            return $this->page($c, 'public/message', ['title' => 'Nicht möglich', 'text' => 'Dieses Angebot kann nicht (mehr) online angenommen werden. Bitte wenden Sie sich an Ihre Ansprechperson.'], 404);
+        }
+        $name = trim($c->req->input('name'));
+        if (mb_strlen($name) < 3 || $c->req->input('confirm') !== '1') {
+            return $this->page($c, 'public/message', ['title' => 'Bitte vollständig ausfüllen', 'text' => 'Zur Annahme bitte Ihren vollständigen Namen eingeben und die Bestätigung ankreuzen.'], 422);
+        }
+        \App\Crm\QuoteController::acceptOnline($db, $q, mb_substr($name, 0, 120));
+        return $this->page($c, 'public/message', ['title' => 'Vielen Dank', 'text' => "Sie haben das Angebot {$q['number']} angenommen. Wir melden uns in Kürze mit den nächsten Schritten."]);
     }
 
     /** Öffentliche Hilfe (FAQ) eines Mandanten: nur veröffentlichte, als öffentlich markierte Wissensartikel. */
@@ -53,6 +72,10 @@ final class PublicController
             ?? throw new HttpException(404, 'Seite nicht gefunden.');
         $q = trim((string)$c->req->q('q'));
         $w = "tenant_id = ? AND is_public = 1 AND status = 'published' AND deleted_at IS NULL";
+        // Ohne veröffentlichte Artikel gibt es keine Hilfeseite – sonst ließen sich die Mandanten des Dienstes aufzählen
+        if (!$c->db()->value("SELECT 1 FROM kb_articles WHERE $w LIMIT 1", [$t['id']])) {
+            throw new HttpException(404, 'Seite nicht gefunden.');
+        }
         $p = [$t['id']];
         if (!empty($c->params['id'])) {
             $a = $c->db()->one("SELECT id, title, body, category, updated_at FROM kb_articles WHERE $w AND id = ?", [...$p, (int)$c->params['id']])

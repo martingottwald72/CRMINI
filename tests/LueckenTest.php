@@ -88,7 +88,7 @@ return [
         $k = lk_contact($env, $t, ['email' => 'kai@kunde-kai.de', 'owner_user_id' => $cons]);
         Forms::submit($db, $form, ['name' => 'Kai', 'email' => 'kai@kunde-kai.de', 'consent' => '1']);
         T::eq($k, (int)$db->value("SELECT contact_id FROM leads WHERE tenant_id = ? AND email = 'kai@kunde-kai.de'", [$t]), 'Lead mit Kontakt verknüpft');
-        T::eq('granted', $db->value('SELECT email_consent FROM contacts WHERE id = ?', [$k]), 'Einwilligung auch am Kontakt');
+        T::eq('unknown', $db->value('SELECT email_consent FROM contacts WHERE id = ?', [$k]), 'ohne Double-Opt-In keine Einwilligung für den bekannten Kontakt (L2)');
     },
 
     'Kontakte zusammenführen: Bezüge wandern, Widerruf bleibt, Dublette verschwindet' => function () {
@@ -254,7 +254,7 @@ return [
         $lead = $db->one('SELECT * FROM leads WHERE id = ?', [$l]);
         T::ok($lead['email'] === null && $lead['notes'] === null, 'Lead mit gleicher Adresse ebenfalls');
         T::eq(null, $db->value('SELECT requester_email FROM cases WHERE id = ?', [$case]), 'Ticket ohne Personenbezug');
-        T::eq('Rückfrage', $db->value('SELECT subject FROM cases WHERE id = ?', [$case]), 'Ticket selbst bleibt');
+        T::ok($db->value('SELECT id FROM cases WHERE id = ?', [$case]) !== null && $db->value('SELECT subject FROM cases WHERE id = ?', [$case]) !== 'Rückfrage', 'Ticket bleibt für Kennzahlen, Inhalt entfernt');
         T::eq(1, (int)$db->value('SELECT COUNT(*) FROM suppressions WHERE tenant_id = ? AND email_hash = ?', [$t, hash('sha256', 'petra@privat-mail.de')]), 'Widerspruch als Prüfsumme');
         T::eq(0, (int)$db->value("SELECT COUNT(*) FROM contacts WHERE email LIKE '%privat-mail%' OR last_name = 'Privat'"), 'kein Klartext mehr');
         // fremder Mandant
@@ -493,5 +493,159 @@ return [
         T::eq(422, $br->get('/t/alpha/reports/builder?run=1&source=contact&group=x.id%3BDROP&measure=count')->status, 'nur erlaubte Gruppierungen');
         $csv = $br->get('/t/alpha/reports/builder?run=1&source=contact&group=role&measure=count&csv=1');
         T::contains('Rolle im Kaufprozess', $csv->body, 'CSV-Export');
+    },
+    'Laufzeit-Abnahme: angenommenes Angebot setzt Chancenwert, Online-Annahme, planbare Termine, Punkte bei Änderung' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $now = utc_now();
+        $vt = $env->teamId($t, 'Vertrieb');
+        $co = $env->company($t, 'Kunde W GmbH', $cons, $vt);
+        $k = lk_contact($env, $t, ['email' => 'einkauf@kunde-w.de', 'company_id' => $co, 'owner_user_id' => $cons, 'team_id' => $vt]);
+        $st = $db->one("SELECT id, pipeline_id FROM pipeline_stages WHERE tenant_id = ? AND kind = 'open' ORDER BY position LIMIT 1", [$t]);
+        $mkOpp = fn(string $title) => $db->insert('opportunities', ['tenant_id' => $t, 'title' => $title, 'company_id' => $co, 'contact_id' => $k, 'pipeline_id' => $st['pipeline_id'],
+            'stage_id' => $st['id'], 'currency' => 'EUR', 'amount_cents' => 0, 'probability' => 20, 'owner_user_id' => $cons, 'team_id' => $vt, 'created_at' => $now, 'updated_at' => $now]);
+        $br = $env->browser();
+        $br->login('berater@alpha.de');
+        $mkQuote = function (int $opp, string $price) use ($br, $db, $t) {
+            $r = $br->post('/t/alpha/quotes', ['opportunity_id' => (string)$opp, 'title' => 'Angebot', 'currency' => 'EUR', 'valid_until' => gmdate('Y-m-d', time() + 20 * 86400),
+                'item_product' => [''], 'item_desc' => ['Beratung'], 'item_qty' => ['1'], 'item_price' => [$price], 'item_discount' => ['0'], 'item_tax' => ['19']]);
+            T::eq(303, $r->status, 'Angebot angelegt');
+            return $db->one('SELECT * FROM quotes WHERE tenant_id = ? AND opportunity_id = ?', [$t, $opp]);
+        };
+        // 1. intern angenommen → Chance gewonnen mit Angebotswert
+        $o1 = $mkOpp('Intern');
+        $q1 = $mkQuote($o1, '4.500,00');
+        T::eq(303, $br->post("/t/alpha/quotes/{$q1['id']}/status", ['status' => 'sent', 'version' => (string)$q1['version']])->status, 'versendet');
+        $q1 = $db->one('SELECT * FROM quotes WHERE id = ?', [$q1['id']]);
+        T::eq(303, $br->post("/t/alpha/quotes/{$q1['id']}/status", ['status' => 'accepted', 'version' => (string)$q1['version']])->status, 'angenommen');
+        $o = $db->one('SELECT o.amount_cents, s.kind FROM opportunities o JOIN pipeline_stages s ON s.id = o.stage_id WHERE o.id = ?', [$o1]);
+        T::eq(450000, (int)$o['amount_cents'], 'Chancenwert = Netto des Angebots');
+        T::eq('won', $o['kind'], 'gewonnen');
+        T::contains('4.500', (string)$br->get('/t/alpha/reports')->body, 'Berichte zeigen den gewonnenen Umsatz');
+        // 2. Online-Annahme durch den Kunden
+        $o2 = $mkOpp('Online');
+        $q2 = $mkQuote($o2, '1.234,56');
+        T::eq(303, $br->post("/t/alpha/quotes/{$q2['id']}/send", ['to_email' => 'einkauf@kunde-w.de', 'version' => (string)$q2['version'], 'message' => 'Bitte prüfen.'])->status, 'per Mail versendet');
+        $body = (string)$db->value("SELECT body FROM outbound_messages WHERE to_email = 'einkauf@kunde-w.de' ORDER BY id DESC");
+        T::ok(preg_match('#/q/([A-Za-z0-9_-]+)#', $body, $m) === 1, 'Link in der Mail');
+        $pub = $env->browser();
+        T::contains('Verbindlich annehmen', $pub->get('/q/' . $m[1])->body, 'Annahme-Formular');
+        T::eq(422, $pub->post('/q/' . $m[1] . '/accept', ['name' => 'Al'])->status, 'Name und Bestätigung nötig');
+        T::eq(419, $pub->post('/q/' . $m[1] . '/accept', ['name' => 'Anna Einkauf', 'confirm' => '1'], false)->status, 'ohne CSRF abgelehnt');
+        $r = $pub->post('/q/' . $m[1] . '/accept', ['name' => 'Anna Einkauf', 'confirm' => '1']);
+        T::eq(200, $r->status, 'angenommen');
+        T::contains('Vielen Dank', $r->body, 'Bestätigung');
+        T::eq('accepted', $db->value('SELECT status FROM quotes WHERE id = ?', [$q2['id']]), 'Status angenommen');
+        $o = $db->one('SELECT o.amount_cents, s.kind FROM opportunities o JOIN pipeline_stages s ON s.id = o.stage_id WHERE o.id = ?', [$o2]);
+        T::eq(123456, (int)$o['amount_cents'], 'Chancenwert gesetzt');
+        T::eq('won', $o['kind'], 'Chance gewonnen');
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM notifications WHERE tenant_id = ? AND user_id = ? AND text LIKE '%online angenommen%'", [$t, $cons]), 'Verantwortliche benachrichtigt');
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM audit_log WHERE tenant_id = ? AND action = 'quote.accepted_online'", [$t]), 'protokolliert');
+        T::eq(404, $pub->post('/q/' . $m[1] . '/accept', ['name' => 'Anna Einkauf', 'confirm' => '1'])->status, 'kein zweites Mal');
+        T::notContains('Verbindlich annehmen', $pub->get('/q/' . $m[1])->body, 'Formular weg');
+        // 3. Termine und Anrufe planen
+        $r = $br->post('/t/alpha/activities', ['type' => 'meeting', 'subject' => 'Workshop-Termin vor Ort', 'due_at' => gmdate('Y-m-d\TH:i', time() + 3 * 86400), 'company_id' => (string)$co, 'back' => "/t/alpha/companies/$co"]);
+        T::eq(303, $r->status, 'Termin gespeichert');
+        $a = $db->one("SELECT * FROM activities WHERE tenant_id = ? AND subject = 'Workshop-Termin vor Ort'", [$t]);
+        T::ok($a['due_at'] !== null && $a['done_at'] === null, 'Termin geplant, nicht erledigt');
+        T::contains('Workshop-Termin vor Ort', $br->get('/t/alpha/tasks')->body, 'in Aufgaben');
+        $br->post('/t/alpha/activities', ['type' => 'call', 'subject' => 'Anruf gerade geführt', 'company_id' => (string)$co, 'back' => "/t/alpha/companies/$co"]);
+        T::ok($db->value("SELECT done_at FROM activities WHERE tenant_id = ? AND subject = 'Anruf gerade geführt'", [$t]) !== null, 'Anruf ohne Datum = dokumentiert');
+        $br->post('/t/alpha/activities', ['type' => 'call', 'plan' => '1', 'subject' => 'Ohne Zeit', 'company_id' => (string)$co, 'back' => "/t/alpha/companies/$co"]);
+        T::eq(0, (int)$db->value("SELECT COUNT(*) FROM activities WHERE tenant_id = ? AND subject = 'Ohne Zeit'", [$t]), 'geplanter Anruf braucht Zeitpunkt');
+        // 4. Punkte bei Änderung neu, MQL-Aufgabe mit Namen
+        $db->insert('workflow_rules', ['tenant_id' => $t, 'name' => 'MQL', 'trigger_event' => 'contact.lifecycle_changed', 'match_mode' => 'all',
+            'conditions' => json_encode([['field' => 'lifecycle_stage', 'op' => 'eq', 'value' => 'mql']]), 'actions' => json_encode([['type' => 'create_task', 'subject' => 'MQL übernehmen: {{name}}', 'due_days' => 1]]),
+            'is_active' => 1, 'priority' => 1, 'created_at' => $now, 'updated_at' => $now]);
+        $db->insert('scoring_rules', ['tenant_id' => $t, 'entity' => 'contact', 'field' => 'position', 'op' => 'contains', 'value' => 'Geschäftsführ', 'points' => 60, 'created_at' => $now, 'updated_at' => $now]);
+        $p = lk_contact($env, $t, ['first_name' => 'Petra', 'last_name' => 'Punkt', 'email' => 'petra@kunde-w.de', 'lifecycle_stage' => 'lead', 'owner_user_id' => $cons, 'team_id' => $vt]);
+        $ver = (int)$db->value('SELECT version FROM contacts WHERE id = ?', [$p]);
+        $r = $br->post("/t/alpha/contacts/$p", ['first_name' => 'Petra', 'last_name' => 'Punkt', 'email' => 'petra@kunde-w.de', 'position' => 'Geschäftsführerin', 'lifecycle_stage' => 'lead', 'version' => (string)$ver]);
+        T::eq(303, $r->status, 'Kontakt geändert');
+        T::eq('mql', $db->value('SELECT lifecycle_stage FROM contacts WHERE id = ?', [$p]), 'MQL nach Änderung');
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM activities WHERE tenant_id = ? AND subject = 'MQL übernehmen: Petra Punkt'", [$t]), 'Aufgabe mit Namen');
+    },
+    'Prüfung Lückenschluss L1–L4: vollständige Anonymisierung, keine Fremd-Einwilligung, Sichtbereich bei Auto-Aufnahme, Warteliste' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $now = utc_now();
+        // L1: Person mit Spuren in vielen Tabellen
+        $k = lk_contact($env, $t, ['first_name' => 'Gerda', 'last_name' => 'Geheimnis', 'email' => 'gerda@geheim-mail.de', 'owner_user_id' => $admin]);
+        $l = $env->lead($t, 'Anfrage', $admin);
+        $db->run("UPDATE leads SET email = 'gerda.privat@andere-mail.de', contact_id = ? WHERE id = ?", [$k, $l]);
+        $case = App\Service\Cases::create($db, $t, $admin, ['subject' => 'Gerda Geheimnis ruft an', 'description' => 'Bitte Gerda Geheimnis unter 0171 555 zurückrufen', 'contact_id' => $k, 'owner_user_id' => $admin]);
+        $db->run("UPDATE cases SET csat_comment = 'Gerda Geheimnis war zufrieden' WHERE id = ?", [$case]);
+        $db->insert('case_messages', ['tenant_id' => $t, 'case_id' => $case, 'direction' => 'in', 'from_email' => 'gerda@geheim-mail.de', 'body' => 'Gruß, Gerda Geheimnis, Tel. 0171 555', 'created_at' => $now, 'updated_at' => $now]);
+        $db->insert('activities', ['tenant_id' => $t, 'type' => 'system', 'subject' => 'Angebot A-1 an gerda@geheim-mail.de versendet', 'done_at' => $now, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        App\Support\Notifications::add($db, $t, $admin, 'Neuer Lead: Gerda Geheimnis', '/leads/' . $l);
+        $db->insert('audit_log', ['tenant_id' => $t, 'actor_user_id' => $admin, 'action' => 'quote.sent', 'resource' => 'quote', 'record_id' => 1, 'meta' => json_encode(['to' => 'gerda@geheim-mail.de']), 'created_at' => $now]);
+        $db->insert('audit_log', ['tenant_id' => $t, 'actor_user_id' => $admin, 'action' => 'attachment.removed', 'resource' => 'contact', 'record_id' => $k, 'meta' => json_encode(['file' => 'Ausweis-Kopie.pdf']), 'created_at' => $now]);
+        $db->insert('sync_mutations', ['tenant_id' => $t, 'token_id' => 1, 'mutation_id' => uuid_v4(), 'result' => json_encode(['email' => 'gerda@geheim-mail.de']), 'created_at' => $now]);
+        App\Support\Privacy::anonymize($db, $t, 'contact', $k, $admin, sys_get_temp_dir());
+        // Volltextsuche über alle Tabellen
+        $tables = $db->driver === 'sqlite'
+            ? array_column($db->all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"), 'name')
+            : array_column($db->all('SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE()'), 'name');
+        $hits = [];
+        foreach ($tables as $tbl) {
+            $cols = $db->driver === 'sqlite'
+                ? array_column($db->all("PRAGMA table_info($tbl)"), 'name')
+                : array_column($db->all('SELECT column_name AS name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ?', [$tbl]), 'name');
+            foreach ($db->all("SELECT * FROM $tbl") as $row) {
+                foreach ($cols as $col) {
+                    $v = (string)($row[$col] ?? $row[strtolower($col)] ?? '');
+                    foreach (['geheim-mail', 'andere-mail', 'Geheimnis', 'Ausweis-Kopie', '0171 555'] as $needle) {
+                        if (stripos($v, $needle) !== false) {
+                            $hits[] = "$tbl.$col: $needle";
+                        }
+                    }
+                }
+            }
+        }
+        T::eq([], array_values(array_unique($hits)), 'keine Klartextreste der Person in irgendeiner Tabelle');
+        T::ok($db->value('SELECT anonymized_at FROM leads WHERE id = ?', [$l]) !== null, 'verknüpfter Lead mit anderer Adresse anonymisiert');
+        // L2: Formular ohne Double-Opt-In erteilt keine Einwilligung für Bestandskontakte
+        $bk = lk_contact($env, $t, ['email' => 'bestand@kunde-l2.de', 'email_consent' => 'unknown', 'owner_user_id' => $admin]);
+        $f = lk_form($env, $t, 'lead', 0);
+        $pub = $env->browser();
+        $pub->get('/f/' . $f['public_token']);
+        $pub->post('/f/' . $f['public_token'], ['name' => 'Fremder', 'email' => 'bestand@kunde-l2.de', 'consent' => '1', 'message' => 'x']);
+        T::eq('unknown', $db->value('SELECT email_consent FROM contacts WHERE id = ?', [$bk]), 'Bestandskontakt ohne Bestätigung unverändert');
+        $fd = lk_form($env, $t, 'lead', 1);
+        Forms::submit($db, $fd, ['name' => 'Bestand', 'email' => 'bestand@kunde-l2.de', 'consent' => '1']);
+        $body = (string)$db->value("SELECT body FROM outbound_messages WHERE to_email = 'bestand@kunde-l2.de' ORDER BY id DESC");
+        T::ok(preg_match('#/f/confirm/([A-Za-z0-9_-]+)#', $body, $mm) === 1, 'Bestätigungslink');
+        Forms::confirm($db, $mm[1]);
+        T::eq('granted', $db->value('SELECT email_consent FROM contacts WHERE id = ?', [$bk]), 'mit Double-Opt-In erteilt');
+        // L3: Auto-Aufnahme nur im Sichtbereich der verantwortlichen Person
+        $vt = $env->teamId($t, 'Vertrieb');
+        $pt = $env->teamId($t, 'Projekte');
+        $seg = $db->insert('segments', ['tenant_id' => $t, 'name' => 'Lübeck', 'entity' => 'contact', 'match_mode' => 'all', 'rules' => json_encode([['field' => 'city', 'op' => 'eq', 'value' => 'Lübeck']]), 'created_at' => $now, 'updated_at' => $now]);
+        $mine = lk_contact($env, $t, ['email' => 'eigen@luebeck-kunde.de', 'city' => 'Lübeck', 'owner_user_id' => $cons, 'team_id' => $vt]);
+        $foreign = lk_contact($env, $t, ['email' => 'fremd@luebeck-kunde.de', 'city' => 'Lübeck', 'owner_user_id' => $other, 'team_id' => $pt]);
+        $camp = $db->insert('campaigns', ['tenant_id' => $t, 'name' => 'Auto', 'type' => 'email', 'status' => 'active', 'segment_id' => $seg, 'auto_enroll' => 1, 'owner_user_id' => $cons, 'team_id' => $vt, 'created_at' => $now, 'updated_at' => $now]);
+        App\Marketing\Campaigns::autoEnroll($db);
+        T::eq(1, (int)$db->value('SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ? AND contact_id = ?', [$camp, $mine]), 'eigener Kontakt aufgenommen');
+        T::eq(0, (int)$db->value('SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ? AND contact_id = ?', [$camp, $foreign]), 'fremder Kontakt nicht aufgenommen');
+        // L4: manuelle Anmeldung beachtet Kapazität, Absage lässt nachrücken
+        $ev = $db->insert('campaigns', ['tenant_id' => $t, 'name' => 'Seminar', 'type' => 'event', 'status' => 'active', 'capacity' => 1, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        $p1 = lk_contact($env, $t, ['email' => 'p1@seminar-kunde.de', 'owner_user_id' => $admin]);
+        $p2 = lk_contact($env, $t, ['email' => 'p2@seminar-kunde.de', 'owner_user_id' => $admin]);
+        App\Marketing\Campaigns::enroll($db, $t, $ev, [$p1, $p2], [], 'manual');
+        [$m1, $m2] = array_map('intval', array_column($db->all('SELECT id FROM campaign_members WHERE campaign_id = ? ORDER BY id', [$ev]), 'id'));
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        $br->post("/t/alpha/campaigns/$ev/members/$m1/status", ['status' => 'registered']);
+        $br->post("/t/alpha/campaigns/$ev/members/$m2/status", ['status' => 'registered']);
+        T::eq('registered', $db->value('SELECT status FROM campaign_members WHERE id = ?', [$m1]), 'erster Platz');
+        T::eq('waitlisted', $db->value('SELECT status FROM campaign_members WHERE id = ?', [$m2]), 'manuell: bei voller Kapazität Warteliste');
+        $br->post("/t/alpha/campaigns/$ev/members/$m1/status", ['status' => 'excluded']);
+        T::eq('registered', $db->value('SELECT status FROM campaign_members WHERE id = ?', [$m2]), 'nach Absage nachgerückt');
+        // L7–L9
+        T::eq(404, $env->browser()->get('/hilfe/beta')->status, 'Hilfeseite ohne veröffentlichte Artikel verrät den Mandanten nicht');
+        T::eq('Rechnungfdp.exe', App\Support\Attachments::cleanName("Rechnung\u{202E}fdp.exe"), 'Schreibrichtungszeichen entfernt');
+        $fid = $db->insert('custom_fields', ['tenant_id' => $t, 'resource' => 'contact', 'field_key' => 'umsatz', 'label' => 'Umsatz', 'type' => 'number', 'position' => 1, 'created_at' => $now]);
+        $r = $br->post("/t/alpha/custom/contact/$p1", ['cf' => [$fid => '1e999']]);
+        T::eq(0, (int)$db->value('SELECT COUNT(*) FROM custom_values WHERE field_id = ?', [$fid]), 'unendliche Zahl abgelehnt');
     },
 ];

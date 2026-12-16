@@ -552,7 +552,15 @@ final class SyncService
                 if (!in_array($f['status'], Campaigns::MANUAL_STATUS, true)) {
                     throw new HttpException(422, 'Dieser Status ergibt sich aus Versand, Klick, Abmeldung oder Konversion und lässt sich nicht von Hand setzen.');
                 }
-                Campaigns::setStatus($this->db, $this->tid, $id, (string)$f['status'], true, $this->uid);
+                $was = (string)$row['status'];
+                if ($f['status'] === 'registered' && !in_array($was, ['registered', 'attended'], true)) {
+                    Campaigns::register($this->db, $this->tid, $id, $this->uid);          // Kapazität gilt auch über die API
+                } else {
+                    Campaigns::setStatus($this->db, $this->tid, $id, (string)$f['status'], true, $this->uid);
+                }
+                if (in_array($was, ['registered', 'attended'], true) && !in_array($f['status'], ['registered', 'attended'], true)) {
+                    Campaigns::promoteWaitlist($this->db, $this->tid, (int)$row['campaign_id'], $this->uid);
+                }
                 return;
             case 'notification':
                 $this->db->run('UPDATE notifications SET read_at = ?, updated_at = ? WHERE tenant_id = ? AND id = ? AND user_id = ?',
@@ -564,6 +572,11 @@ final class SyncService
         $n = $this->db->update($spec['table'], $f, 'tenant_id = ? AND id = ? AND version = ?', [$this->tid, $id, (int)$row['version']]);
         if ($n !== 1) {
             throw new HttpException(409, 'Der Datensatz wurde zwischenzeitlich geändert.');
+        }
+        if ($res === 'contact') {
+            \App\Marketing\Scoring::recomputeContact($this->db, $this->tid, $id);
+        } elseif ($res === 'lead') {
+            \App\Marketing\Scoring::recomputeLead($this->db, $this->tid, $id);
         }
     }
 
