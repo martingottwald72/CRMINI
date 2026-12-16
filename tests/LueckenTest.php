@@ -541,6 +541,8 @@ return [
         T::eq('won', $o['kind'], 'Chance gewonnen');
         T::eq(1, (int)$db->value("SELECT COUNT(*) FROM notifications WHERE tenant_id = ? AND user_id = ? AND text LIKE '%online angenommen%'", [$t, $cons]), 'Verantwortliche benachrichtigt');
         T::eq(1, (int)$db->value("SELECT COUNT(*) FROM audit_log WHERE tenant_id = ? AND action = 'quote.accepted_online'", [$t]), 'protokolliert');
+        $meta = json_decode((string)$db->value("SELECT meta FROM audit_log WHERE tenant_id = ? AND action = 'quote.accepted_online'", [$t]), true);
+        T::ok(strlen((string)($meta['doc_sha256'] ?? '')) === 64 && str_ends_with((string)($meta['ip'] ?? ''), '.0'), 'Nachweis mit Prüfsumme und gekürzter IP');
         T::eq(404, $pub->post('/q/' . $m[1] . '/accept', ['name' => 'Anna Einkauf', 'confirm' => '1'])->status, 'kein zweites Mal');
         T::notContains('Verbindlich annehmen', $pub->get('/q/' . $m[1])->body, 'Formular weg');
         // 3. Termine und Anrufe planen

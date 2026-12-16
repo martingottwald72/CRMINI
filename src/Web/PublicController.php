@@ -60,7 +60,13 @@ final class PublicController
         if (mb_strlen($name) < 3 || $c->req->input('confirm') !== '1') {
             return $this->page($c, 'public/message', ['title' => 'Bitte vollständig ausfüllen', 'text' => 'Zur Annahme bitte Ihren vollständigen Namen eingeben und die Bestätigung ankreuzen.'], 422);
         }
-        \App\Crm\QuoteController::acceptOnline($db, $q, mb_substr($name, 0, 120));
+        // Nachweis der Annahme: Prüfsumme des angezeigten Angebots, gekürzte IP (Datensparsamkeit), Browserkennung
+        $ip = (string)$c->req->ip;
+        $ip = str_contains($ip, ':') ? implode(':', array_slice(explode(':', $ip), 0, 3)) . '::' : preg_replace('/\.\d+$/', '.0', $ip);
+        $doc = \App\Crm\QuoteController::documentData($db, (int)$q['tenant_id'], $q);
+        $evidence = ['doc_sha256' => hash('sha256', (string)json_encode([$doc['v'] ?? null, $doc['items'] ?? null, $doc['q']['number'] ?? null], JSON_UNESCAPED_UNICODE)),
+            'ip' => $ip, 'user_agent' => mb_substr($c->req->header('User-Agent'), 0, 200)];
+        \App\Crm\QuoteController::acceptOnline($db, $q, mb_substr($name, 0, 120), $evidence);
         return $this->page($c, 'public/message', ['title' => 'Vielen Dank', 'text' => "Sie haben das Angebot {$q['number']} angenommen. Wir melden uns in Kürze mit den nächsten Schritten."]);
     }
 

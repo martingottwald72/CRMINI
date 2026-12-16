@@ -220,11 +220,11 @@ final class QuoteController
      * Online-Annahme durch den Kunden (Link aus der Versandmail): Angebot angenommen, Chance gewonnen mit Angebotswert,
      * Verantwortliche benachrichtigt. Kein Nutzerkontext – alles im Mandanten des Angebots.
      */
-    public static function acceptOnline(Db $db, array $q, string $name): void
+    public static function acceptOnline(Db $db, array $q, string $name, array $evidence = []): void
     {
         $tid = (int)$q['tenant_id'];
         $now = utc_now();
-        $won = $db->tx(function (Db $db) use ($tid, $q, $name, $now): bool {
+        $won = $db->tx(function (Db $db) use ($tid, $q, $name, $now, $evidence): bool {
             $n = $db->run("UPDATE quotes SET status = 'accepted', decided_at = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND status = 'sent' AND version = ?",
                 [$now, $now, $tid, $q['id'], $q['version']])->rowCount();
             if ($n !== 1) {
@@ -232,6 +232,7 @@ final class QuoteController
             }
             $opp = $db->one('SELECT * FROM opportunities WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$tid, $q['opportunity_id']]);
             $db->insert('activities', ['tenant_id' => $tid, 'type' => 'system', 'subject' => mb_substr("Angebot {$q['number']} (Version {$q['current_version']}) online angenommen von $name", 0, 190),
+                'body' => $evidence ? 'Nachweis: Prüfsumme ' . ($evidence['doc_sha256'] ?? '') . ' · IP ' . ($evidence['ip'] ?? '') . ' · ' . ($evidence['user_agent'] ?? '') : null,
                 'done_at' => $now, 'opportunity_id' => $q['opportunity_id'], 'company_id' => $q['company_id'], 'owner_user_id' => $opp['owner_user_id'] ?? null,
                 'team_id' => $opp['team_id'] ?? null, 'created_at' => $now, 'updated_at' => $now]);
             if (!$opp) {
@@ -258,7 +259,7 @@ final class QuoteController
             \App\Support\Notifications::add($db, $tid, (int)$owner, "Angebot {$q['number']} wurde online angenommen ($name)", '/quotes/' . $q['id']);
         }
         $db->insert('audit_log', ['tenant_id' => $tid, 'actor_user_id' => null, 'action' => 'quote.accepted_online', 'resource' => 'quote', 'record_id' => (int)$q['id'],
-            'meta' => json_encode(['name' => $name], JSON_UNESCAPED_UNICODE), 'created_at' => $now]);
+            'meta' => json_encode(['name' => $name] + $evidence, JSON_UNESCAPED_UNICODE), 'created_at' => $now]);
         \App\Workflow\Events::emit($db, $tid, null, 'quote.accepted', 'quote', (int)$q['id']);
         if ($won) {
             \App\Workflow\Events::emit($db, $tid, null, 'opportunity.won', 'opportunity', (int)$q['opportunity_id']);
