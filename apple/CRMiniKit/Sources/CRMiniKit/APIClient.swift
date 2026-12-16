@@ -5,6 +5,12 @@ public struct APIError: Error, LocalizedError, Sendable, Equatable {
     public var message: String
     public var tenants: [TenantChoice]?
 
+    public init(status: Int, message: String, tenants: [TenantChoice]? = nil) {
+        self.status = status
+        self.message = message
+        self.tenants = tenants
+    }
+
     public var errorDescription: String? { message }
     public var isUnauthorized: Bool { status == 401 }
 }
