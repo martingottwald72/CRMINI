@@ -15,6 +15,16 @@ Nachweis aller Fragestellungen: [`docs/fragenkatalog.md`](docs/fragenkatalog.md)
 
 ## Lokal starten
 
+Am einfachsten auf dem Mac (PHP ≥ 8.2, z. B. `brew install php`):
+
+```bash
+./bin/start-lokal.sh deine@adresse.de   # erster Start: Datenbank, Demodaten, eigenes Konto (Passwortabfrage); danach ohne Adresse
+```
+
+Das Skript startet Webserver (http://127.0.0.1:8080) und Hintergrundjobs; E-Mails landen als `.eml` in `storage/mail/`. Die Mac-/iPhone-App verbindet sich mit derselben Adresse.
+
+Manuell:
+
 ```bash
 php bin/console seed --admin-email=ich@example.de     # Schema + Startmandanten + Demo + 2 Einladungen (als .eml in storage/mail)
 php -S 127.0.0.1:8080 -t public public/index.php

@@ -4,13 +4,13 @@ Native SwiftUI-App (eine Codebasis für macOS 14+, iOS 17+, iPadOS 17+), offline
 
 ## Öffnen und starten
 
-1. Xcode 16 oder neuer installieren.
+1. Xcode 26 oder neuer installieren (App-Store-Uploads verlangen seit 28.04.2026 Xcode 26).
 2. `apple/CRMini.xcodeproj` öffnen (das Paket `CRMiniKit` wird automatisch eingebunden).
 3. Unter *Signing & Capabilities* das eigene Team wählen (Bundle-ID ggf. anpassen, Vorgabe `de.crmini.app`).
 4. Ziel „My Mac“ oder einen iPhone-/iPad-Simulator wählen → ▶︎.
 5. In der App Serveradresse (z. B. `http://127.0.0.1:8080` für den lokalen Entwicklungsserver oder `https://crm.ihre-firma.de`), E-Mail und Passwort eingeben.
 
-Lokaler Server: `php -S 127.0.0.1:8080 -t public public/index.php` im Projektordner (App Transport Security erlaubt unverschlüsselte Verbindungen nur zu lokalen Adressen).
+Lokaler Server: `./bin/start-lokal.sh deine@adresse.de` im Projektordner (siehe Haupt-README) (App Transport Security erlaubt unverschlüsselte Verbindungen nur zu lokalen Adressen).
 
 ## Aufbau
 
@@ -27,7 +27,8 @@ Lokaler Server: `php -S 127.0.0.1:8080 -t public public/index.php` im Projektord
 
 - **Navigation:** `NavigationSplitView` (Seitenleiste/Liste/Detail; auf dem iPhone automatisch als Stapel), Suchfeld (`searchable`), Aktualisieren durch Ziehen, Wischaktionen, Kontextmenüs, Ziehen & Ablegen im Pipeline-Board.
 - **Darstellung:** SF Symbols, Systemfarben und -schriften, Dark Mode, Dynamic Type, leere Zustände mit `ContentUnavailableView`, Bestätigungsdialoge bei destruktiven Aktionen.
-- **Mac:** Menübefehl „Jetzt synchronisieren“ (⌘R), Neu (⌘N), Bearbeiten (⇧⌘E), Sichern (⌘S), eigenes Einstellungsfenster (⌘,).
+- **Mac:** Menübefehl „Jetzt synchronisieren“ (⌘R), Neu (⌘N), Neues Fenster (⌥⌘N), Bearbeiten (⇧⌘E), Löschen (⌘⌫), Sichern (⌘S), eigenes Einstellungsfenster (⌘,).
+- **Datenschutz:** Link zur Datenschutzerklärung des Servers (`/datenschutz`) in Einstellungen und Anmeldung (App Review 5.1.1(i)). Unabhängige Prüfung: [`APPLE-PRUEFUNG-UNABHAENGIG.md`](APPLE-PRUEFUNG-UNABHAENGIG.md).
 - **Barrierefreiheit:** Beschriftungen für VoiceOver, zusammengefasste Zeilen, Hinweise an Bedienelementen.
 - **Sicherheit & Datenschutz:** Token im Schlüsselbund (`AfterFirstUnlockThisDeviceOnly`), App Sandbox mit `network.client`, Hardened Runtime, App Transport Security, Privacy Manifest (`PrivacyInfo.xcprivacy`: kein Tracking, UserDefaults-Grund CA92.1), Exportkonformität (`ITSAppUsesNonExemptEncryption = NO`, nur Standard-HTTPS).
 - **Lokalisierung:** Entwicklungssprache Deutsch, String Catalog vorbereitet.
