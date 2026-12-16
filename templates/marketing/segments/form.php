@@ -38,3 +38,9 @@ $entity = $row['entity'] === 'lead' ? 'lead' : 'contact';
   <?php endforeach ?></ul><?php endif ?>
 </section>
 <?php endif ?>
+<?php if (!empty($row['id']) && ($row['entity'] ?? $entity ?? '') === 'contact' && $c->authz()->has('marketing.send')): ?>
+<section class="card" aria-labelledby="h-nps"><h2 id="h-nps">Kundenzufriedenheit (NPS) abfragen</h2>
+  <p class="small muted">Geht nur an Kontakte dieser Zielgruppe mit Werbeeinwilligung, nie an gesperrte Adressen, höchstens alle 90 Tage je Person. Ergebnisse erscheinen in den Auswertungen (Kunden) und in der Kundensicht.</p>
+  <form method="post" action="<?= e($c->t('/segments/' . (int)$row['id'] . '/nps')) ?>" data-confirm="NPS-Umfrage an diese Zielgruppe senden?"><?= $c->csrf() ?><button class="btn btn-sm" type="submit">Umfrage senden</button></form>
+</section>
+<?php endif ?>

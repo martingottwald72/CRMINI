@@ -13,7 +13,7 @@ final class Surveys
 {
     public const TYPES = ['nps' => [0, 10, 'Wie wahrscheinlich ist es, dass Sie uns weiterempfehlen?'], 'csat' => [1, 5, 'Wie zufrieden waren Sie mit der Bearbeitung Ihres Anliegens?']];
 
-    public static function send(Db $db, int $tid, string $type, int $contactId, array $refs = []): ?int
+    public static function send(Db $db, int $tid, string $type, int $contactId, array $refs = [], bool $marketing = false): ?int
     {
         $contact = $db->one('SELECT * FROM contacts WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$tid, $contactId]);
         if (!$contact || !$contact['email'] || !isset(self::TYPES[$type])) {
@@ -25,8 +25,29 @@ final class Surveys
         $q = self::TYPES[$type][2];
         Messages::queue($db, $tid, ['to_email' => $contact['email'], 'subject' => $type === 'nps' ? 'Ihre Meinung ist uns wichtig' : 'Wie zufrieden waren Sie?',
             'body' => "Guten Tag {$contact['first_name']} {$contact['last_name']},\n\n$q\nIhre Bewertung (dauert 10 Sekunden): {{base}}/s/$token\n\nVielen Dank!",
-            'contact_id' => $contactId, 'case_id' => $refs['case_id'] ?? null], false);
+            'contact_id' => $contactId, 'case_id' => $refs['case_id'] ?? null], $marketing, $contact);
         return $id;
+    }
+
+    /**
+     * NPS-Sammelumfrage an Kontakte einer Zielgruppe. Per E-Mail gilt eine Zufriedenheitsabfrage als Werbung (BGH VI ZR 225/17):
+     * nur mit Einwilligung, nie an gesperrte Adressen, höchstens alle 90 Tage je Kontakt.
+     * @return array{sent:int, skipped:int}
+     */
+    public static function sendNpsToContacts(Db $db, int $tid, array $contactIds): array
+    {
+        $since = gmdate('Y-m-d H:i:s', time() - 90 * 86400);
+        $sent = $skipped = 0;
+        foreach (array_unique(array_map('intval', $contactIds)) as $cid) {
+            $k = $db->one('SELECT email_consent, do_not_contact, email FROM contacts WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$tid, $cid]);
+            if (!$k || $k['email_consent'] !== 'granted' || (int)$k['do_not_contact'] === 1 || !$k['email']
+                || $db->value("SELECT 1 FROM survey_responses WHERE tenant_id = ? AND contact_id = ? AND type = 'nps' AND sent_at >= ?", [$tid, $cid, $since])) {
+                $skipped++;
+                continue;
+            }
+            self::send($db, $tid, 'nps', $cid, [], true) ? $sent++ : $skipped++;
+        }
+        return ['sent' => $sent, 'skipped' => $skipped];
     }
 
     public static function find(Db $db, string $token): ?array

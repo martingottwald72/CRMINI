@@ -17,7 +17,7 @@ $max = max(1, $s['members'], $s['leads'], $s['opportunities']);
 $stepText = function (array $st) use ($tpl) {
     $cfg = $st['config'];
     return match ($st['type']) {
-        'email' => 'Vorlage: ' . ($tpl[$cfg['template_id']] ?? 'gelöscht'),
+        'email' => 'Vorlage: ' . ($tpl[$cfg['template_id']] ?? 'gelöscht') . (!empty($cfg['template_b_id']) ? ' · A/B-Test gegen „' . ($tpl[$cfg['template_b_id']] ?? 'gelöscht') . '“' : ''),
         'wait' => (int)$cfg['days'] . ' Tag(e) warten',
         'task' => 'Aufgabe „' . $cfg['subject'] . '“, fällig nach ' . (int)$cfg['due_days'] . ' Tag(en)',
         'condition' => 'Wenn ' . implode(' / ', array_map(fn($x) => Campaigns::MEMBER_STATUS[$x] ?? $x, (array)$cfg['if_status'])) . ' → ' . strtr($cfg['then'], ['continue' => 'weiter', 'stop' => 'Ende', 'goto:' => 'zu Schritt ']) . ', sonst → ' . strtr($cfg['else'], ['continue' => 'weiter', 'stop' => 'Ende', 'goto:' => 'zu Schritt ']),
@@ -41,6 +41,24 @@ $stepText = function (array $st) use ($tpl) {
 </div>
 <div class="detail">
   <div>
+    <?php if ($camp['event_start'] || $camp['capacity'] || $camp['event_location']): ?>
+    <section class="card" aria-labelledby="h-ev"><h2 id="h-ev">Veranstaltung</h2>
+      <dl class="props small">
+        <?php if ($camp['event_start']): ?><dt>Beginn</dt><dd><?= e(fmt_dt($camp['event_start'], $c->tz())) ?></dd><?php endif ?>
+        <?php if ($camp['event_location']): ?><dt>Ort</dt><dd><?= e($camp['event_location']) ?></dd><?php endif ?>
+        <dt>Anmeldungen</dt><dd><?= (int)$seats['taken'] ?><?= $camp['capacity'] ? ' von ' . (int)$camp['capacity'] . ' Plätzen' : '' ?><?= (int)$seats['waiting'] ? ' · ' . (int)$seats['waiting'] . ' auf der Warteliste' : '' ?></dd>
+        <dt>Teilgenommen</dt><dd><?= (int)$seats['attended'] ?></dd>
+      </dl>
+    </section>
+    <?php endif ?>
+    <?php if ($ab): ?>
+    <section class="card" aria-labelledby="h-ab"><h2 id="h-ab">A/B-Test</h2>
+      <div class="table-wrap"><table class="data"><thead><tr><th scope="col">Schritt</th><th scope="col">Variante</th><th scope="col" class="num">Empfänger</th><th scope="col" class="num">Klickrate</th><th scope="col" class="num">Reaktionsrate</th></tr></thead>
+      <tbody><?php foreach ($ab as $r): ?><tr><td><?= (int)$r['step'] ?></td><td><?= e($r['variant']) ?></td><td class="num"><?= (int)$r['sent'] ?></td>
+        <td class="num"><?= e(fmt_pct($r['sent'] ? $r['clicked'] / $r['sent'] : null)) ?></td><td class="num"><?= e(fmt_pct($r['sent'] ? $r['responded'] / $r['sent'] : null)) ?></td></tr><?php endforeach ?></tbody></table></div>
+      <p class="hint">Bei kleinen Gruppen (unter etwa 100 Empfängern je Variante) sind Unterschiede oft Zufall.</p>
+    </section>
+    <?php endif ?>
     <section class="card" aria-labelledby="h-flow" id="ablauf">
       <h2 id="h-flow">Ablauf (Kampagnen-Workflow)</h2>
       <p class="muted small">Jeder Teilnehmer durchläuft die Schritte von oben nach unten. Werbe-E-Mails gehen nur an Personen mit Einwilligung; Abmeldungen stoppen den Ablauf sofort.</p>
@@ -66,6 +84,7 @@ $stepText = function (array $st) use ($tpl) {
           <fieldset class="field"><legend class="label">Einstellungen (je nach Schritt)</legend>
             <div class="form-row">
               <div class="field"><label for="st-tpl">E-Mail-Vorlage</label><select id="st-tpl" name="template_id"><option value="">–</option><?php foreach ($templates as $t): ?><option value="<?= (int)$t['id'] ?>"><?= e($t['name']) ?></option><?php endforeach ?></select></div>
+              <div class="field"><label for="st-tplb">Variante B (A/B-Test, optional)</label><select id="st-tplb" name="template_b_id"><option value="">kein Test</option><?php foreach ($templates as $t): ?><option value="<?= (int)$t['id'] ?>"><?= e($t['name']) ?></option><?php endforeach ?></select></div>
               <div class="field"><label for="st-days">Wartezeit (Tage)</label><input id="st-days" type="number" name="days" min="1" max="365" value="3"></div>
             </div>
             <div class="form-row">

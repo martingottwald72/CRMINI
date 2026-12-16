@@ -8,6 +8,9 @@ use App\Core\Response;
 
 final class ContactController
 {
+    /** Rolle im Kaufprozess (Buying Center). */
+    public const ROLES = ['decider' => 'Entscheider', 'influencer' => 'Beeinflusser', 'user' => 'Anwender', 'buyer' => 'Einkauf', 'gatekeeper' => 'Assistenz/Gatekeeper', 'champion' => 'Fürsprecher'];
+
     public function index(Ctx $c): Response
     {
         [$w, $p] = $c->authz()->scopeSql('contact', 'read', 'x');
@@ -95,6 +98,7 @@ final class ContactController
             'first_name' => mb_substr($c->req->input('first_name'), 0, 120), 'last_name' => mb_substr($last, 0, 120),
             'email' => Support::optionalEmail($c->req->input('email')), 'phone' => Support::str($c, 'phone', 60),
             'position' => Support::str($c, 'position', 120),
+            'contact_role' => in_array($c->req->input('contact_role'), array_keys(self::ROLES), true) ? $c->req->input('contact_role') : null,
             'company_id' => Support::ref($c, 'company', $c->req->input('company_id')),
             'city' => Support::str($c, 'city', 120), 'source' => Support::str($c, 'source', 80),
             'lifecycle_stage' => in_array($c->req->input('lifecycle_stage'), \App\Sync\Registry::ENUMS['contact.lifecycle_stage'], true) ? $c->req->input('lifecycle_stage') : 'lead',

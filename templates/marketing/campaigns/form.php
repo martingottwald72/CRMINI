@@ -17,6 +17,9 @@ $back = $isNew ? $c->t('/campaigns') : $c->t('/campaigns/' . $row['id']);
       ['budget', 'Budget (€)', 'money', 'half' => true], ['actual_cost', 'Ist-Kosten (€)', 'money', 'half' => true],
       ['expected_revenue', 'Erwarteter Umsatz (€)', 'money', 'half' => true],
       ['segment_id', 'Zielgruppe (Segment)', 'select', 'options' => $segments, 'half' => true, 'hint' => 'Teilnehmer fügen Sie auf der Kampagnenseite hinzu.'],
+      ['auto_enroll', 'Neue Treffer der Zielgruppe täglich automatisch aufnehmen (solange die Kampagne läuft)', 'checkbox'],
+      ['event_start', 'Veranstaltung: Beginn', 'datetime', 'half' => true], ['event_location', 'Veranstaltung: Ort / Link', 'text', 'max' => 190, 'half' => true],
+      ['capacity', 'Veranstaltung: Plätze', 'number', 'min' => 1, 'half' => true, 'hint' => 'Weitere Anmeldungen landen auf der Warteliste.'],
       ['description', 'Beschreibung', 'textarea', 'rows' => 4],
   ]]) ?>
   <?= $view->partial('partials/owner-fields', compact('c', 'row', 'members', 'teams', 'canAssign')) ?>

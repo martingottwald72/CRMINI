@@ -505,6 +505,11 @@ final class SyncService
                     }
                 }
                 break;
+            case 'company':
+                if (!empty($f['parent_company_id']) && (int)$f['parent_company_id'] === $id) {
+                    throw new HttpException(422, 'Ein Unternehmen kann nicht unter sich selbst hängen.');
+                }
+                break;
             case 'activity':
                 if (array_key_exists('assignee_user_id', $f) && (int)$f['assignee_user_id'] !== (int)$row['assignee_user_id'] && !$this->authz->can('activity', 'assign', $row)) {
                     throw new HttpException(403, 'Für das Zuweisen fehlt die Berechtigung.');

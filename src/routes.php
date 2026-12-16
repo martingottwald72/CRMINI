@@ -75,6 +75,9 @@ return static function (App $app): void {
     $app->route('POST', "$t/settings/pipelines", [\App\Web\PipelineController::class, 'save'], ['perm' => 'tenant.admin']);
     $app->route('GET', "$t/export/{list}", [\App\Web\ExportController::class, 'export']);
     $app->route('GET', "$t/admin/audit", [\App\Web\AuditController::class, 'index'], ['perm' => 'users.admin']);
+    $app->route('GET', "$t/settings/fields", [\App\Web\CustomFieldController::class, 'index'], ['perm' => 'tenant.admin']);
+    $app->route('POST', "$t/settings/fields", [\App\Web\CustomFieldController::class, 'save'], ['perm' => 'tenant.admin']);
+    $app->route('POST', "$t/custom/{resource}/{id}", [\App\Web\CustomFieldController::class, 'values']);
     $app->route('GET', "$t/duplicates", [\App\Crm\DuplicateController::class, 'index']);
     $app->route('POST', "$t/duplicates/merge", [\App\Crm\DuplicateController::class, 'merge']);
     $app->route('POST', "$t/leads/{id}/status", [LeadController::class, 'status'], ['perm' => 'lead.update']);
@@ -150,6 +153,7 @@ return static function (App $app): void {
         $app->route('GET', "$t/$path/{id}", [$ctl, 'edit'], $mk);
         $app->route('POST', "$t/$path/{id}", [$ctl, 'update'], $mk);
     }
+    $app->route('POST', "$t/segments/{id}/nps", [SegmentController::class, 'nps'], ['perm' => 'marketing.send']);
     $app->route('GET', "$t/import", [ImportController::class, 'form'], ['perm' => 'import.run']);
     $app->route('POST', "$t/import", [ImportController::class, 'run'], ['perm' => 'import.run']);
 
@@ -163,6 +167,7 @@ return static function (App $app): void {
 
     $app->route('GET', "$t/reports", [ReportController::class, 'index'], ['perm' => 'reports.read']);
     $app->route('GET', "$t/reports/export", [ReportController::class, 'export'], ['perm' => 'reports.read']);
+    $app->route('GET', "$t/reports/builder", [ReportController::class, 'builder'], ['perm' => 'reports.read']);
     $app->route('GET', "$t/settings", [SettingsController::class, 'index']);
     $app->route('POST', "$t/settings", [SettingsController::class, 'save']);
     $app->route('GET', "$t/notifications", [NotificationController::class, 'index']);

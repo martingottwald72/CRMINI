@@ -47,5 +47,6 @@ if ($canConvert) {
     <?php if ($row['notes']): ?><h3 class="muted small">Notizen</h3><p class="body"><?= nl2br(e($row['notes'])) ?></p><?php endif ?>
   </aside>
 </div>
+<?= $view->partial('partials/custom-fields', ['c' => $c, 'resource' => 'lead', 'row' => $row]) ?>
 <?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'lead', 'id' => (int)$row['id'], 'row' => $row]) ?>
 <?= $view->partial('partials/privacy', ['c' => $c, 'kind' => 'lead', 'row' => $row]) ?>

@@ -111,7 +111,7 @@ final class Forms
             Campaigns::enroll($db, $tid, (int)$form['campaign_id'], [], [$leadId], 'form');
             $mid = $db->value('SELECT id FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND lead_id = ?', [$tid, $form['campaign_id'], $leadId]);
             if ($mid) {
-                Campaigns::setStatus($db, $tid, (int)$mid, 'registered');
+                Campaigns::register($db, $tid, (int)$mid);
             }
         }
         if (!$existing) {

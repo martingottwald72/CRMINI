@@ -243,10 +243,32 @@ final class Reports
             WHERE r.tenant_id = ? AND r.type = 'nps' AND r.score IS NOT NULL AND r.answered_at >= ? AND $sw", [$tid, $yearAgo, ...$sp]), 'score'));
         [$ow, $op] = $c->authz()->scopeSql('opportunity', 'read', 'x');
         [$cw, $cp] = $c->authz()->scopeSql('company', 'read', 'co');
-        $top = $db->all("SELECT co.id, co.name, SUM(x.amount_cents) AS revenue, COUNT(*) AS deals FROM opportunities x
+        $won = $db->all("SELECT co.id, co.name, SUM(x.amount_cents) AS revenue, COUNT(*) AS deals FROM opportunities x
             JOIN pipeline_stages s ON s.tenant_id = x.tenant_id AND s.id = x.stage_id AND s.kind = 'won'
             JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id AND $cw
-            WHERE $ow GROUP BY co.id, co.name ORDER BY revenue DESC LIMIT 10", [...$cp, ...$op]);
+            WHERE $ow GROUP BY co.id, co.name", [...$cp, ...$op]);
+        // Kundenwert = gewonnene Chancen + bisher erzielter Vertragsumsatz (MRR × abgelaufene Monate), nur sichtbare Verträge
+        [$xw, $xp] = $c->authz()->scopeSql('contract', 'read', 'x');
+        $byCo = [];
+        foreach ($won as $r) {
+            $byCo[(int)$r['id']] = ['id' => (int)$r['id'], 'name' => $r['name'], 'revenue' => (int)$r['revenue'], 'deals' => (int)$r['deals'], 'contract_revenue' => 0];
+        }
+        $today = new \DateTimeImmutable(gmdate('Y-m-d'));
+        foreach ($db->all("SELECT x.*, co.name AS company_name FROM contracts x JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id AND $cw
+                           WHERE $xw AND x.status <> 'draft' AND x.start_date IS NOT NULL", [...$cp, ...$xp]) as $x) {
+            $end = min($today, new \DateTimeImmutable($x['end_date'] && $x['status'] !== 'active' ? $x['end_date'] : $today->format('Y-m-d')));
+            $diff = (new \DateTimeImmutable($x['start_date']))->diff($end);
+            $months = $diff->invert ? 0 : $diff->y * 12 + $diff->m + ($diff->d > 0 ? 1 : 0);
+            $cid = (int)$x['company_id'];
+            $byCo[$cid] ??= ['id' => $cid, 'name' => $x['company_name'], 'revenue' => 0, 'deals' => 0, 'contract_revenue' => 0];
+            $byCo[$cid]['contract_revenue'] += Contracts::mrr($x) * $months;
+        }
+        foreach ($byCo as &$r) {
+            $r['clv'] = $r['revenue'] + $r['contract_revenue'];
+        }
+        unset($r);
+        usort($byCo, fn($a, $b) => $b['clv'] <=> $a['clv']);
+        $top = array_slice($byCo, 0, 10);
         // Gefährdete Kunden: gekündigt, kritische Bewertung oder offene dringende Tickets
         // Jede Teilzahl nur aus dem eigenen Sichtbereich (Tickets, Verträge, Bewertungen sichtbarer Kontakte)
         [$csw, $csp] = $c->authz()->scopeSql('case', 'read', 'cs');

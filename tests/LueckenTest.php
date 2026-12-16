@@ -396,4 +396,102 @@ return [
         App\Marketing\Messages::queue($db, $t, ['to_email' => 'mql@kunde-m.de', 'subject' => 'Ihre Unterlagen', 'body' => 'x', 'contact_id' => $k], false);
         T::contains('Ihre Unterlagen', $br->get("/t/alpha/contacts/$k")->body, 'Mail in der Kundensicht');
     },
+
+    'Marketing: A/B-Test, Veranstaltung mit Kapazität und Warteliste, nachrückende Zielgruppe, NPS nur mit Einwilligung' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $now = utc_now();
+        $mail = fn() => new App\Core\Mailer($env->cfg);
+        $ta = $db->insert('message_templates', ['tenant_id' => $t, 'name' => 'A', 'subject' => 'Betreff A', 'body' => 'Hallo A https://kunde-a.de/x', 'created_at' => $now, 'updated_at' => $now]);
+        $tb = $db->insert('message_templates', ['tenant_id' => $t, 'name' => 'B', 'subject' => 'Betreff B', 'body' => 'Hallo B https://kunde-a.de/x', 'created_at' => $now, 'updated_at' => $now]);
+        $seg = $db->insert('segments', ['tenant_id' => $t, 'name' => 'Kiel', 'entity' => 'contact', 'match_mode' => 'all', 'rules' => json_encode([['field' => 'city', 'op' => 'eq', 'value' => 'Kiel']]), 'created_at' => $now, 'updated_at' => $now]);
+        $ids = [];
+        for ($i = 0; $i < 10; $i++) {
+            $ids[] = lk_contact($env, $t, ['email' => "k$i@kiel-kunde.de", 'city' => 'Kiel', 'email_consent' => 'granted', 'owner_user_id' => $admin]);
+        }
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        $br->post('/t/alpha/campaigns', ['name' => 'Kieler Woche', 'type' => 'event', 'segment_id' => (string)$seg, 'auto_enroll' => '1', 'capacity' => '1',
+            'event_start' => '2027-06-20T18:00', 'event_location' => 'Kiel, Hafen', 'budget' => '', 'actual_cost' => '', 'expected_revenue' => '']);
+        $camp = $db->one("SELECT * FROM campaigns WHERE tenant_id = ? AND name = 'Kieler Woche'", [$t]);
+        T::eq(1, (int)$camp['auto_enroll'], 'automatisch nachrückend');
+        T::eq('2027-06-20 16:00:00', $camp['event_start'], 'Veranstaltungsbeginn in UTC');
+        $br->post("/t/alpha/campaigns/{$camp['id']}/steps", ['type' => 'email', 'template_id' => (string)$ta, 'template_b_id' => (string)$tb]);
+        T::ok(str_contains((string)$db->value('SELECT config FROM campaign_steps WHERE campaign_id = ?', [$camp['id']]), 'template_b_id'), 'A/B-Schritt gespeichert');
+        $br->post("/t/alpha/campaigns/{$camp['id']}/status", ['status' => 'active']);
+        App\Ops\Tick::run($db, $mail(), $env->cfg);
+        T::eq(10, (int)$db->value('SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ?', [$camp['id']]), 'Zielgruppe aufgenommen');
+        $va = (int)$db->value("SELECT COUNT(*) FROM outbound_messages WHERE campaign_id = ? AND variant = 'A' AND subject = 'Betreff A'", [$camp['id']]);
+        $vb = (int)$db->value("SELECT COUNT(*) FROM outbound_messages WHERE campaign_id = ? AND variant = 'B' AND subject = 'Betreff B'", [$camp['id']]);
+        T::eq(10, $va + $vb, 'jede Person genau eine Variante');
+        T::ok($va > 0 && $vb > 0, 'beide Varianten verschickt');
+        $ab = App\Marketing\Campaigns::abStats($db, $t, (int)$camp['id']);
+        T::eq(2, count($ab), 'A/B-Auswertung je Variante');
+        // neuer Treffer rückt nach
+        lk_contact($env, $t, ['email' => 'neu@kiel-kunde.de', 'city' => 'Kiel', 'email_consent' => 'granted', 'owner_user_id' => $admin]);
+        $db->run("DELETE FROM campaign_events WHERE type = 'enrolled_auto'");
+        App\Ops\Tick::run($db, $mail(), $env->cfg);
+        T::eq(11, (int)$db->value('SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ?', [$camp['id']]), 'neuer Treffer nachgerückt');
+        // Kapazität / Warteliste
+        [$m1, $m2] = array_map('intval', array_column($db->all('SELECT id FROM campaign_members WHERE campaign_id = ? ORDER BY id LIMIT 2', [$camp['id']]), 'id'));
+        T::eq('registered', App\Marketing\Campaigns::register($db, $t, $m1), 'erster Platz');
+        T::eq('waitlisted', App\Marketing\Campaigns::register($db, $t, $m2), 'Warteliste bei voller Kapazität');
+        T::contains('auf der Warteliste', $br->get("/t/alpha/campaigns/{$camp['id']}")->body, 'Anzeige Warteliste');
+        // NPS nur mit Einwilligung
+        $db->run("UPDATE contacts SET email_consent = 'unknown' WHERE id = ?", [$ids[0]]);
+        $r = $br->post("/t/alpha/segments/$seg/nps");
+        T::eq(303, $r->status, 'NPS versendet');
+        T::eq(10, (int)$db->value("SELECT COUNT(*) FROM survey_responses WHERE tenant_id = ? AND type = 'nps'", [$t]), 'an 10 von 11 (ohne Einwilligung übersprungen)');
+        $br->post("/t/alpha/segments/$seg/nps");
+        T::eq(10, (int)$db->value("SELECT COUNT(*) FROM survey_responses WHERE tenant_id = ? AND type = 'nps'", [$t]), 'nicht erneut innerhalb von 90 Tagen');
+    },
+
+    'Eigene Felder, Firmenhierarchie, Ansprechpartnerrolle, Kundenwert mit Verträgen, Berichtsbaukasten' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        $br->post('/t/alpha/settings/fields', ['resource' => 'company', 'label' => 'Kundennummer ERP', 'type' => 'text']);
+        $br->post('/t/alpha/settings/fields', ['resource' => 'company', 'label' => 'Potenzial', 'type' => 'select', 'options' => "A\nB\nC"]);
+        $br->post('/t/alpha/settings/fields', ['resource' => 'company', 'label' => 'Umsatz Vorjahr', 'type' => 'number']);
+        $f = $db->all("SELECT * FROM custom_fields WHERE tenant_id = ? ORDER BY id", [$t]);
+        T::eq(3, count($f), 'drei Felder');
+        $mother = $env->company($t, 'Mutter AG', $admin);
+        $co = $env->company($t, 'Tochter GmbH', $admin);
+        $r = $br->post("/t/alpha/custom/company/$co", ['cf' => [$f[0]['id'] => 'K-4711', $f[1]['id'] => 'B', $f[2]['id'] => '1.234,5']]);
+        T::eq(303, $r->status, 'Werte gespeichert');
+        T::eq('1234.5', $db->value('SELECT value FROM custom_values WHERE field_id = ? AND record_id = ?', [$f[2]['id'], $co]), 'Zahl normalisiert');
+        $br->post("/t/alpha/custom/company/$co", ['cf' => [$f[1]['id'] => 'Z']]);
+        T::eq('B', $db->value('SELECT value FROM custom_values WHERE field_id = ? AND record_id = ?', [$f[1]['id'], $co]), 'ungültige Auswahl abgelehnt');
+        T::contains('K-4711', $br->get("/t/alpha/companies/$co")->body, 'auf der Detailseite');
+        $fremd = $env->browser();
+        $fremd->login('fremd@alpha.de');
+        T::eq(404, $fremd->post("/t/alpha/custom/company/$co", ['cf' => [$f[0]['id'] => 'X']])->status, 'ohne Sichtbereich 404');
+        // Hierarchie
+        $v = (int)$db->value('SELECT version FROM companies WHERE id = ?', [$co]);
+        $br->post("/t/alpha/companies/$co", ['name' => 'Tochter GmbH', 'parent_company_id' => (string)$mother, 'version' => (string)$v, 'customer_status' => 'customer']);
+        T::eq($mother, (int)$db->value('SELECT parent_company_id FROM companies WHERE id = ?', [$co]), 'Muttergesellschaft');
+        T::contains('Tochter GmbH', $br->get("/t/alpha/companies/$mother")->body, 'Tochter bei der Mutter sichtbar');
+        $vm = (int)$db->value('SELECT version FROM companies WHERE id = ?', [$mother]);
+        T::eq(422, $br->post("/t/alpha/companies/$mother", ['name' => 'Mutter AG', 'parent_company_id' => (string)$co, 'version' => (string)$vm])->status, 'Zirkelbezug verhindert');
+        // Rolle
+        $k = lk_contact($env, $t, ['last_name' => 'Entscheider', 'company_id' => $co, 'owner_user_id' => $admin]);
+        $vk = (int)$db->value('SELECT version FROM contacts WHERE id = ?', [$k]);
+        $br->post("/t/alpha/contacts/$k", ['last_name' => 'Entscheider', 'contact_role' => 'decider', 'company_id' => (string)$co, 'version' => (string)$vk, 'lifecycle_stage' => 'lead']);
+        T::eq('decider', $db->value('SELECT contact_role FROM contacts WHERE id = ?', [$k]), 'Rolle gespeichert');
+        // Kundenwert mit Verträgen
+        App\Sales\Contracts::create($db, $t, $admin, ['title' => 'Wartung', 'company_id' => $co, 'start_date' => gmdate('Y-m-d', strtotime('-6 months')), 'end_date' => gmdate('Y-m-d', strtotime('+6 months')),
+            'value_cents' => 100000, 'billing_interval' => 'monthly']);
+        $db->run("UPDATE contracts SET status = 'active' WHERE tenant_id = ?", [$t]);
+        $rep = $br->get('/t/alpha/reports?r=customers');
+        T::contains('Vertragsumsatz bisher', $rep->body, 'Kundenwert-Spalte');
+        T::contains('Tochter GmbH', $rep->body, 'Kunde mit Vertragsumsatz in der Rangliste');
+        // Berichtsbaukasten
+        $b = $br->get('/t/alpha/reports/builder?run=1&source=contact&group=role&measure=count');
+        T::eq(200, $b->status, 'Baukasten');
+        T::contains('decider', $b->body, 'Gruppierung nach Rolle');
+        T::eq(422, $br->get('/t/alpha/reports/builder?run=1&source=contact&group=x.id%3BDROP&measure=count')->status, 'nur erlaubte Gruppierungen');
+        $csv = $br->get('/t/alpha/reports/builder?run=1&source=contact&group=role&measure=count&csv=1');
+        T::contains('Rolle im Kaufprozess', $csv->body, 'CSV-Export');
+    },
 ];

@@ -30,6 +30,7 @@
       <button class="btn btn-danger btn-sm" type="submit">Kündigung speichern</button>
     </form></section>
   <?php endif ?>
+<?= $view->partial('partials/custom-fields', ['c' => $c, 'resource' => 'contract', 'row' => $x]) ?>
 <?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'contract', 'id' => (int)$x['id'], 'row' => $x]) ?>
 <?php if ($history): ?><section class="card" aria-labelledby="h-hist"><h2 id="h-hist">Vertragshistorie</h2><ul class="plain small"><?php foreach ($history as $h): $m = json_decode((string)$h['meta'], true) ?: []; ?>
   <li><?= e(fmt_dt($h['created_at'], $c->tz())) ?> · <?= e($h['actor'] ?? 'System') ?> · <?= e(['contract.updated' => 'geändert', 'contract.cancelled' => 'gekündigt', 'contract.created' => 'angelegt', 'attachment.added' => 'Datei hinzugefügt', 'attachment.removed' => 'Datei entfernt'][$h['action']] ?? $h['action']) ?>

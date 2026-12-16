@@ -31,6 +31,7 @@ final class Tick
             $out = [];
             $out['time_triggers'] = self::timeTriggers($db);
             $out['workflow_queue'] = (new Engine($db))->processQueue();
+            $out['campaign_auto_enroll'] = Campaigns::autoEnroll($db);
             $out['campaign_steps'] = Campaigns::processDue($db);
             $out['sla_breaches'] = Cases::checkSla($db);
             $out['contracts'] = Contracts::daily($db);

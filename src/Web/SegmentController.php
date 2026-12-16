@@ -70,4 +70,19 @@ final class SegmentController
         return ['name' => mb_substr($name, 0, 120), 'entity' => $entity, 'match_mode' => $c->req->input('match_mode') === 'any' ? 'any' : 'all',
             'rules' => json_encode($rules, JSON_UNESCAPED_UNICODE), 'description' => Support::str($c, 'description', 255)];
     }
+
+    /** NPS-Umfrage an die Kontakte dieser Zielgruppe (Recht marketing.send, Sichtbereich Kontakte). */
+    public function nps(Ctx $c): Response
+    {
+        $c->authz()->require('marketing.send');
+        $seg = $c->db()->one('SELECT * FROM segments WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $c->id()]) ?? throw new HttpException(404, 'Zielgruppe nicht gefunden.');
+        if ($seg['entity'] !== 'contact') {
+            throw new HttpException(422, 'NPS-Umfragen gehen an Kontakte. Bitte eine Kontakt-Zielgruppe wählen.');
+        }
+        $ids = \App\Marketing\Segments::ids($c->db(), $c->tenantId(), $seg, $c->authz()->scopeSql('contact', 'read', 'x'));
+        $r = \App\Service\Surveys::sendNpsToContacts($c->db(), $c->tenantId(), $ids);
+        \App\Crm\Support::audit($c, 'survey.nps_bulk', 'segment', (int)$seg['id'], $r);
+        $c->flash('success', "NPS-Umfrage an {$r['sent']} Kontakte versendet. {$r['skipped']} übersprungen (ohne Werbeeinwilligung, gesperrt oder in den letzten 90 Tagen befragt).");
+        return $c->redirect($c->t('/segments/' . $seg['id']));
+    }
 }
