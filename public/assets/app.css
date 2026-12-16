@@ -167,9 +167,9 @@ details[open] > form.form { margin-bottom: var(--sp-4); padding-bottom: var(--sp
 .opp-card select { min-height: 28px; padding: 2px 6px; font-size: var(--fs-sm); }
 
 /* Anmeldung */
-.plain { display: grid; place-items: center; min-height: 100vh; padding: var(--sp-4); }
-.plain .card { width: 100%; max-width: 440px; }
-.plain .brand { padding: 0 0 var(--sp-4); font-size: var(--fs-xl); }
+main.plain { display: grid; place-items: center; min-height: 100vh; padding: var(--sp-4); }
+main.plain .card { width: 100%; max-width: 440px; }
+main.plain .brand { padding: 0 0 var(--sp-4); font-size: var(--fs-xl); }
 
 /* Responsiv */
 @media (max-width: 1023px) { .detail, .grid-3 { grid-template-columns: 1fr; } .main { padding: var(--sp-4); } }
@@ -278,3 +278,4 @@ label.check { display: flex; align-items: center; gap: var(--sp-2); font-weight:
 .doc .accept { margin-top: 1.5rem; padding: 1rem; border: 1px solid #ccc; border-radius: 6px; }
 @media print { .doc .accept { display: none; } }
 details > summary .inline-heading { display: inline; font-size: var(--fs-md, 1rem); margin: 0; }
+ul.plain { list-style: none; padding: 0; margin: 0 0 var(--sp-3); } ul.plain li + li { margin-top: var(--sp-1); }
