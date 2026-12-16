@@ -20,6 +20,17 @@ enum SidebarItem: Hashable {
         }
     }
 
+    /// Stabile Kennung (UI-Tests, Zustandswiederherstellung)
+    var id: String {
+        switch self {
+        case .dashboard: return "dashboard"
+        case .resource(let r): return r
+        case .pipeline: return "pipeline"
+        case .reports: return "reports"
+        case .problems: return "problems"
+        }
+    }
+
     var symbol: String {
         switch self {
         case .dashboard: return "house"
@@ -71,6 +82,7 @@ struct MainView: View {
                     Section(group.0) {
                         ForEach(group.1, id: \.self) { item in
                             Label(item.title, systemImage: item.symbol).tag(item)
+                                .accessibilityIdentifier("sidebar.\(item.id)")
                         }
                     }
                 }
@@ -89,6 +101,7 @@ struct MainView: View {
                         SettingsView()
                     } label: {
                         Label("Einstellungen", systemImage: "gearshape")
+                            .accessibilityIdentifier("sidebar.settings")
                     }
                 }
                 #endif

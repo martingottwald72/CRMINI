@@ -44,7 +44,7 @@ struct DashboardView: View {
             }
             Section("Meine Aufgaben") {
                 if tasks.isEmpty {
-                    Text("Keine offenen Aufgaben.").foregroundStyle(.secondary)
+                    Text("Keine offenen Aufgaben.").foregroundStyle(Color.subdued)
                 }
                 ForEach(tasks.prefix(15)) { t in
                     RecordRow(record: t).tag(t.key)
@@ -71,6 +71,7 @@ struct DashboardView: View {
                 }
             }
         }
+        .headerProminence(.increased)   // Abschnittstitel in Primärfarbe und Textgröße (Kontrast, Dynamic Type)
         .navigationTitle("Übersicht")
         .refreshable { await app.syncNow() }
     }
@@ -78,8 +79,10 @@ struct DashboardView: View {
     private func kpi(_ title: String, _ value: String, _ symbol: String, _ target: SidebarItem) -> some View {
         Button { section = target } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Label(title, systemImage: symbol).font(.caption).foregroundStyle(.secondary)
+                Label(title, systemImage: symbol).font(.subheadline).foregroundStyle(Color.subdued)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(value).font(.title2.weight(.semibold)).monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)

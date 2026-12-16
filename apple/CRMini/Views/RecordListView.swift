@@ -150,9 +150,9 @@ struct RecordRow: View {
                 .frame(width: iconWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(record.title).font(.body).lineLimit(2)
+                Text(record.title).font(.body)
                 if !subtitle.isEmpty {
-                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(subtitle).font(.subheadline).foregroundStyle(Color.subdued)
                 }
             }
             Spacer(minLength: 4)
@@ -168,7 +168,7 @@ struct RecordRow: View {
                         }
                         Text(d, format: .dateTime.day().month().year())
                     }
-                    .font(.caption).foregroundStyle(overdue ? Color.red : Color.secondary)
+                    .font(.caption).foregroundStyle(overdue ? Color.red : Color.subdued)
                     .accessibilityLabel(overdue ? Text("überfällig seit \(d.formatted(date: .abbreviated, time: .omitted))") : Text(d.formatted(date: .abbreviated, time: .omitted)))
                 }
             }

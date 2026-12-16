@@ -54,7 +54,7 @@ struct RecordDetailView: View {
             actions(rec)
             related(rec)
             if let message {
-                Section { Text(message).foregroundStyle(.secondary) }
+                Section { Text(message).foregroundStyle(Color.subdued) }
             }
         }
         .formStyle(.grouped)
@@ -283,7 +283,7 @@ struct CaseThreadSection: View {
                     let dir = m.string("direction")
                     VStack(alignment: .leading, spacing: 4) {
                         Text(dir == "in" ? "Kunde" : dir == "out" ? "Antwort" : "Interne Notiz")
-                            .font(.caption).foregroundStyle(dir == "note" ? Color.orange : Color.secondary)
+                            .font(.caption).foregroundStyle(dir == "note" ? Color.orange : Color.subdued)
                         Text(m.string("body")).textSelection(.enabled)
                     }
                     .padding(.vertical, 2)
@@ -357,7 +357,7 @@ struct CampaignStatsSection: View {
                     }
                 }
             } else if let error {
-                Text(error).foregroundStyle(.secondary)
+                Text(error).foregroundStyle(Color.subdued)
             } else {
                 ProgressView()
             }

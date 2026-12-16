@@ -19,6 +19,17 @@ final class AccessibilityAuditTests: XCTestCase {
         app.launchEnvironment["CRMINI_UITEST_SIGNOUT"] = "1"
         app.launch()
         XCTAssertTrue(app.buttons["Anmelden"].waitForExistence(timeout: 20), "Anmeldebildschirm erscheint")
+        audit(app, screen: "Anmeldung (leer)", skipDisabled: true)
+        // ausgefüllt: die Schaltfläche ist aktiv und wird mit geprüft
+        for (label, text) in [("Server", "crm.example.com"), ("E-Mail", "anna@example.com")] {
+            let f = app.textFields[label].exists ? app.textFields[label] : app.textViews[label]
+            if f.waitForExistence(timeout: 3) { f.tap(); f.typeText(text) }
+        }
+        let pw = app.secureTextFields["Passwort"]
+        if pw.waitForExistence(timeout: 3) { pw.tap(); pw.typeText("ein-langes-passwort") }
+        #if os(iOS)
+        if app.keyboards.count > 0 { app.navigationBars.element(boundBy: 0).tap() }
+        #endif
         audit(app, screen: "Anmeldung")
         report()
     }
@@ -33,13 +44,18 @@ final class AccessibilityAuditTests: XCTestCase {
         app.launchEnvironment["CRMINI_UITEST_EMAIL"] = email
         app.launchEnvironment["CRMINI_UITEST_PASSWORD"] = pw
         app.launchEnvironment["CRMINI_UITEST_TENANT"] = env["CRMINI_UITEST_TENANT"] ?? ""
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }   // Seitenleiste dauerhaft sichtbar
+        #endif
         app.launch()
 
-        XCTAssertTrue(element(app, "Übersicht").waitForExistence(timeout: 60), "angemeldet, Seitenleiste sichtbar")
+        XCTAssertTrue(sidebar(app, "dashboard").waitForExistence(timeout: 60), "angemeldet, Seitenleiste sichtbar")
         sleep(8)   // erster Abgleich
 
-        for title in ["Übersicht", "Kontakte", "Pipeline", "Tickets", "Kampagnen", "Verträge", "Auswertungen"] {
-            guard open(app, title) else { findings.append("[\(title)] Bereich nicht erreichbar"); continue }
+        let areas = [("dashboard", "Übersicht"), ("contact", "Kontakte"), ("pipeline", "Pipeline"), ("case", "Tickets"),
+                     ("campaign", "Kampagnen"), ("contract", "Verträge"), ("reports", "Auswertungen")]
+        for (id, title) in areas {
+            guard open(app, id) else { findings.append("[\(title)] Bereich nicht erreichbar"); continue }
             sleep(2)
             audit(app, screen: title)
             if title == "Kontakte" || title == "Tickets" {
@@ -56,8 +72,9 @@ final class AccessibilityAuditTests: XCTestCase {
         #if os(iOS)
         // Einstellungen liegen in der Symbolleiste der Seitenleiste
         for _ in 0..<3 { back(app) }
-        if app.buttons["Einstellungen"].waitForExistence(timeout: 5) {
-            app.buttons["Einstellungen"].tap()
+        let settings = app.descendants(matching: .any)["sidebar.settings"]
+        if settings.waitForExistence(timeout: 5) {
+            settings.tap()
             sleep(2)
             audit(app, screen: "Einstellungen")
         }
@@ -67,9 +84,11 @@ final class AccessibilityAuditTests: XCTestCase {
 
     // MARK: - Hilfen
 
-    private func audit(_ app: XCUIApplication, screen: String) {
+    private func audit(_ app: XCUIApplication, screen: String, skipDisabled: Bool = false) {
         do {
             try app.performAccessibilityAudit(for: .all) { issue in
+                // WCAG 1.4.3: Kontrast gilt nicht für inaktive Bedienelemente (z. B. „Anmelden“ vor dem Ausfüllen)
+                if skipDisabled, issue.auditType == .contrast, issue.element == nil || issue.element?.isEnabled == false { return true }
                 let el = issue.element.map { "\($0.elementType.rawValue) „\($0.label)“ (\($0.identifier))" } ?? "–"
                 self.findings.append("[\(screen)] \(issue.auditType) · \(issue.compactDescription) · \(el) · \(issue.detailedDescription)")
                 return true   // sammeln statt sofort abbrechen
@@ -88,15 +107,26 @@ final class AccessibilityAuditTests: XCTestCase {
         XCTAssertTrue(findings.isEmpty, "Barrierefreiheit: \(findings.count) Befund(e)\n" + findings.joined(separator: "\n"))
     }
 
-    private func element(_ app: XCUIApplication, _ title: String) -> XCUIElement {
-        let candidates = [app.buttons[title], app.staticTexts[title], app.cells[title], app.outlines.staticTexts[title]]
-        return candidates.first(where: { $0.exists }) ?? app.staticTexts[title]
+    private func sidebar(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any)["sidebar.\(id)"].firstMatch
     }
 
+    /// Bereich über die Seitenleiste öffnen; ist der Eintrag nicht im sichtbaren Bereich, wird die Liste gescrollt.
     @discardableResult
-    private func open(_ app: XCUIApplication, _ title: String) -> Bool {
-        let e = element(app, title)
+    private func open(_ app: XCUIApplication, _ id: String) -> Bool {
+        let e = sidebar(app, id)
         guard e.waitForExistence(timeout: 5) else { return false }
+        var tries = 0
+        while !e.isHittable && tries < 6 {
+            let list = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.outlines.firstMatch
+            #if os(macOS)
+            list.scroll(byDeltaX: 0, deltaY: -200)
+            #else
+            list.swipeUp()
+            #endif
+            tries += 1
+        }
+        guard e.isHittable else { return false }
         e.tap()
         return true
     }

@@ -38,7 +38,7 @@ struct SettingsView: View {
             }
             Section("Datenschutz") {
                 Text("CRMini speichert Daten nur auf diesem Gerät und auf dem Server Ihres Unternehmens. Es gibt kein Tracking und keine Weitergabe an Dritte.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Color.subdued)
                 if let url = app.privacyURL {
                     Link(destination: url) { Label("Datenschutzerklärung", systemImage: "hand.raised") }
                 }

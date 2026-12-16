@@ -119,7 +119,7 @@ struct ReportsView: View {
             }
             Section("Gefährdete Kunden") {
                 let risk = d["at_risk"]?.arrayValue ?? []
-                if risk.isEmpty { Text("Keine Auffälligkeiten.").foregroundStyle(.secondary) }
+                if risk.isEmpty { Text("Keine Auffälligkeiten.").foregroundStyle(Color.subdued) }
                 ForEach(risk, id: \.self) { r in Text(r["name"]?.stringValue ?? "") }
             }
             Section("Verlängerungen in 90 Tagen") {
