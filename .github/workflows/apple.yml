@@ -21,16 +21,9 @@ jobs:
           set -o pipefail
           swift test 2>&1 | tee kit.log || { grep -E "error:" kit.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
   app:
-    name: App · ${{ matrix.name }}
+    # macOS- und iOS-Build nacheinander auf einem Runner (macOS-Runner sind knapp)
+    name: App · macOS + iOS
     runs-on: macos-15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: macOS
-            destination: generic/platform=macOS
-          - name: iOS Simulator
-            destination: generic/platform=iOS Simulator
     steps:
       - uses: actions/checkout@v4
       - name: Xcode wählen
@@ -38,13 +31,9 @@ jobs:
       - name: Projekt aktuell?
         working-directory: apple
         run: python3 tools/make_xcodeproj.py && git diff --exit-code -- CRMini.xcodeproj
-      - name: Build
+      - name: Build macOS
         working-directory: apple
-        run: |
-          set -o pipefail
-          xcodebuild -project CRMini.xcodeproj -scheme CRMini -configuration Debug -destination "${{ matrix.destination }}" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)" || true
-          if ! grep -q "BUILD SUCCEEDED" build.log; then
-            grep -E "error:" build.log | sort -u | head -60 | while IFS= read -r l; do echo "::error::$l"; done
-            exit 1
-          fi
+        run: ./tools/ci_build.sh "generic/platform=macOS"
+      - name: Build iOS/iPadOS (Simulator)
+        working-directory: apple
+        run: ./tools/ci_build.sh "generic/platform=iOS Simulator"
