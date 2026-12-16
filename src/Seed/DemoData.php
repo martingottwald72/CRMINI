@@ -244,4 +244,45 @@ final class DemoData
             $db->insert('kb_articles', ['tenant_id' => $tid, 'title' => $t, 'body' => $body, 'category' => $cat, 'status' => 'published'] + $own + $std);
         }
     }
+
+    /**
+     * Demo-Ergänzung (Schritt demo-luecken-v1): Angebotspositionen, Dokumentangaben, Textbausteine, öffentliche Hilfe, eigene Felder,
+     * zweite Pipeline. Nur Testmandant, nur erfundene Daten.
+     */
+    public function fillLuecken(int $tid): void
+    {
+        if (!(int)$this->db->value('SELECT is_demo FROM tenants WHERE id = ?', [$tid])) {
+            throw new \RuntimeException('Demo-Ergänzung nur im Testmandanten.');
+        }
+        $db = $this->db;
+        $now = gmdate('Y-m-d H:i:s');
+        foreach (['doc_sender' => "Tom Kyle – der Fachmarkt für Piratenbedarf\nKai 7, 99999 Port Kalmhafen\nangebote@example.com",
+                  'doc_footer' => "Bankverbindung: Piratenbank Kalmhafen · IBAN DE00 0000 0000 0000 0000 00 (Beispiel)\nUSt-IdNr.: DE000000000 (Beispiel)",
+                  'quote_terms' => "Zahlbar innerhalb von 14 Tagen ohne Abzug. Lieferung nach Absprache. Es gelten unsere Liefer- und Zahlungsbedingungen.",
+                  'business_hours' => '1-5 08:00-17:00'] as $k => $v) {
+            \App\Support\Settings::set($db, $tid, $k, $v);
+        }
+        // Positionen für die aktuelle Version des ersten Angebots
+        $q = $db->one('SELECT q.id, v.id AS vid FROM quotes q JOIN quote_versions v ON v.tenant_id = q.tenant_id AND v.quote_id = q.id AND v.version_no = q.current_version
+                       WHERE q.tenant_id = ? ORDER BY q.id LIMIT 1', [$tid]);
+        if ($q && !$db->value('SELECT 1 FROM quote_items WHERE tenant_id = ? AND quote_version_id = ?', [$tid, $q['vid']])) {
+            $items = [['Vermessung der Takelage', 1000, 120000, 0, 19], ['Segel aus doppeltem Leinen (Sturmausführung)', 6000, 260000, 5, 19],
+                      ['Montage im Hafen', 2000, 85000, 0, 19], ['Seekarte „Port Kalmhafen“ (Druckwerk)', 1000, 4990, 0, 7]];
+            $rows = [];
+            foreach ($items as [$d, $qty, $price, $disc, $tax]) {
+                $rows[] = ['product_id' => null, 'description' => $d, 'unit' => null, 'quantity_milli' => $qty, 'unit_price_cents' => $price, 'discount_pct' => $disc, 'tax_rate' => $tax,
+                    'total_cents' => \App\Sales\QuoteItems::lineTotal($qty, $price, $disc)];
+            }
+            \App\Sales\QuoteItems::save($db, $tid, (int)$q['vid'], $rows);
+            $db->run('UPDATE quote_versions SET amount_cents = ? WHERE tenant_id = ? AND id = ?', [\App\Sales\QuoteItems::totals($rows)['net'], $tid, $q['vid']]);
+        }
+        foreach ([['Eingangsbestätigung', "Ahoi {{name}},\n\nvielen Dank für Ihre Nachricht zu {{ticket}}. Wir melden uns innerhalb eines Werktags.\n\nMit seemännischen Grüßen\n{{agent}}"],
+                  ['Rückfrage Foto', "Ahoi {{name}},\n\nkönnten Sie uns ein Foto der Schadstelle schicken? Antworten Sie einfach auf diese Mail.\n\n{{agent}}"]] as [$t, $b]) {
+            $db->insert('text_snippets', ['tenant_id' => $tid, 'title' => $t, 'body' => $b, 'created_at' => $now, 'updated_at' => $now]);
+        }
+        $db->run("UPDATE kb_articles SET is_public = 1 WHERE tenant_id = ? AND category = 'Segel'", [$tid]);
+        $db->insert('custom_fields', ['tenant_id' => $tid, 'resource' => 'company', 'field_key' => 'heimathafen', 'label' => 'Heimathafen', 'type' => 'text', 'position' => 1, 'created_at' => $now]);
+        $db->insert('custom_fields', ['tenant_id' => $tid, 'resource' => 'company', 'field_key' => 'flottengroesse', 'label' => 'Flottengröße', 'type' => 'select',
+            'options' => "1 Schiff\n2–5 Schiffe\nmehr als 5", 'position' => 2, 'created_at' => $now]);
+    }
 }

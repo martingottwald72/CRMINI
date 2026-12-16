@@ -62,7 +62,7 @@ $editable = $canEdit && in_array($q['status'], ['draft', 'sent'], true);
         <dt>Entschieden</dt><dd><?= e(fmt_dt($q['decided_at'], $c->tz())) ?: '–' ?></dd>
       </dl>
       <?php if ($q['status'] === 'accepted' && $opp): ?><p><a class="btn btn-sm" href="<?= e($c->t('/opportunities/' . $opp['id'])) ?>#h-order">Zur Chance: Auftrag &amp; Projekt anlegen</a></p><?php endif ?>
-      <p><a class="btn btn-sm" href="<?= e($c->t('/quotes/' . $q['id'] . '/document')) ?>" target="_blank" rel="noopener">Angebotsdokument (drucken / als PDF sichern)</a></p>
+      <p><a class="btn btn-sm" href="<?= e($c->t('/quotes/' . $q['id'] . '/document')) ?>" target="_blank" rel="noopener">Dokument drucken / PDF</a></p>
     </section>
     <?php if ($editable): ?>
     <section class="card" aria-labelledby="h-send">

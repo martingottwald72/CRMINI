@@ -105,7 +105,7 @@ table.data a.row-link { font-weight: 500; }
 .form-row { display: grid; gap: var(--sp-4); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .field label, .field .label { display: block; font-weight: 500; margin-bottom: var(--sp-1); }
 .field .hint { font-size: var(--fs-sm); color: var(--text-2); margin-top: var(--sp-1); }
-input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="url"], input[type="number"],
+input:not([type]), input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="url"], input[type="number"],
 input[type="date"], input[type="datetime-local"], select, textarea {
   width: 100%; min-height: 36px; padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
   background: var(--surface); color: var(--text); font: var(--fs-md) var(--font); }
@@ -207,7 +207,7 @@ details[open] > form.form { margin-bottom: var(--sp-4); padding-bottom: var(--sp
 .opp-card form .btn { flex: 1 1 auto; }
 .column h2 { flex-wrap: wrap; gap: var(--sp-1); }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-.filters input[type="text"], .filters input[type="date"], .filters input[type="datetime-local"] { flex: 1 1 160px; min-width: 0; max-width: 100%; }
+.filters input:not([type]), .filters input[type="text"], .filters input[type="date"], .filters input[type="datetime-local"] { flex: 1 1 160px; min-width: 0; max-width: 100%; }
 h3.small { margin: var(--sp-3) 0 var(--sp-1); }
 .card details > summary.small { cursor: pointer; margin: var(--sp-3) 0 var(--sp-2); }
 .detail > *, .grid > * { min-width: 0; }
@@ -272,3 +272,6 @@ label.check { display: flex; align-items: center; gap: var(--sp-2); font-weight:
   .doc { box-shadow: none; margin: 0; padding: 0; max-width: none; }
   @page { size: A4; margin: 18mm 16mm; }
 }
+.inline-unit { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.inline-unit input[type="number"] { width: 5.5em; }
+.data select { width: auto; max-width: 100%; }

@@ -4,15 +4,15 @@
 <?= $view->partial('partials/flash', ['error' => $error]) ?>
 <?php foreach ($pipelines as $p): ?>
 <section class="card" aria-labelledby="pl-<?= (int)$p['id'] ?>">
-  <h2 id="pl-<?= (int)$p['id'] ?>"><?= e($p['name']) ?><?= (int)$p['is_default'] ? ' <span class="badge badge-accent">Standard</span>' : '' ?> <span class="muted small"><?= (int)$p['opps'] ?> Chancen</span></h2>
+  <h2 id="pl-<?= (int)$p['id'] ?>"><?= e($p['name']) ?><?= (int)$p['is_default'] ? ' <span class="badge badge-accent">Standard</span>' : '' ?> <span class="muted small"><?= (int)$p['opps'] === 1 ? '1 Chance' : (int)$p['opps'] . ' Chancen' ?></span></h2>
   <div class="table-wrap"><table class="data">
     <thead><tr><th scope="col">Phase</th><th scope="col">Art</th><th scope="col">Wahrscheinlichkeit</th><th scope="col">Reihenfolge</th><th scope="col"><span class="visually-hidden">Aktionen</span></th></tr></thead>
     <tbody><?php foreach ($p['stages'] as $s): $fid = 'st' . (int)$s['id']; ?>
       <tr>
         <td><form id="<?= $fid ?>" method="post" action="<?= e($c->t('/settings/pipelines')) ?>"><?= $c->csrf() ?><input type="hidden" name="action" value="stage_update"><input type="hidden" name="stage_id" value="<?= (int)$s['id'] ?>"></form>
-          <label class="visually-hidden" for="<?= $fid ?>-n">Name</label><input form="<?= $fid ?>" id="<?= $fid ?>-n" name="name" value="<?= e($s['name']) ?>" maxlength="100" required> <span class="muted small"><?= (int)$s['used'] ?> Chancen</span></td>
+          <label class="visually-hidden" for="<?= $fid ?>-n">Name</label><input form="<?= $fid ?>" id="<?= $fid ?>-n" name="name" value="<?= e($s['name']) ?>" maxlength="100" required> <span class="muted small"><?= (int)$s['used'] === 1 ? '1 Chance' : (int)$s['used'] . ' Chancen' ?></span></td>
         <td><label class="visually-hidden" for="<?= $fid ?>-k">Art</label><select form="<?= $fid ?>" id="<?= $fid ?>-k" name="kind"><?php foreach (PipelineController::KINDS as $k => $l): ?><option value="<?= $k ?>"<?= $s['kind'] === $k ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach ?></select></td>
-        <td><label class="visually-hidden" for="<?= $fid ?>-p">Wahrscheinlichkeit in Prozent</label><input form="<?= $fid ?>" id="<?= $fid ?>-p" type="number" name="probability" min="0" max="100" value="<?= (int)$s['probability'] ?>"> %</td>
+        <td><label class="visually-hidden" for="<?= $fid ?>-p">Wahrscheinlichkeit in Prozent</label><span class="inline-unit"><input form="<?= $fid ?>" id="<?= $fid ?>-p" type="number" name="probability" min="0" max="100" value="<?= (int)$s['probability'] ?>"> %</span></td>
         <td><?php foreach (['up' => '↑ nach oben', 'down' => '↓ nach unten'] as $d => $l): ?><form method="post" action="<?= e($c->t('/settings/pipelines')) ?>" class="inline-form"><?= $c->csrf() ?><input type="hidden" name="action" value="stage_move"><input type="hidden" name="dir" value="<?= $d ?>"><input type="hidden" name="stage_id" value="<?= (int)$s['id'] ?>"><button class="btn-link small" type="submit"><?= e($l) ?><span class="visually-hidden"> <?= e($s['name']) ?></span></button></form> <?php endforeach ?></td>
         <td><button class="btn btn-sm" type="submit" form="<?= $fid ?>">Speichern</button>
           <?php if (!(int)$s['used']): ?><form method="post" action="<?= e($c->t('/settings/pipelines')) ?>" class="inline-form" data-confirm="Phase „<?= e($s['name']) ?>“ löschen?"><?= $c->csrf() ?><input type="hidden" name="action" value="stage_delete"><input type="hidden" name="stage_id" value="<?= (int)$s['id'] ?>"><button class="btn-link small" type="submit">löschen<span class="visually-hidden"> <?= e($s['name']) ?></span></button></form><?php endif ?></td>
