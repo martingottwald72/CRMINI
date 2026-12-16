@@ -109,7 +109,7 @@ $stepText = function (array $st) use ($tpl) {
   <aside>
     <section class="card" aria-labelledby="h-funnel">
       <h2 id="h-funnel">Trichter</h2>
-      <div class="funnel"><?php foreach ($funnel as [$l, $n]): ?><div class="bar"><span><?= e($l) ?></span><span class="track" aria-hidden="true"><span class="fill" style="width:<?= round(100 * $n / $max) ?>%"></span></span><span class="num"><?= (int)$n ?></span></div><?php endforeach ?></div>
+      <div class="funnel"><?php foreach ($funnel as [$l, $n]): ?><div class="bar"><span><?= e($l) ?></span><progress class="track" max="<?= (int)$max ?>" value="<?= (int)$n ?>" aria-hidden="true"></progress><span class="num"><?= (int)$n ?></span></div><?php endforeach ?></div>
       <dl class="props small">
         <dt>Mails versendet</dt><dd><?= (int)$s['sent'] ?> (unterdrückt: <?= (int)$s['suppressed'] ?>)</dd>
         <dt>Abmeldungen</dt><dd><?= (int)$s['unsubscribed'] ?></dd>

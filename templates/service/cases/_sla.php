@@ -5,5 +5,8 @@ $due = $case['resolution_due_at'];
 if (!$open || !$due) { echo '<span class="muted small">–</span>'; return; }
 $left = strtotime($due . ' UTC') - time();
 $cls = $case['sla_breached'] || $left < 0 ? 'sla-breach' : ($left < 4 * 3600 ? 'sla-warn' : 'sla-ok');
-$txt = $left < 0 ? 'überfällig seit ' . (abs($left) >= 86400 ? floor(abs($left) / 86400) . ' T' : floor(abs($left) / 3600) . ' Std') : 'noch ' . ($left >= 86400 ? floor($left / 86400) . ' T' : floor($left / 3600) . ' Std ' . floor(($left % 3600) / 60) . ' Min');
+$fmt = static function (int $sec): string {
+    return $sec >= 86400 ? floor($sec / 86400) . ' T' : ($sec >= 3600 ? floor($sec / 3600) . ' Std ' . floor(($sec % 3600) / 60) . ' Min' : max(1, (int)floor($sec / 60)) . ' Min');
+};
+$txt = $left < 0 ? 'überfällig seit ' . $fmt(abs($left)) : 'noch ' . $fmt($left);
 ?><span class="small <?= $cls ?>"><?= e($txt) ?></span>

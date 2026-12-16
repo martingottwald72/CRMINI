@@ -299,7 +299,7 @@ final class Campaigns
             'response_rate' => $members ? $responded / $members : null,
             'click_rate' => $sent ? $clicked / $sent : null,
             'cost_per_lead_cents' => ($leads + $conv) > 0 && $cost > 0 ? intdiv($cost, $leads + $conv) : null,
-            'roi' => $cost > 0 ? ($won - $cost) / $cost : null,
+            'roi' => $cost > 0 && ($won > 0 || in_array($camp['status'], ['completed', 'cancelled'], true)) ? ($won - $cost) / $cost : null,
         ];
     }
 }

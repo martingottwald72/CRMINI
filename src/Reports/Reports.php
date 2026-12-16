@@ -114,7 +114,7 @@ final class Reports
             WHERE $w AND x.closed_at BETWEEN ? AND ?", [...$p, $f, $t]);
         $won = (int)$closed['won'];
         $lost = (int)$closed['lost'];
-        $cycles = array_map(fn($r) => (strtotime($r['closed_at']) - strtotime($r['created_at'])) / 86400,
+        $cycles = array_map(fn($r) => max(0, strtotime($r['closed_at']) - strtotime($r['created_at'])) / 86400,
             $db->all("SELECT x.created_at, x.closed_at FROM opportunities x JOIN pipeline_stages s ON s.tenant_id = x.tenant_id AND s.id = x.stage_id AND s.kind = 'won'
                 WHERE $w AND x.closed_at BETWEEN ? AND ?", [...$p, $f, $t]));
         $byOwner = $db->all("SELECT u.id AS user_id, COALESCE(u.name, 'nicht zugewiesen') AS name,
