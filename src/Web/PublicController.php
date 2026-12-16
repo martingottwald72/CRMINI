@@ -45,6 +45,29 @@ final class PublicController
         return $c->render('crm/quotes/document', \App\Crm\QuoteController::documentData($db, (int)$q['tenant_id'], $q) + ['public' => true], 200, 'layout-document');
     }
 
+    /** Öffentliche Hilfe (FAQ) eines Mandanten: nur veröffentlichte, als öffentlich markierte Wissensartikel. */
+    public function help(Ctx $c): Response
+    {
+        $this->limit($c, 'help', 120);
+        $t = $c->db()->one("SELECT id, name, slug FROM tenants WHERE slug = ? AND status IN ('active','trial')", [(string)($c->params['slug'] ?? '')])
+            ?? throw new HttpException(404, 'Seite nicht gefunden.');
+        $q = trim((string)$c->req->q('q'));
+        $w = "tenant_id = ? AND is_public = 1 AND status = 'published' AND deleted_at IS NULL";
+        $p = [$t['id']];
+        if (!empty($c->params['id'])) {
+            $a = $c->db()->one("SELECT id, title, body, category, updated_at FROM kb_articles WHERE $w AND id = ?", [...$p, (int)$c->params['id']])
+                ?? throw new HttpException(404, 'Artikel nicht gefunden.');
+            $c->db()->run('UPDATE kb_articles SET views = views + 1 WHERE tenant_id = ? AND id = ?', [$t['id'], $a['id']]);
+            return $this->page($c, 'public/help', ['title' => $a['title'] . ' · Hilfe ' . $t['name'], 't' => $t, 'article' => $a, 'rows' => [], 'q' => '']);
+        }
+        if ($q !== '') {
+            $w .= " AND (LOWER(title) LIKE LOWER(?) ESCAPE '!' OR LOWER(body) LIKE LOWER(?) ESCAPE '!')";
+            array_push($p, \App\Crm\Support::like($q), \App\Crm\Support::like($q));
+        }
+        $rows = $c->db()->all("SELECT id, title, category FROM kb_articles WHERE $w ORDER BY COALESCE(category, 'zzz'), title LIMIT 200", $p);
+        return $this->page($c, 'public/help', ['title' => 'Hilfe · ' . $t['name'], 't' => $t, 'article' => null, 'rows' => $rows, 'q' => $q]);
+    }
+
     private function page(Ctx $c, string $tpl, array $vars, int $status = 200): Response
     {
         return $c->render($tpl, $vars, $status, 'layout-plain');

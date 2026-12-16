@@ -24,8 +24,28 @@
   <?php foreach ($sla as $s): ?><tr><th scope="row"><?= e(Cases::PRIORITY[$s['priority']]) ?></th>
     <td><label class="visually-hidden" for="sf-<?= e($s['priority']) ?>">Erstreaktion <?= e($s['priority']) ?></label><input id="sf-<?= e($s['priority']) ?>" type="number" min="5" name="first[<?= e($s['priority']) ?>]" value="<?= (int)$s['first_response_minutes'] ?>"></td>
     <td><label class="visually-hidden" for="sr-<?= e($s['priority']) ?>">Lösung <?= e($s['priority']) ?></label><input id="sr-<?= e($s['priority']) ?>" type="number" min="5" name="resolution[<?= e($s['priority']) ?>]" value="<?= (int)$s['resolution_minutes'] ?>"></td></tr><?php endforeach ?>
-  </tbody></table></div><button class="btn btn-sm" type="submit">SLA speichern</button></form>
-  <p class="hint">Fristen laufen in Kalenderzeit. Verstöße markiert der zeitgesteuerte Lauf („tick“) und benachrichtigt die zuständige Person.</p>
+  </tbody></table></div>
+  <div class="field"><label for="bh">Geschäftszeiten</label><input id="bh" name="business_hours" value="<?= e($settings['business_hours']) ?>" placeholder="1-5 08:00-17:00">
+    <div class="hint">Wochentage (1 = Montag … 7 = Sonntag) und Uhrzeit in der Zeitzone des Mandanten. Leer: Fristen laufen rund um die Uhr. Gilt für neue Tickets und Prioritätswechsel.</div></div>
+  <button class="btn btn-sm" type="submit">SLA speichern</button></form>
+  <p class="hint">Verstöße markiert der zeitgesteuerte Lauf („tick“) und benachrichtigt die zuständige Person.</p>
+</section>
+<?php endif ?>
+<?php if ($can['service']): ?>
+<section class="card" id="snippet" aria-labelledby="h-sn"><h2 id="h-sn">Textbausteine für Ticketantworten</h2>
+  <p class="muted small">Platzhalter: {{name}} (Kunde), {{ticket}} (Ticketnummer), {{agent}} (Ihr Name).</p>
+  <?php if ($snippets): ?><ul class="plain small"><?php foreach ($snippets as $sn): ?><li><strong><?= e($sn['title']) ?></strong> – <?= e(mb_strimwidth($sn['body'], 0, 90, '…')) ?>
+    <form method="post" action="<?= e($c->t('/settings')) ?>" class="inline-form"><?= $c->csrf() ?><input type="hidden" name="section" value="snippet_delete"><input type="hidden" name="id" value="<?= (int)$sn['id'] ?>"><button class="btn-link small" type="submit">entfernen<span class="visually-hidden"> <?= e($sn['title']) ?></span></button></form></li><?php endforeach ?></ul><?php endif ?>
+  <details><summary class="small">Textbaustein anlegen</summary>
+  <form method="post" action="<?= e($c->t('/settings')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="section" value="snippet">
+    <div class="field"><label for="sn-t">Titel</label><input id="sn-t" name="title" maxlength="120" required></div>
+    <div class="field"><label for="sn-b">Text</label><textarea id="sn-b" name="body" rows="5" required>Guten Tag {{name}},
+
+vielen Dank für Ihre Nachricht zu Ticket {{ticket}}.
+
+Mit freundlichen Grüßen
+{{agent}}</textarea></div>
+    <button class="btn btn-sm" type="submit">Speichern</button></form></details>
 </section>
 <?php endif ?>
 <?php if ($can['marketing']): ?>

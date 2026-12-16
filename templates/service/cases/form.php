@@ -11,6 +11,7 @@
       ['category', 'Kategorie', 'text', 'max' => 60, 'half' => true],
       ['contact_id', 'Kontakt', 'select', 'options' => $contacts, 'half' => true],
       ['company_id', 'Unternehmen', 'select', 'options' => $companies, 'half' => true],
+      ['contract_id', 'Vertrag (Leistungsanspruch)', 'select', 'options' => $contracts, 'hint' => 'optional – zeigt, ob die Anfrage unter einen laufenden Vertrag fällt'],
       ['requester_name', 'Name (falls kein Kontakt)', 'text', 'half' => true], ['requester_email', 'E-Mail für Antworten', 'email', 'half' => true],
       $canAssign ? ['assignee_user_id', 'Zuständig', 'select', 'options' => $members] : null,
       ['description', 'Beschreibung', 'textarea', 'rows' => 6],

@@ -264,4 +264,56 @@ return [
         T::eq(404, $bb->get("/t/beta/privacy/contact/$k2/export")->status, 'fremder Mandant 404');
         T::eq(404, $bb->post("/t/beta/privacy/contact/$k2/anonymize", ['confirm' => 'ANONYMISIEREN'])->status, 'fremder Mandant 404');
     },
+
+    'Service: Textbausteine, Vertrag am Ticket, Tickets zusammenführen, öffentliche Hilfe, SLA in Geschäftszeiten' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $st = $env->teamId($t, 'Service');
+        $co = $env->company($t, 'Kunde S GmbH', $admin);
+        $k = lk_contact($env, $t, ['first_name' => 'Sina', 'last_name' => 'Service', 'email' => 'sina@kunde-s.de', 'company_id' => $co, 'owner_user_id' => $admin]);
+        $con = App\Sales\Contracts::create($db, $t, $admin, ['title' => 'Wartung', 'company_id' => $co, 'start_date' => gmdate('Y-m-d'), 'end_date' => gmdate('Y-m-d', time() + 300 * 86400), 'value_cents' => 1000]);
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        $br->post('/t/alpha/settings', ['section' => 'snippet', 'title' => 'Eingang', 'body' => 'Guten Tag {{name}}, wir kümmern uns um {{ticket}}.']);
+        $sid = (int)$db->value('SELECT id FROM text_snippets WHERE tenant_id = ?', [$t]);
+        $r = $br->post('/t/alpha/cases', ['subject' => 'Gerät defekt', 'priority' => 'normal', 'channel' => 'email', 'contact_id' => (string)$k, 'company_id' => (string)$co, 'contract_id' => (string)$con]);
+        T::eq(303, $r->status, 'Ticket mit Vertrag angelegt');
+        $case = $db->one('SELECT * FROM cases WHERE tenant_id = ? ORDER BY id DESC LIMIT 1', [$t]);
+        T::eq($con, (int)$case['contract_id'], 'Vertrag verknüpft');
+        $page = $br->get('/t/alpha/cases/' . $case['id']);
+        T::contains('Guten Tag Sina Service, wir kümmern uns um ' . $case['number'], $page->body, 'Textbaustein mit Platzhaltern angeboten');
+        $br->post('/t/alpha/cases/' . $case['id'] . '/messages', ['body' => '', 'snippet_id' => (string)$sid, 'kind' => 'reply']);
+        T::contains('wir kümmern uns um ' . $case['number'], (string)$db->value("SELECT body FROM case_messages WHERE case_id = ? AND direction = 'out'", [$case['id']]), 'ohne JavaScript angehängt');
+        // Zusammenführen
+        $dup = App\Service\Cases::create($db, $t, $admin, ['subject' => 'Gerät defekt (nochmal)', 'requester_email' => 'sina@kunde-s.de', 'owner_user_id' => $admin]);
+        App\Service\Cases::message($db, $t, $dup, 'in', null, 'Zweite Mail', 'sina@kunde-s.de');
+        $dv = (int)$db->value('SELECT version FROM cases WHERE id = ?', [$dup]);
+        $br->post("/t/alpha/cases/$dup/merge", ['target' => $case['number'], 'version' => (string)$dv]);
+        T::eq('closed', $db->value('SELECT status FROM cases WHERE id = ?', [$dup]), 'Dublette geschlossen');
+        T::eq((int)$case['id'], (int)$db->value('SELECT merged_into_id FROM cases WHERE id = ?', [$dup]), 'Verweis');
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM case_messages WHERE case_id = ? AND body = 'Zweite Mail'", [$case['id']]), 'Verlauf übernommen');
+        $berater = $env->browser();
+        $berater->login('berater@alpha.de');
+        T::eq(403, $berater->post("/t/alpha/cases/{$case['id']}/merge", ['target' => 'T-0000-000', 'version' => '1'])->status, 'ohne Zusammenführungsrecht');
+        // öffentliche Hilfe
+        $now = utc_now();
+        $db->insert('kb_articles', ['tenant_id' => $t, 'uuid' => uuid_v4(), 'title' => 'Passwort zurücksetzen', 'body' => 'So geht es …', 'status' => 'published', 'is_public' => 1, 'created_at' => $now, 'updated_at' => $now]);
+        $db->insert('kb_articles', ['tenant_id' => $t, 'uuid' => uuid_v4(), 'title' => 'Interne Eskalation', 'body' => 'geheim', 'status' => 'published', 'is_public' => 0, 'created_at' => $now, 'updated_at' => $now]);
+        $db->insert('kb_articles', ['tenant_id' => $t, 'uuid' => uuid_v4(), 'title' => 'Entwurf öffentlich', 'body' => 'x', 'status' => 'draft', 'is_public' => 1, 'created_at' => $now, 'updated_at' => $now]);
+        $pub = $env->browser();
+        $h = $pub->get('/hilfe/alpha');
+        T::eq(200, $h->status, 'öffentliche Hilfe');
+        T::contains('Passwort zurücksetzen', $h->body, 'öffentlicher Artikel');
+        T::notContains('Interne Eskalation', $h->body, 'interner Artikel verborgen');
+        T::notContains('Entwurf öffentlich', $h->body, 'Entwurf verborgen');
+        $hid = (int)$db->value("SELECT id FROM kb_articles WHERE title = 'Interne Eskalation'");
+        T::eq(404, $pub->get("/hilfe/alpha/$hid")->status, 'interner Artikel direkt: 404');
+        $bid = $db->insert('kb_articles', ['tenant_id' => $b, 'uuid' => uuid_v4(), 'title' => 'Beta-FAQ', 'body' => 'b', 'status' => 'published', 'is_public' => 1, 'created_at' => $now, 'updated_at' => $now]);
+        T::eq(404, $pub->get("/hilfe/alpha/$bid")->status, 'Artikel anderer Mandanten: 404');
+        // Geschäftszeiten
+        App\Support\Settings::set($db, $t, 'business_hours', '1-5 08:00-17:00');
+        [$first] = App\Service\Cases::dueDates($db, $t, 'normal', '2026-12-18 15:00:00');   // Fr 16:00 Berlin
+        T::ok($first > '2026-12-21 06:59:59', 'Frist läuft über das Wochenende nicht weiter');
+        T::eq(422, (function () use ($br) { $r = $br->post('/t/alpha/settings', ['section' => 'sla', 'business_hours' => 'werktags', 'first' => [], 'resolution' => []]); return $r->status === 303 && str_contains((string)$br->get('/t/alpha/settings')->body, 'Format') ? 422 : $r->status; })(), 'ungültiges Format abgelehnt');
+    },
 ];

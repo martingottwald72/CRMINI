@@ -134,6 +134,7 @@ return static function (App $app): void {
     $app->route('POST', "$t/campaigns/{id}/members/{mid}/convert", [CampaignController::class, 'memberConvert'], ['perm' => 'opportunity.create']);
     $app->route('POST', "$t/cases/{id}/messages", [CaseController::class, 'message'], ['perm' => 'case.update']);
     $app->route('POST', "$t/cases/{id}/status", [CaseController::class, 'status'], ['perm' => 'case.update']);
+    $app->route('POST', "$t/cases/{id}/merge", [\App\Web\CaseController::class, 'merge'], ['perm' => 'case.merge']);
     $app->route('POST', "$t/contracts/{id}/cancel", [ContractController::class, 'cancel'], ['perm' => 'contract.update']);
     $app->route('POST', "$t/kb/{id}/vote", [KbController::class, 'vote'], ['perm' => 'kb.read']);
 
@@ -170,6 +171,8 @@ return static function (App $app): void {
     // ---------- Öffentliche Seiten (tokenbasiert) ----------
     $app->route('GET', '/datenschutz', [PublicController::class, 'privacy'], $pub);
     $app->route('GET', '/q/{token}', [PublicController::class, 'quote'], $pub);
+    $app->route('GET', '/hilfe/{slug}', [PublicController::class, 'help'], $pub);
+    $app->route('GET', '/hilfe/{slug}/{id}', [PublicController::class, 'help'], $pub);
     $app->route('GET', '/f/confirm/{token}', [PublicController::class, 'formConfirmShow'], $pub);
     $app->route('POST', '/f/confirm/{token}', [PublicController::class, 'formConfirm'], $pub);
     $app->route('GET', '/f/{token}', [PublicController::class, 'formShow'], $pub);
