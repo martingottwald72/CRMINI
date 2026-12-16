@@ -23,6 +23,12 @@ return [
         'smtp' => ['host' => '', 'port' => 587, 'user' => '', 'pass' => '', 'encryption' => 'starttls'],
     ],
     'invitation_ttl_hours' => 72,
+    // Datenschutzerklärung (Pflicht für App-Store-Einreichung, Richtlinie 5.1.1(i)): eigene URL oder Angaben für /datenschutz
+    'privacy' => [
+        'url' => '',                      // gesetzt → /datenschutz leitet dorthin weiter
+        'controller' => '',               // Verantwortlicher (Name, Anschrift) – vor Produktivbetrieb in app.local.php setzen
+        'contact' => '',                  // Kontakt für Datenschutzanfragen (E-Mail)
+    ],
     'timezone_default' => 'Europe/Berlin',
     // Startmandanten (werden beim ersten Seed/Deployment verwendet)
     'start' => [

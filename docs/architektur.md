@@ -47,3 +47,27 @@ UTC in der DB, Anzeige in Mandanten-Zeitzone. Geld in Cent. Optimistische Sperre
 ## Hintergrundaufgaben
 
 Kein Worker. Ereignis-Workflows laufen synchron nach Commit. Zeitgesteuertes über optionalen ALL-INKL-Cronjob (`/_ops/tick` mit Signatur) – bis dahin deaktiviert und in der Oberfläche als pausiert markiert.
+
+## Vollausbau: Module und Client-Server
+
+```
+Web (Sitzung)  ─┐                         ┌─ Marketing: Campaigns, Segments, Messages, Consent, Importer, Forms, Scoring
+API v1 (Token) ─┼─► Router/Rechte ─► Web\* ─┤─ Vertrieb: Crm\* (Leads … Projekte), Sales\Contracts
+Öffentlich     ─┘   (deny by default)       ├─ Service: Cases, Classifier, Inbound, Surveys
+(Token-Links)                               ├─ Workflow: Events → Engine (Catalog, Queue)
+Konsole tick ──────────────────────────────►└─ Reports (Sichtbereich), Sync (Registry, SyncService)
+                                                   │
+                                     Db ─► Tabellen ─► Trigger ─► change_log ─► Pull der App
+```
+
+| Pfad | Inhalt |
+| --- | --- |
+| `src/Web` | Controller der neuen Module (Kampagnen, Zielgruppen, Vorlagen, Formulare, Import, Tickets, Wissen, Produkte, Verträge, Workflows, Auswertungen, Einstellungen, Geräte, öffentliche Seiten) |
+| `src/Marketing`, `src/Service`, `src/Sales` | Fachlogik ohne HTTP (auch von API, Workflows, Konsole genutzt) |
+| `src/Workflow` | Ereignisbus, Engine, Positivliste |
+| `src/Sync`, `src/Api` | Ressourcenkatalog, Pull/Push, JSON-API |
+| `src/Reports` | Kennzahlen (Web, CSV, API) |
+| `src/Ops/Tick.php` | Cronjob-Ablauf |
+| `apple/` | Native App (SwiftUI) + `CRMiniKit` (Swift-Paket) + Xcode-Projekt |
+
+Details zur Synchronisation: [`synchronisation.md`](synchronisation.md). Fragen, die das System beantwortet: [`fragenkatalog.md`](fragenkatalog.md).

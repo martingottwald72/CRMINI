@@ -5,3 +5,5 @@
 .env
 .env.*
 .claude/settings.local.json
+apple/build/
+apple/CRMiniKit/.build/

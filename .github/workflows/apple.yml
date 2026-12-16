@@ -1,0 +1,112 @@
+name: Apple-App (macOS, iOS, iPadOS)
+on:
+  push:
+    branches: [main, crm-vollausbau]
+    paths: ['apple/**', '.github/workflows/apple.yml']
+  pull_request:
+    paths: ['apple/**', '.github/workflows/apple.yml']
+permissions:
+  contents: read
+jobs:
+  kit:
+    name: CRMiniKit · swift test
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode wählen
+        # App-Store-Uploads verlangen seit 28.04.2026 Xcode 26 / SDK 26 (developer.apple.com/news/upcoming-requirements)
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version && xcodebuild -version | grep -q "Xcode 26"
+      - name: Tests
+        working-directory: apple/CRMiniKit
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee kit.log || { grep -E "error:" kit.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
+  app:
+    # macOS- und iOS-Build nacheinander auf einem Runner (macOS-Runner sind knapp)
+    name: App · macOS + iOS
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode wählen
+        # App-Store-Uploads verlangen seit 28.04.2026 Xcode 26 / SDK 26 (developer.apple.com/news/upcoming-requirements)
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version && xcodebuild -version | grep -q "Xcode 26"
+      - name: Projekt aktuell?
+        working-directory: apple
+        run: python3 tools/make_xcodeproj.py && git diff --exit-code -- CRMini.xcodeproj
+      - name: Build macOS
+        working-directory: apple
+        run: ./tools/ci_build.sh "generic/platform=macOS"
+      - name: Build iOS/iPadOS (Simulator)
+        working-directory: apple
+        run: ./tools/ci_build.sh "generic/platform=iOS Simulator"
+      - name: Release-Build macOS ad hoc signiert – Sandbox, Entitlements, Datenschutzmanifest
+        working-directory: apple
+        run: |
+          ./tools/ci_build.sh "generic/platform=macOS" Release adhoc
+          APP=$(find build/dd -path "*Release/CRMini.app" -maxdepth 5 | head -1)
+          codesign -d --entitlements - --xml "$APP" > /tmp/ent.xml 2>/dev/null; cat /tmp/ent.xml; echo
+          grep -q "com.apple.security.app-sandbox" /tmp/ent.xml || { echo "::error::Sandbox-Entitlement fehlt im signierten Paket"; exit 1; }
+          test -f "$APP/Contents/Resources/PrivacyInfo.xcprivacy" || { echo "::error::PrivacyInfo.xcprivacy fehlt im Paket"; exit 1; }
+          codesign -d -vvv "$APP" 2>&1 | grep -E "flags|Runtime" || true
+          "$APP/Contents/MacOS/CRMini" & PID=$!; sleep 12
+          kill -0 $PID || { echo "::error::Release-App startet nicht in der Sandbox"; exit 1; }
+          test -d "$HOME/Library/Containers/de.crmini.app" && echo "::notice::Release-App läuft in der App Sandbox (Container angelegt), Manifest im Paket" || { echo "::error::kein Sandbox-Container"; exit 1; }
+          kill $PID || true
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, mbstring
+          coverage: none
+      - name: PHP-Server mit Demo-Daten starten
+        run: |
+          php bin/console seed
+          CRMINI_PASSWORD='ci-ein-langes-passwort' php bin/console dev:member ci@example.com tom-kyle-demo admin
+          nohup php -S 127.0.0.1:8080 -t public public/index.php > /tmp/server.log 2>&1 &
+          sleep 2 && curl -sf http://127.0.0.1:8080/health
+      - name: Ende-zu-Ende – CRMiniKit gegen echte API
+        working-directory: apple/CRMiniKit
+        env:
+          CRMINI_IT_URL: http://127.0.0.1:8080
+          CRMINI_IT_EMAIL: ci@example.com
+          CRMINI_IT_PASSWORD: ci-ein-langes-passwort
+          CRMINI_IT_TENANT: tom-kyle-demo
+        run: |
+          set -o pipefail
+          swift test --filter IntegrationTests 2>&1 | tee it.log || { grep -E "error|failed" it.log | head -30 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
+          grep -q "Executed 1 test" it.log && ! grep -q "skipped" it.log && echo "::notice::Integrationstest gegen echte API: bestanden"
+      - name: App starten – macOS (Anmeldung + Abgleich gegen echte API)
+        working-directory: apple
+        run: |
+          APP=$(find build/dd -path "*Debug/CRMini.app" -maxdepth 5 | head -1)
+          CRMINI_UITEST_SERVER=http://127.0.0.1:8080 CRMINI_UITEST_EMAIL=ci@example.com CRMINI_UITEST_PASSWORD=ci-ein-langes-passwort \
+          CRMINI_UITEST_TENANT=tom-kyle-demo CRMINI_UITEST_STATUS=/tmp/mac-status.json "$APP/Contents/MacOS/CRMini" &
+          PID=$!; sleep 25
+          kill -0 $PID && echo "::notice::macOS-App läuft nach 25 s stabil" || { echo "::error::macOS-App beendet/abgestürzt"; exit 1; }
+          screencapture -x /tmp/mac.png || true
+          kill $PID || true
+          echo "::notice::macOS-App Status: $(cat /tmp/mac-status.json 2>/dev/null || echo fehlt)"
+          grep -q '"created_synced":"yes"' /tmp/mac-status.json
+      - name: App starten – iPhone-Simulator (Anmeldung + Abgleich gegen echte API)
+        working-directory: apple
+        run: |
+          DEV=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
+          APP=$(find build/dd -path "*Debug-iphonesimulator/CRMini.app" -maxdepth 5 | head -1)
+          xcrun simctl install "$DEV" "$APP"
+          SIMCTL_CHILD_CRMINI_UITEST_SERVER=http://127.0.0.1:8080 SIMCTL_CHILD_CRMINI_UITEST_EMAIL=ci@example.com \
+          SIMCTL_CHILD_CRMINI_UITEST_PASSWORD=ci-ein-langes-passwort SIMCTL_CHILD_CRMINI_UITEST_TENANT=tom-kyle-demo \
+            xcrun simctl launch "$DEV" de.crmini.app
+          sleep 30
+          xcrun simctl io "$DEV" screenshot /tmp/iphone.png
+          C=$(xcrun simctl get_app_container "$DEV" de.crmini.app data)
+          echo "::notice::iPhone-App Status: $(cat "$C/Documents/uitest-status.json" 2>/dev/null || echo fehlt)"
+          xcrun simctl spawn "$DEV" launchctl list | grep -q crmini && echo "::notice::iPhone-App läuft nach 30 s stabil"
+          grep -q '"created_synced":"yes"' "$C/Documents/uitest-status.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: |
+            /tmp/iphone.png
+            /tmp/mac.png
+            /tmp/server.log

@@ -117,6 +117,18 @@ switch ($cmd) {
         $out("Mitglied $email in $slug als $roleKey angelegt.");
         break;
 
+    case 'tick':
+        // Cronjob (alle 5–15 Minuten): Zeit-Workflows, Kampagnenabläufe, SLA, Verträge, Mailversand
+        $d = $db();
+        $r = \App\Ops\Tick::run($d, new Mailer($cfg), $cfg);
+        $out(json_encode($r, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+        break;
+
+    case 'mail:dispatch':
+        $r = \App\Marketing\Messages::dispatch($db(), new Mailer($cfg), (string)$cfg['url'], (int)($args[0] ?? 100));
+        $out(json_encode($r));
+        break;
+
     case 'lint':
         $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(CRMINI_ROOT, FilesystemIterator::SKIP_DOTS));
         $bad = 0;
@@ -146,5 +158,5 @@ switch ($cmd) {
         exit(crmini_release_build($args[0] ?? '', $out, $fail));
 
     default:
-        $out("CRMini – Befehle:\n  migrate\n  seed [--admin-email=…]\n  operator:create <email>\n  dev:member <email> <slug> [rolle]\n  lint\n  test [filter]\n  release:build <version>");
+        $out("CRMini – Befehle:\n  migrate\n  seed [--admin-email=…]\n  operator:create <email>\n  dev:member <email> <slug> [rolle]\n  tick                (Cronjob: Workflows, Kampagnen, SLA, Verträge, Mailversand)\n  mail:dispatch [n]\n  lint\n  test [filter]\n  release:build <version>");
 }

@@ -15,6 +15,63 @@ final class DemoData
     {
     }
 
+    /**
+     * Demo-Ergänzung (Schritt demo-quotes-v1): versioniertes Angebot, angenommenes Angebot mit Auftrag,
+     * Beratungsprojekt mit Meilensteinen und Wiedervorlage vor Projektende. Fehlen die Bezugs-Chancen
+     * (vom Nutzer gelöscht/umbenannt), wird der jeweilige Teil übersprungen – nichts wird wiederhergestellt.
+     */
+    public function fillQuotes(int $tid): void
+    {
+        if (!(int)$this->db->value('SELECT is_demo FROM tenants WHERE id = ?', [$tid])) {
+            throw new \RuntimeException('Demo-Ergänzung nur im Testmandanten.');
+        }
+        $now = time();
+        $ts = gmdate('Y-m-d H:i:s', $now);
+        $day = static fn(int $d) => gmdate('Y-m-d', $now + $d * 86400);
+        $at = static fn(int $d) => gmdate('Y-m-d 09:00:00', $now + $d * 86400);
+        $year = gmdate('Y', $now);
+        $opp = fn(string $title) => $this->db->one('SELECT * FROM opportunities WHERE tenant_id = ? AND title = ? AND deleted_at IS NULL', [$tid, $title]);
+        $own = static fn(array $o) => ['owner_user_id' => $o['owner_user_id'], 'team_id' => $o['team_id']];
+        $seq = 1;
+
+        // 1) Versioniertes, versendetes Angebot
+        if ($o = $opp('Neubesegelung „Schwarze Möwe“')) {
+            $qid = $this->db->insert('quotes', ['tenant_id' => $tid, 'opportunity_id' => $o['id'], 'company_id' => $o['company_id'],
+                'number' => sprintf('A-%s-%03d', $year, $seq++), 'title' => 'Neubesegelung Dreimaster „Schwarze Möwe“', 'status' => 'sent',
+                'current_version' => 2, 'sent_at' => $at(-3), 'created_at' => $at(-9), 'updated_at' => $at(-3)] + $own($o));
+            $this->db->insert('quote_versions', ['tenant_id' => $tid, 'quote_id' => $qid, 'version_no' => 1, 'amount_cents' => 1750000, 'currency' => 'EUR',
+                'valid_until' => $day(10), 'scope_text' => "Vermessung der Takelage\nFertigung von 6 Segeln aus Leinen\nMontage im Hafen Port Kalmhafen", 'created_at' => $at(-9)]);
+            $this->db->insert('quote_versions', ['tenant_id' => $tid, 'quote_id' => $qid, 'version_no' => 2, 'amount_cents' => 1850000, 'currency' => 'EUR',
+                'valid_until' => $day(20), 'scope_text' => "Vermessung der Takelage\nFertigung von 6 Segeln aus doppeltem Leinen (Sturmausführung)\nMontage im Hafen Port Kalmhafen\nNachkontrolle nach der ersten Ausfahrt", 'created_at' => $at(-3)]);
+        }
+
+        // 2) Angenommenes Angebot → Auftrag → Beratungsprojekt
+        if ($o = $opp('Werkstattorganisation Goldriegel')) {
+            $scope = "Bestandsaufnahme der Werkstattabläufe\nNeues Werkstattlayout für die Schatzkistenfertigung\nSchulung des Werkstattteams";
+            $qid = $this->db->insert('quotes', ['tenant_id' => $tid, 'opportunity_id' => $o['id'], 'company_id' => $o['company_id'],
+                'number' => sprintf('A-%s-%03d', $year, $seq++), 'title' => 'Werkstattorganisation Schatzkisten-Manufaktur', 'status' => 'accepted',
+                'current_version' => 1, 'sent_at' => $at(-20), 'decided_at' => $at(-11), 'created_at' => $at(-25), 'updated_at' => $at(-11)] + $own($o));
+            $vid = $this->db->insert('quote_versions', ['tenant_id' => $tid, 'quote_id' => $qid, 'version_no' => 1, 'amount_cents' => (int)$o['amount_cents'],
+                'currency' => 'EUR', 'valid_until' => $day(-5), 'scope_text' => $scope, 'created_at' => $at(-25)]);
+            $orderId = $this->db->insert('orders', ['tenant_id' => $tid, 'opportunity_id' => $o['id'], 'quote_id' => $qid, 'quote_version_id' => $vid,
+                'company_id' => $o['company_id'], 'number' => sprintf('AU-%s-001', $year), 'title' => $o['title'], 'amount_cents' => (int)$o['amount_cents'],
+                'currency' => 'EUR', 'status' => 'in_progress', 'ordered_at' => $at(-10), 'created_at' => $at(-10), 'updated_at' => $at(-10)] + $own($o));
+            $pid = $this->db->insert('projects', ['tenant_id' => $tid, 'order_id' => $orderId, 'company_id' => $o['company_id'], 'title' => $o['title'],
+                'scope_text' => $scope, 'start_date' => $day(-8), 'end_date' => $day(21), 'status' => 'active', 'created_at' => $at(-10), 'updated_at' => $at(-8)] + $own($o));
+            foreach ([['Bestandsaufnahme abgeschlossen', -2, true], ['Werkstattlayout abgestimmt', 8, false], ['Schulung Werkstattteam', 18, false]] as $i => [$t, $d, $done]) {
+                $this->db->insert('milestones', ['tenant_id' => $tid, 'project_id' => $pid, 'title' => $t, 'due_date' => $day($d),
+                    'done_at' => $done ? $at($d) : null, 'position' => $i + 1, 'created_at' => $ts]);
+            }
+            // Bestehende Demo-Aufgabe „Projektübergabe …“ dem Projekt zuordnen, Wiedervorlage vor Projektende ergänzen
+            $this->db->run("UPDATE activities SET project_id = ? WHERE tenant_id = ? AND opportunity_id = ? AND type = 'task' AND subject LIKE 'Projektübergabe%'", [$pid, $tid, $o['id']]);
+            $this->db->insert('activities', ['tenant_id' => $tid, 'type' => 'task', 'subject' => 'Wiedervorlage vor Projektende: Abschlussgespräch und Folgebedarf klären',
+                'due_at' => $at(14), 'priority' => 'normal', 'project_id' => $pid, 'company_id' => $o['company_id'], 'team_id' => $o['team_id'],
+                'created_at' => $ts, 'updated_at' => $ts]);
+            $this->db->insert('activities', ['tenant_id' => $tid, 'type' => 'meeting', 'subject' => 'Kickoff in der Werkstatt Nebelbucht', 'done_at' => $at(-8),
+                'project_id' => $pid, 'company_id' => $o['company_id'], 'team_id' => $o['team_id'], 'priority' => 'normal', 'created_at' => $ts, 'updated_at' => $ts]);
+        }
+    }
+
     public function fill(int $tid): void
     {
         $now = time();
@@ -110,5 +167,81 @@ final class DemoData
             'company_id' => $co['Schatzkisten-Manufaktur Goldriegel'], 'opportunity_id' => $opps['Werkstattorganisation Goldriegel']]);
         $act(['type' => 'task', 'subject' => 'Wiedervorlage Folgegeschäft: Werkzeugschränke für Goldriegel', 'due_at' => $at(60), 'priority' => 'low',
             'body' => 'Nach Projektabschluss Bedarf an weiterer Werkstattberatung prüfen.', 'company_id' => $co['Schatzkisten-Manufaktur Goldriegel']]);
+    }
+
+    /**
+     * Demo-Ergänzung (Schritt demo-full-v1) für Marketing, Vertrieb und Service. Nur Testmandant, nur example.com-Adressen;
+     * der Testmandant versendet ohnehin keine Mails (E-016).
+     */
+    public function fillFull(int $tid): void
+    {
+        if (!(int)$this->db->value('SELECT is_demo FROM tenants WHERE id = ?', [$tid])) {
+            throw new \RuntimeException('Demo-Ergänzung nur im Testmandanten.');
+        }
+        $db = $this->db;
+        $now = time();
+        $ts = gmdate('Y-m-d H:i:s', $now);
+        $at = static fn(int $d, int $h = 9) => gmdate('Y-m-d H:i:s', $now + $d * 86400 + ($h - 9) * 3600);
+        $day = static fn(int $d) => gmdate('Y-m-d', $now + $d * 86400);
+        $std = ['created_at' => $ts, 'updated_at' => $ts];
+        $owner = $db->value('SELECT owner_user_id FROM companies WHERE tenant_id = ? AND owner_user_id IS NOT NULL ORDER BY id LIMIT 1', [$tid]);
+        $team = $db->value('SELECT id FROM teams WHERE tenant_id = ? ORDER BY id LIMIT 1', [$tid]);
+        $own = ['owner_user_id' => $owner ? (int)$owner : null, 'team_id' => $team ? (int)$team : null];
+
+        // Einwilligungen für einige Demo-Kontakte (synthetisch, Herkunft dokumentiert)
+        $contacts = $db->all('SELECT id FROM contacts WHERE tenant_id = ? AND deleted_at IS NULL ORDER BY id', [$tid]);
+        foreach (array_slice($contacts, 0, max(1, intdiv(count($contacts), 2))) as $c) {
+            \App\Marketing\Consent::set($db, $tid, (int)$c['id'], null, 'granted', 'Demo: Anmeldung am Messestand Hafenfest', null);
+        }
+        $db->run("UPDATE contacts SET city = 'Port Kalmhafen' WHERE tenant_id = ? AND city IS NULL", [$tid]);
+
+        // Produkte
+        $products = [];
+        foreach ([['Takelage-Check (Pauschale)', 'TK-01', 49000, 'none'], ['Segelwartung im Abo', 'SW-12', 12900, 'monthly'], ['Kanonen-Sicherheitsprüfung', 'KS-01', 89000, 'yearly']] as [$n, $sku, $p, $rec]) {
+            $products[$sku] = $db->insert('products', ['tenant_id' => $tid, 'name' => $n, 'sku' => $sku, 'unit' => 'Stück', 'price_cents' => $p, 'currency' => 'EUR',
+                'tax_rate' => 19, 'recurring' => $rec, 'is_active' => 1] + $own + $std);
+        }
+
+        // Zielgruppe, Vorlage, Kampagne mit Ablauf
+        $seg = $db->insert('segments', ['tenant_id' => $tid, 'name' => 'Kapitäne mit Einwilligung', 'entity' => 'contact', 'match_mode' => 'all',
+            'rules' => json_encode([['field' => 'email_consent', 'op' => 'eq', 'value' => 'granted']]), 'description' => 'Demo-Zielgruppe'] + $std);
+        $tpl = $db->insert('message_templates', ['tenant_id' => $tid, 'name' => 'Einladung Hafenfest', 'channel' => 'email', 'subject' => 'Ahoi {{first_name}} – Einladung zum Hafenfest',
+            'body' => "Ahoi {{first_name}} {{last_name}},\n\nwir laden Sie zum Hafenfest mit Segelvorführung ein.\nAnmeldung: https://example.com/hafenfest\n\nIhr Team von {{tenant}}"] + $std);
+        $camp = $db->insert('campaigns', ['tenant_id' => $tid, 'name' => 'Hafenfest Frühjahr', 'type' => 'event', 'status' => 'planned',
+            'objective' => '10 Termine für Segelwartung im Abo', 'start_date' => $day(7), 'end_date' => $day(60), 'budget_cents' => 150000,
+            'expected_revenue_cents' => 1200000, 'currency' => 'EUR', 'segment_id' => $seg] + $own + $std);
+        foreach ([['Einladung', 'email', ['template_id' => $tpl]], ['Bedenkzeit', 'wait', ['days' => 5]],
+                  ['Reagiert?', 'condition', ['if_status' => ['responded', 'registered'], 'then' => 'continue', 'else' => 'stop']],
+                  ['Termin vereinbaren', 'task', ['subject' => '{{name}} anrufen: Termin Segelwartung', 'due_days' => 2]]] as $i => [$name, $type, $cfg]) {
+            $db->insert('campaign_steps', ['tenant_id' => $tid, 'campaign_id' => $camp, 'position' => $i + 1, 'name' => $name, 'type' => $type, 'config' => json_encode($cfg)] + $std);
+        }
+        $ids = \App\Marketing\Segments::ids($db, $tid, $db->one('SELECT * FROM segments WHERE id = ?', [$seg]));
+        \App\Marketing\Campaigns::enroll($db, $tid, $camp, $ids, [], 'segment');
+
+        // Vertrag mit Verlängerung in ~2 Monaten
+        $co = $db->one('SELECT id, name FROM companies WHERE tenant_id = ? AND deleted_at IS NULL ORDER BY id LIMIT 1', [$tid]);
+        if ($co) {
+            $db->run("UPDATE companies SET customer_status = 'customer' WHERE tenant_id = ? AND id = ?", [$tid, $co['id']]);
+            $db->insert('contracts', ['tenant_id' => $tid, 'number' => 'V-' . gmdate('Y') . '-001', 'title' => 'Segelwartung im Abo – ' . $co['name'],
+                'company_id' => $co['id'], 'product_id' => $products['SW-12'], 'status' => 'active', 'start_date' => $day(-300), 'end_date' => $day(65),
+                'auto_renew' => 1, 'renewal_term_months' => 12, 'notice_period_days' => 30, 'billing_interval' => 'monthly', 'value_cents' => 12900, 'currency' => 'EUR'] + $own + $std);
+        }
+
+        // Tickets und Wissensartikel
+        $contact = $db->one('SELECT id, company_id, email FROM contacts WHERE tenant_id = ? AND deleted_at IS NULL ORDER BY id LIMIT 1', [$tid]);
+        $n = 1;
+        foreach ([['Segel reißt bei Windstärke 6', 'high', 'open', -1], ['Frage zur Rechnung Takelage-Check', 'normal', 'pending', -3], ['Kanonenrohr klemmt', 'urgent', 'new', 0]] as [$subj, $prio, $status, $d]) {
+            [$first, $res] = \App\Service\Cases::dueDates($db, $tid, $prio, $at($d));
+            $cid = $db->insert('cases', ['tenant_id' => $tid, 'number' => sprintf('T-%s-%03d', gmdate('Y'), $n++), 'subject' => $subj, 'description' => 'Demo-Anliegen: ' . $subj,
+                'status' => $status, 'priority' => $prio, 'channel' => 'email', 'company_id' => $contact['company_id'] ?? null, 'contact_id' => $contact['id'] ?? null,
+                'requester_email' => $contact['email'] ?? 'kunde@example.com', 'assignee_user_id' => $own['owner_user_id'], 'first_response_due_at' => $first, 'resolution_due_at' => $res,
+                'first_responded_at' => $status === 'new' ? null : $at($d, 11), 'created_at' => $at($d), 'updated_at' => $at($d)] + $own);
+            $db->insert('case_messages', ['tenant_id' => $tid, 'case_id' => $cid, 'direction' => 'in', 'from_email' => $contact['email'] ?? 'kunde@example.com',
+                'body' => 'Ahoi, ' . $subj . '. Bitte um schnelle Hilfe!', 'created_at' => $at($d), 'updated_at' => $at($d)]);
+        }
+        foreach ([['Segelriss: Sofortmaßnahmen an Bord', 'Segel', "1. Segel bergen.\n2. Riss mit Segelflicken sichern.\n3. Termin für Reparatur in der Werkstatt vereinbaren."],
+                  ['Rechnungsfragen: Ansprechpartner und Fristen', 'Abrechnung', 'Rechnungen sind innerhalb von 14 Tagen zahlbar. Rückfragen beantwortet die Buchhaltung.']] as [$t, $cat, $body]) {
+            $db->insert('kb_articles', ['tenant_id' => $tid, 'title' => $t, 'body' => $body, 'category' => $cat, 'status' => 'published'] + $own + $std);
+        }
     }
 }

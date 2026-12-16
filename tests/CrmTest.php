@@ -162,7 +162,7 @@ return [
         $br->login('chef@alpha.de');
         foreach (['/t/alpha', '/t/alpha/leads', '/t/alpha/leads/new', '/t/alpha/opportunities', '/t/alpha/pipeline', '/t/alpha/opportunities/new',
                   '/t/alpha/companies', '/t/alpha/companies/new', '/t/alpha/contacts', '/t/alpha/contacts/new', '/t/alpha/tasks', '/t/alpha/search?q=ab',
-                  '/t/alpha/admin/members'] as $p) {
+                  '/t/alpha/admin/members', '/t/alpha/quotes', '/t/alpha/orders', '/t/alpha/projects', '/t/alpha/projects?view=ending'] as $p) {
             $r = $br->get($p);
             T::eq(200, $r->status, "Seite $p");
             T::notContains('style="', $r->body, "keine Inline-Styles (CSP) auf $p");

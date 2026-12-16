@@ -1,0 +1,62 @@
+<?php
+use App\Service\Cases;
+$closed = in_array($case['status'], ['resolved', 'closed'], true);
+?>
+<?= $view->partial('partials/page-header', ['title' => $case['subject'], 'crumb' => [$c->t('/cases'), 'Tickets'],
+    'sub' => e($case['number']) . ' · <span class="badge">' . e(Cases::STATUS[$case['status']]) . '</span> · ' . e(Cases::PRIORITY[$case['priority']]) . ' · ' . $view->partial('service/cases/_sla', ['case' => $case])]) ?>
+<?= $view->partial('partials/flash', ['error' => $error]) ?>
+<div class="detail">
+  <div>
+    <section class="card" aria-labelledby="h-thread" id="verlauf">
+      <h2 id="h-thread">Verlauf</h2>
+      <?php if ($case['description'] && !array_filter($messages, fn($m) => $m['direction'] === 'in')): ?><p class="body"><?= nl2br(e($case['description'])) ?></p><?php endif ?>
+      <?php if ($messages): ?><ol class="thread"><?php foreach ($messages as $m): ?>
+        <li class="<?= e($m['direction']) ?>"><div class="meta"><?= ['in' => 'Kunde', 'out' => 'Antwort', 'note' => 'Interne Notiz'][$m['direction']] ?> · <?= e($m['author'] ?? $m['from_email'] ?? '') ?> · <?= e(fmt_dt($m['created_at'], $c->tz())) ?></div><?= nl2br(e($m['body'])) ?></li>
+      <?php endforeach ?></ol><?php endif ?>
+      <?php if ($canEdit): ?>
+      <form method="post" action="<?= e($c->t('/cases/' . $case['id'] . '/messages')) ?>" class="form">
+        <?= $c->csrf() ?>
+        <div class="field"><label for="body">Antwort oder Notiz</label><textarea id="body" name="body" rows="5" required></textarea></div>
+        <fieldset class="field"><legend class="visually-hidden">Art</legend><div class="checks">
+          <label><input type="radio" name="kind" value="reply" checked> Antwort an Kunden<?= $case['requester_email'] || $contact ? '' : ' (keine E-Mail hinterlegt – wird nur dokumentiert)' ?></label>
+          <label><input type="radio" name="kind" value="note"> Interne Notiz</label></div></fieldset>
+        <label class="check small"><input type="checkbox" name="wait" value="1" checked> Danach auf Rückmeldung des Kunden warten</label>
+        <div class="form-actions"><button class="btn btn-primary" type="submit">Speichern</button></div>
+      </form>
+      <?php endif ?>
+    </section>
+  </div>
+  <aside>
+    <section class="card" aria-labelledby="h-st"><h2 id="h-st">Status</h2>
+      <?php if ($canEdit): ?><div class="filters"><?php foreach (Cases::TRANSITIONS[$case['status']] as $to): ?>
+        <form method="post" action="<?= e($c->t('/cases/' . $case['id'] . '/status')) ?>"><?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$case['version'] ?>"><input type="hidden" name="status" value="<?= e($to) ?>"><button class="btn btn-sm<?= $to === 'resolved' ? ' btn-primary' : '' ?>" type="submit"><?= e(['open' => 'In Bearbeitung', 'pending' => 'Wartet auf Kunde', 'resolved' => 'Gelöst', 'closed' => 'Schließen'][$to] ?? $to) ?></button></form>
+      <?php endforeach ?></div><?php endif ?>
+      <dl class="props small">
+        <dt>Eingang</dt><dd><?= e(fmt_dt($case['created_at'], $c->tz())) ?> · <?= e(Cases::CHANNEL[$case['channel']]) ?></dd>
+        <dt>Erstreaktion</dt><dd><?= $case['first_responded_at'] ? e(fmt_dt($case['first_responded_at'], $c->tz())) : 'fällig ' . e(fmt_dt($case['first_response_due_at'], $c->tz())) ?></dd>
+        <dt>Lösung fällig</dt><dd><?= e(fmt_dt($case['resolution_due_at'], $c->tz())) ?: '–' ?></dd>
+        <?php if ($case['resolved_at']): ?><dt>Gelöst</dt><dd><?= e(fmt_dt($case['resolved_at'], $c->tz())) ?></dd><?php endif ?>
+        <dt>Zufriedenheit</dt><dd><?= $case['csat_score'] !== null ? (int)$case['csat_score'] . ' von 5' . ($case['csat_comment'] ? ' – „' . e($case['csat_comment']) . '“' : '') : ($surveys ? 'Umfrage versendet' : '–') ?></dd>
+      </dl>
+    </section>
+    <section class="card" aria-labelledby="h-who"><h2 id="h-who">Kunde</h2>
+      <dl class="props small">
+        <dt>Kontakt</dt><dd><?= $contact ? '<a href="' . e($c->t('/contacts/' . $contact['id'])) . '">' . e(trim($contact['first_name'] . ' ' . $contact['last_name'])) . '</a>' . ($contact['phone'] ? '<br>' . e($contact['phone']) : '') : e($case['requester_name'] ?? '–') ?></dd>
+        <dt>E-Mail</dt><dd><?= e($case['requester_email'] ?? ($contact['email'] ?? '–')) ?></dd>
+        <dt>Unternehmen</dt><dd><?= $company ? '<a href="' . e($c->t('/companies/' . $case['company_id'])) . '">' . e($company) . '</a>' : '–' ?></dd>
+        <dt>Vertrag</dt><dd><?= $contract ? '<a href="' . e($c->t('/contracts/' . $contract['id'])) . '">' . e($contract['number'] . ' ' . $contract['title']) . '</a>' : '–' ?></dd>
+      </dl>
+    </section>
+    <?php if ($canEdit): ?>
+    <section class="card" aria-labelledby="h-as"><h2 id="h-as">Zuordnung</h2>
+      <form method="post" action="<?= e($c->t('/cases/' . $case['id'])) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$case['version'] ?>">
+        <div class="field"><label for="prio">Priorität</label><select id="prio" name="priority"><?php foreach (Cases::PRIORITY as $k => $l): ?><option value="<?= $k ?>"<?= $case['priority'] === $k ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach ?></select></div>
+        <?php if ($canAssign): ?><div class="field"><label for="asg">Zuständig</label><select id="asg" name="assignee_user_id"><option value="">– niemand –</option><?php foreach ($members as $m): ?><option value="<?= (int)$m['id'] ?>"<?= (int)$case['assignee_user_id'] === (int)$m['id'] ? ' selected' : '' ?>><?= e($m['name'] ?: $m['email']) ?></option><?php endforeach ?></select></div><?php endif ?>
+        <div class="field"><label for="ar">Bereich</label><select id="ar" name="area_id"><option value="">–</option><?php foreach ($areas as $a): ?><option value="<?= (int)$a['id'] ?>"<?= (int)$case['area_id'] === (int)$a['id'] ? ' selected' : '' ?>><?= e($a['name']) ?></option><?php endforeach ?></select></div>
+        <button class="btn btn-sm" type="submit">Übernehmen</button>
+      </form>
+    </section>
+    <?php endif ?>
+    <?php if ($kb): ?><section class="card" aria-labelledby="h-kb"><h2 id="h-kb">Passende Wissensartikel</h2><ul class="plain small"><?php foreach ($kb as $a): ?><li><a href="<?= e($c->t('/kb/' . $a['id'])) ?>"><?= e($a['title']) ?></a></li><?php endforeach ?></ul></section><?php endif ?>
+  </aside>
+</div>

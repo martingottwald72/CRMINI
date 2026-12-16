@@ -6,14 +6,28 @@ namespace App\Authz;
 /** Katalog der Einzelrechte und Standard-Rollenvorlagen (siehe docs/berechtigungsmatrix.md). */
 final class Permissions
 {
-    public const RESOURCES = ['company', 'contact', 'lead', 'opportunity', 'activity'];
+    public const RESOURCES = ['company', 'contact', 'lead', 'opportunity', 'activity', 'quote', 'order', 'project',
+        'campaign', 'case', 'contract', 'product', 'kb'];
     public const ACTIONS = ['read', 'create', 'update', 'assign', 'merge', 'delete', 'export'];
-    public const ADMIN = ['users.admin', 'tenant.admin'];
+    public const ADMIN = ['users.admin', 'tenant.admin', 'marketing.admin', 'marketing.send', 'import.run', 'service.admin', 'workflow.admin', 'reports.read'];
     public const SCOPES = ['own' => 1, 'team' => 2, 'tenant' => 3];
 
     public const RESOURCE_LABELS = [
         'company' => 'Unternehmen', 'contact' => 'Kontakte', 'lead' => 'Leads',
         'opportunity' => 'Verkaufschancen', 'activity' => 'Aktivitäten',
+        'quote' => 'Angebote', 'order' => 'Aufträge', 'project' => 'Beratungsprojekte',
+        'campaign' => 'Kampagnen', 'case' => 'Tickets', 'contract' => 'Verträge', 'product' => 'Produkte', 'kb' => 'Wissensartikel',
+    ];
+
+    public const ADMIN_LABELS = [
+        'users.admin' => 'Nutzer, Einladungen, Rollen, Teams verwalten',
+        'tenant.admin' => 'Mandanteneinstellungen, Pipelines, Bereiche verwalten',
+        'marketing.admin' => 'Segmente, Vorlagen, Formulare, Lead-Scoring verwalten',
+        'marketing.send' => 'Kampagnen starten und E-Mails versenden',
+        'import.run' => 'Adressen importieren (CSV)',
+        'service.admin' => 'SLA-Richtlinien und Service-Einstellungen verwalten',
+        'workflow.admin' => 'Workflows (Automatisierung) verwalten',
+        'reports.read' => 'Auswertungen ansehen (im eigenen Sichtbereich)',
     ];
 
     /** @return array<string,string> alle gültigen Rechte => Bezeichnung */
@@ -25,9 +39,7 @@ final class Permissions
                 $out["$r.$a"] = self::RESOURCE_LABELS[$r] . ': ' . $a;
             }
         }
-        $out['users.admin'] = 'Nutzer, Einladungen, Rollen, Teams verwalten';
-        $out['tenant.admin'] = 'Mandanteneinstellungen, Pipelines verwalten';
-        return $out;
+        return $out + self::ADMIN_LABELS;
     }
 
     /** Standardrollen: role_key => [Name, [Recht => Scope]] */
@@ -42,18 +54,38 @@ final class Permissions
             }
             return $out;
         };
+        $only = static function (array $resources, array $byAction): array {
+            $out = [];
+            foreach ($resources as $r) {
+                foreach ($byAction as $action => $scope) {
+                    $out["$r.$action"] = $scope;
+                }
+            }
+            return $out;
+        };
+        $all = array_fill_keys(self::ADMIN, 'tenant');
         return [
             'admin' => ['Mandantenadministration', $crm([
                 'read' => 'tenant', 'create' => 'tenant', 'update' => 'tenant', 'assign' => 'tenant',
                 'merge' => 'tenant', 'delete' => 'tenant', 'export' => 'tenant',
-            ]) + ['users.admin' => 'tenant', 'tenant.admin' => 'tenant']],
+            ]) + $all],
             'teamlead' => ['Teamleitung', $crm([
                 'read' => 'team', 'create' => 'tenant', 'update' => 'team', 'assign' => 'team',
                 'merge' => 'team', 'delete' => 'own', 'export' => 'team',
-            ])],
+            ]) + ['product.read' => 'tenant', 'kb.read' => 'tenant', 'reports.read' => 'tenant', 'marketing.send' => 'tenant']],
             'consultant' => ['Beratung/Vertrieb', $crm([
                 'read' => 'team', 'create' => 'tenant', 'update' => 'own', 'assign' => 'own',
-            ])],
+            ]) + ['product.read' => 'tenant', 'kb.read' => 'tenant', 'reports.read' => 'tenant']],
+            'marketing' => ['Marketing', $only(['campaign', 'contact', 'lead', 'company'], [
+                'read' => 'tenant', 'create' => 'tenant', 'update' => 'tenant', 'assign' => 'tenant', 'merge' => 'tenant', 'export' => 'tenant',
+            ]) + $only(['opportunity', 'product', 'kb', 'activity'], ['read' => 'tenant']) + ['activity.create' => 'tenant', 'activity.update' => 'own',
+                'marketing.admin' => 'tenant', 'marketing.send' => 'tenant', 'import.run' => 'tenant', 'reports.read' => 'tenant']],
+            'service' => ['Kundenservice', $only(['case'], [
+                'read' => 'tenant', 'create' => 'tenant', 'update' => 'tenant', 'assign' => 'tenant', 'merge' => 'tenant', 'export' => 'team',
+            ]) + $only(['kb'], ['read' => 'tenant', 'create' => 'tenant', 'update' => 'tenant'])
+              + $only(['contact', 'company'], ['read' => 'tenant', 'create' => 'tenant', 'update' => 'team'])
+              + $only(['contract', 'product', 'project', 'order'], ['read' => 'tenant'])
+              + ['activity.read' => 'team', 'activity.create' => 'tenant', 'activity.update' => 'own', 'reports.read' => 'tenant']],
             'reader' => ['Lesen', $crm(['read' => 'tenant'])],
         ];
     }

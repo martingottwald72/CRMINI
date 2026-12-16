@@ -7,7 +7,7 @@
 
 ## Einzelrechte
 
-CRM-Ressourcen `company`, `contact`, `lead`, `opportunity`, `activity` × Aktionen `read`, `create`, `update`, `assign`, `merge`, `delete`, `export`. Scope je Recht: `own` (eigene/zugewiesene), `team` (eigene + Teams), `tenant` (gesamter Mandant). `create` ohne Scope.
+CRM-Ressourcen `company`, `contact`, `lead`, `opportunity`, `activity`, `quote`, `order`, `project` × Aktionen `read`, `create`, `update`, `assign`, `merge`, `delete`, `export`. Scope je Recht: `own` (eigene/zugewiesene), `team` (eigene + Teams), `tenant` (gesamter Mandant). `create` ohne Scope.
 Zusätzlich: `users.admin` (Konten, Einladungen, Rollen, Teams), `tenant.admin` (Pipelines, Felder, Branding, Workflows). **Konto-Administration und CRM-Datenzugriff sind getrennt.**
 
 ## Standardvorlagen
@@ -26,6 +26,8 @@ Zusätzlich: `users.admin` (Konten, Einladungen, Rollen, Teams), `tenant.admin` 
 
 **Explizit freigegebene Datensätze** (`record_shares`): Lesen und – falls die Rolle `update` mit irgendeinem Scope hat – Ändern.
 
+Sonderfälle: Auftrag anlegen braucht `order.create` **und** `project.create` sowie Lesezugriff auf die Chance. Folgechance braucht `opportunity.create` und Lesezugriff aufs Projekt. Meilensteine und Feedback laufen über `project.update`.
+
 ## Zusammenspiel
 
 - Mehrere Rollen: je Recht gilt der weiteste Scope (Vereinigung).
@@ -36,3 +38,18 @@ Zusätzlich: `users.admin` (Konten, Einladungen, Rollen, Teams), `tenant.admin` 
 ## Durchsetzung
 
 `Router` prüft das Routenrecht, `Authorizer::assertCan()` das Objekt, `Authorizer::scopeSql()` jede Liste, Suche, Zählung und jeden Export. Workflows prüfen beim Ausführen erneut.
+
+## Vollausbau (E-018)
+
+Neue Ressourcen im Scope-Modell: `campaign`, `case` (eigen = verantwortlich **oder zuständig**), `contract`, `product`, `kb`. Fachadministration: `marketing.admin` (Zielgruppen, Vorlagen, Formulare, Scoring), `marketing.send` (Kampagne starten), `import.run`, `service.admin` (SLA), `workflow.admin`, `reports.read`.
+
+| Rolle | Schwerpunkt |
+| --- | --- |
+| Mandantenadministration | alles (tenant) |
+| Teamleitung | CRM im Team, Kampagnen starten, Auswertungen |
+| Beratung/Vertrieb | Lesen im Team, eigene ändern, Auswertungen im Sichtbereich |
+| Marketing (neu) | Kampagnen, Kontakte, Leads, Unternehmen (tenant), Zielgruppen/Vorlagen/Formulare/Import, Versand |
+| Kundenservice (neu) | Tickets (tenant), Wissensdatenbank, Kontakte/Unternehmen anlegen, Verträge/Projekte lesen |
+| Lesen | alles lesen |
+
+API und App nutzen exakt dieselben Rechte; Berichte, Synchronisation (Tombstones bei Rechteverlust) und Workflows filtern über `Authorizer::scopeSql`.

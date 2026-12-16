@@ -30,6 +30,16 @@ final class Migrator
             // MariaDB: DDL beendet Transaktionen implizit → je Anweisung ausführen; SQLite: transaktional.
             $runner = function () use ($statements, $version): void {
                 foreach ($statements as $sql) {
+                    if ($sql instanceof \Closure) {
+                        $sql($this->db);                       // Datenmigration in PHP
+                        continue;
+                    }
+                    if (is_array($sql)) {                      // dialektspezifisch: ['mysql' => …, 'sqlite' => …]
+                        $sql = $sql[$this->db->driver] ?? null;
+                        if ($sql === null) {
+                            continue;
+                        }
+                    }
                     $this->db->pdo->exec($this->dialect($sql));
                 }
                 $this->db->run('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', [$version, utc_now()]);

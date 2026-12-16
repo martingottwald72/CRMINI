@@ -34,12 +34,13 @@ final class ActivityController
 
     public static function listSql(string $where): string
     {
-        return "SELECT a.*, u.name AS assignee_name, l.title AS lead_title, o.title AS opp_title, co.name AS company_name
+        return "SELECT a.*, u.name AS assignee_name, l.title AS lead_title, o.title AS opp_title, co.name AS company_name, pr.title AS project_title
                 FROM activities a
                 LEFT JOIN users u ON u.id = a.assignee_user_id
                 LEFT JOIN leads l ON l.tenant_id = a.tenant_id AND l.id = a.lead_id
                 LEFT JOIN opportunities o ON o.tenant_id = a.tenant_id AND o.id = a.opportunity_id
                 LEFT JOIN companies co ON co.tenant_id = a.tenant_id AND co.id = a.company_id
+                LEFT JOIN projects pr ON pr.tenant_id = a.tenant_id AND pr.id = a.project_id
                 WHERE $where";
     }
 
@@ -56,7 +57,7 @@ final class ActivityController
             return $c->redirect($this->back($c));
         }
         $refs = [];
-        foreach (['company_id' => 'company', 'contact_id' => 'contact', 'lead_id' => 'lead', 'opportunity_id' => 'opportunity'] as $col => $res) {
+        foreach (['company_id' => 'company', 'contact_id' => 'contact', 'lead_id' => 'lead', 'opportunity_id' => 'opportunity', 'project_id' => 'project'] as $col => $res) {
             $refs[$col] = Support::ref($c, $res, $c->req->input($col));
         }
         $assignee = $c->userId();

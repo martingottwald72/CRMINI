@@ -7,8 +7,8 @@ $taskList = function (array $rows, bool $showDone = true) use ($c): string {
     }
     $h = '<ul class="task-list">';
     foreach ($rows as $r) {
-        $ref = $r['opp_title'] ? ['/opportunities/' . $r['opportunity_id'], $r['opp_title']]
-            : ($r['lead_title'] ? ['/leads/' . $r['lead_id'], $r['lead_title']] : ($r['company_name'] ? ['/companies/' . $r['company_id'], $r['company_name']] : null));
+        $ref = $r['project_title'] ? ['/projects/' . $r['project_id'], $r['project_title']] : ($r['opp_title'] ? ['/opportunities/' . $r['opportunity_id'], $r['opp_title']]
+            : ($r['lead_title'] ? ['/leads/' . $r['lead_id'], $r['lead_title']] : ($r['company_name'] ? ['/companies/' . $r['company_id'], $r['company_name']] : null)));
         $over = $r['due_at'] && $r['due_at'] < utc_now();
         $h .= '<li><div>';
         $h .= '<div><strong>' . e($r['subject']) . '</strong></div><div class="meta">';
@@ -48,8 +48,15 @@ $taskList = function (array $rows, bool $showDone = true) use ($c): string {
     <h2 id="h-misc">Arbeitsvorrat</h2>
     <div class="kpis">
       <div class="kpi"><div class="value"><?= (int)$newLeads ?></div><div class="label"><a href="<?= e($c->t('/leads?status=new')) ?>">neue Leads</a></div></div>
+      <?php if ($myCases !== null): ?><div class="kpi"><div class="value"><?= (int)$myCases ?></div><div class="label"><a href="<?= e($c->t('/cases?view=mine')) ?>">meine offenen Tickets</a></div></div>
+      <div class="kpi"><div class="value<?= $breached ? ' overdue' : '' ?>"><?= (int)$breached ?></div><div class="label"><a href="<?= e($c->t('/cases?view=breached')) ?>">SLA verletzt</a></div></div><?php endif ?>
+      <?php if ($activeCampaigns !== null): ?><div class="kpi"><div class="value"><?= (int)$activeCampaigns ?></div><div class="label"><a href="<?= e($c->t('/campaigns')) ?>">aktive Kampagnen</a></div></div><?php endif ?>
+      <?php if ($renewals !== null): ?><div class="kpi"><div class="value"><?= (int)$renewals ?></div><div class="label"><a href="<?= e($c->t('/contracts?view=renewal')) ?>">Verlängerungen in 90 Tagen</a></div></div><?php endif ?>
       <?php if ($a->scope('activity', 'assign') > 0): ?><div class="kpi"><div class="value"><?= count($tasks['unassigned']) ?></div><div class="label"><a href="<?= e($c->t('/tasks?view=unassigned')) ?>">nicht zugewiesene Aufgaben</a></div></div><?php endif ?>
     </div>
+    <?php if ($ending): ?><h3 class="muted small">Projekte enden bald – ohne geplante Wiedervorlage</h3>
+      <ul class="task-list"><?php foreach ($ending as $p): ?><li><div><a href="<?= e($c->t('/projects/' . $p['id'])) ?>"><strong><?= e($p['title']) ?></strong></a><div class="meta">Ende <?= e(fmt_date($p['end_date'])) ?><?= $p['company_name'] ? ' · ' . e($p['company_name']) : '' ?></div></div></li><?php endforeach ?></ul>
+    <?php endif ?>
     <?php if ($tasks['unassigned']): ?><h3 class="muted small">Nicht zugewiesen</h3><?= $taskList(array_slice($tasks['unassigned'], 0, 5)) ?><?php endif ?>
   </section>
 </div>

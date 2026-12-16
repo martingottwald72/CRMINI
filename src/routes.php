@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use App\Admin\MembersController;
+use App\Api\ApiController;
 use App\Auth\AuthController;
 use App\Auth\InviteController;
 use App\Core\App;
@@ -12,8 +13,26 @@ use App\Crm\ContactController;
 use App\Crm\DashboardController;
 use App\Crm\LeadController;
 use App\Crm\OpportunityController;
+use App\Crm\OrderController;
+use App\Crm\ProjectController;
+use App\Crm\QuoteController;
 use App\Crm\SearchController;
 use App\Platform\PlatformController;
+use App\Web\CampaignController;
+use App\Web\CaseController;
+use App\Web\ContractController;
+use App\Web\DeviceController;
+use App\Web\ImportController;
+use App\Web\KbController;
+use App\Web\NotificationController;
+use App\Web\ProductController;
+use App\Web\PublicController;
+use App\Web\ReportController;
+use App\Web\SegmentController;
+use App\Web\SettingsController;
+use App\Web\TemplateController;
+use App\Web\WebFormController;
+use App\Web\WorkflowController;
 
 return static function (App $app): void {
     $pub = ['auth' => false];
@@ -52,6 +71,26 @@ return static function (App $app): void {
     $app->route('GET', "$t/pipeline", [OpportunityController::class, 'board'], ['perm' => 'opportunity.read']);
     $app->route('POST', "$t/opportunities/{id}/stage", [OpportunityController::class, 'stage'], ['perm' => 'opportunity.update']);
 
+    // Angebote, Aufträge, Beratungsprojekte, Kundenpflege
+    $app->route('GET', "$t/quotes", [QuoteController::class, 'index'], ['perm' => 'quote.read']);
+    $app->route('GET', "$t/quotes/new", [QuoteController::class, 'create'], ['perm' => 'quote.create']);
+    $app->route('POST', "$t/quotes", [QuoteController::class, 'store'], ['perm' => 'quote.create']);
+    $app->route('GET', "$t/quotes/{id}", [QuoteController::class, 'show'], ['perm' => 'quote.read']);
+    $app->route('POST', "$t/quotes/{id}/versions", [QuoteController::class, 'addVersion'], ['perm' => 'quote.update']);
+    $app->route('POST', "$t/quotes/{id}/status", [QuoteController::class, 'status'], ['perm' => 'quote.update']);
+    $app->route('POST', "$t/opportunities/{id}/order", [OrderController::class, 'fromOpportunity'], ['perm' => 'order.create']);
+    $app->route('GET', "$t/orders", [OrderController::class, 'index'], ['perm' => 'order.read']);
+    $app->route('GET', "$t/orders/{id}", [OrderController::class, 'show'], ['perm' => 'order.read']);
+    $app->route('POST', "$t/orders/{id}/status", [OrderController::class, 'status'], ['perm' => 'order.update']);
+    $app->route('GET', "$t/projects", [ProjectController::class, 'index'], ['perm' => 'project.read']);
+    $app->route('GET', "$t/projects/{id}", [ProjectController::class, 'show'], ['perm' => 'project.read']);
+    $app->route('GET', "$t/projects/{id}/edit", [ProjectController::class, 'edit'], ['perm' => 'project.update']);
+    $app->route('POST', "$t/projects/{id}", [ProjectController::class, 'update'], ['perm' => 'project.update']);
+    $app->route('POST', "$t/projects/{id}/milestones", [ProjectController::class, 'addMilestone'], ['perm' => 'project.update']);
+    $app->route('POST', "$t/projects/{id}/milestones/{mid}/done", [ProjectController::class, 'milestoneDone'], ['perm' => 'project.update']);
+    $app->route('POST', "$t/projects/{id}/feedback", [ProjectController::class, 'feedback'], ['perm' => 'project.update']);
+    $app->route('POST', "$t/projects/{id}/followup", [ProjectController::class, 'followUp'], ['perm' => 'opportunity.create']);
+
     $app->route('GET', "$t/tasks", [ActivityController::class, 'index'], ['perm' => 'activity.read']);
     $app->route('POST', "$t/activities", [ActivityController::class, 'store'], ['perm' => 'activity.create']);
     $app->route('POST', "$t/activities/{id}/done", [ActivityController::class, 'done'], ['perm' => 'activity.update']);
@@ -63,4 +102,92 @@ return static function (App $app): void {
     $app->route('POST', "$t/admin/invitations/{id}/reissue", [MembersController::class, 'reissue'], $adm);
     $app->route('POST', "$t/admin/members/{id}", [MembersController::class, 'update'], $adm);
     $app->route('POST', "$t/admin/teams", [MembersController::class, 'createTeam'], $adm);
+
+    // ---------- Vollausbau: Marketing, Vertrieb, Service, Automatisierung ----------
+    foreach (['campaigns' => [CampaignController::class, 'campaign'], 'cases' => [CaseController::class, 'case'],
+              'contracts' => [ContractController::class, 'contract'], 'kb' => [KbController::class, 'kb'], 'products' => [ProductController::class, 'product']] as $path => [$ctl, $res]) {
+        $app->route('GET', "$t/$path", [$ctl, 'index'], ['perm' => "$res.read"]);
+        $app->route('GET', "$t/$path/new", [$ctl, 'create'], ['perm' => "$res.create"]);
+        $app->route('POST', "$t/$path", [$ctl, 'store'], ['perm' => "$res.create"]);
+        if ($path !== 'products') {
+            $app->route('GET', "$t/$path/{id}", [$ctl, 'show'], ['perm' => "$res.read"]);
+        }
+        if ($path !== 'cases') {
+            $app->route('GET', "$t/$path/{id}/edit", [$ctl, 'edit'], ['perm' => "$res.update"]);
+        }
+        $app->route('POST', "$t/$path/{id}", [$ctl, 'update'], ['perm' => "$res.update"]);
+    }
+    $app->route('POST', "$t/campaigns/{id}/status", [CampaignController::class, 'status'], ['perm' => 'campaign.update']);
+    $app->route('POST', "$t/campaigns/{id}/steps", [CampaignController::class, 'addStep'], ['perm' => 'campaign.update']);
+    $app->route('POST', "$t/campaigns/{id}/steps/{sid}", [CampaignController::class, 'stepAction'], ['perm' => 'campaign.update']);
+    $app->route('POST', "$t/campaigns/{id}/enroll", [CampaignController::class, 'enroll'], ['perm' => 'campaign.update']);
+    $app->route('POST', "$t/campaigns/{id}/members/{mid}/status", [CampaignController::class, 'memberStatus'], ['perm' => 'campaign.update']);
+    $app->route('POST', "$t/campaigns/{id}/members/{mid}/convert", [CampaignController::class, 'memberConvert'], ['perm' => 'opportunity.create']);
+    $app->route('POST', "$t/cases/{id}/messages", [CaseController::class, 'message'], ['perm' => 'case.update']);
+    $app->route('POST', "$t/cases/{id}/status", [CaseController::class, 'status'], ['perm' => 'case.update']);
+    $app->route('POST', "$t/contracts/{id}/cancel", [ContractController::class, 'cancel'], ['perm' => 'contract.update']);
+    $app->route('POST', "$t/kb/{id}/vote", [KbController::class, 'vote'], ['perm' => 'kb.read']);
+
+    $mk = ['perm' => 'marketing.admin'];
+    foreach (['segments' => SegmentController::class, 'templates' => TemplateController::class, 'forms' => WebFormController::class] as $path => $ctl) {
+        $app->route('GET', "$t/$path", [$ctl, 'index'], $mk);
+        $app->route('GET', "$t/$path/new", [$ctl, 'create'], $mk);
+        $app->route('POST', "$t/$path", [$ctl, 'store'], $mk);
+        $app->route('GET', "$t/$path/{id}", [$ctl, 'edit'], $mk);
+        $app->route('POST', "$t/$path/{id}", [$ctl, 'update'], $mk);
+    }
+    $app->route('GET', "$t/import", [ImportController::class, 'form'], ['perm' => 'import.run']);
+    $app->route('POST', "$t/import", [ImportController::class, 'run'], ['perm' => 'import.run']);
+
+    $wf = ['perm' => 'workflow.admin'];
+    $app->route('GET', "$t/workflows", [WorkflowController::class, 'index'], $wf);
+    $app->route('GET', "$t/workflows/new", [WorkflowController::class, 'create'], $wf);
+    $app->route('POST', "$t/workflows", [WorkflowController::class, 'store'], $wf);
+    $app->route('GET', "$t/workflows/{id}", [WorkflowController::class, 'edit'], $wf);
+    $app->route('POST', "$t/workflows/{id}", [WorkflowController::class, 'update'], $wf);
+    $app->route('POST', "$t/workflows/{id}/preview", [WorkflowController::class, 'preview'], $wf);
+
+    $app->route('GET', "$t/reports", [ReportController::class, 'index'], ['perm' => 'reports.read']);
+    $app->route('GET', "$t/reports/export", [ReportController::class, 'export'], ['perm' => 'reports.read']);
+    $app->route('GET', "$t/settings", [SettingsController::class, 'index']);
+    $app->route('POST', "$t/settings", [SettingsController::class, 'save']);
+    $app->route('GET', "$t/notifications", [NotificationController::class, 'index']);
+    $app->route('POST', "$t/notifications/read", [NotificationController::class, 'read']);
+    $app->route('GET', "$t/devices", [DeviceController::class, 'index']);
+    $app->route('POST', "$t/devices/{id}/revoke", [DeviceController::class, 'revoke']);
+    $app->route('POST', "$t/contacts/{id}/consent", [ContactController::class, 'consent'], ['perm' => 'contact.update']);
+    $app->route('POST', "$t/tags", [\App\Web\TagController::class, 'store']);
+
+    // ---------- Öffentliche Seiten (tokenbasiert) ----------
+    $app->route('GET', '/datenschutz', [PublicController::class, 'privacy'], $pub);
+    $app->route('GET', '/f/confirm/{token}', [PublicController::class, 'formConfirmShow'], $pub);
+    $app->route('POST', '/f/confirm/{token}', [PublicController::class, 'formConfirm'], $pub);
+    $app->route('GET', '/f/{token}', [PublicController::class, 'formShow'], $pub);
+    $app->route('POST', '/f/{token}', [PublicController::class, 'formSubmit'], $pub);
+    $app->route('GET', '/r/{token}/{n}', [PublicController::class, 'click'], $pub);
+    $app->route('GET', '/u/{token}', [PublicController::class, 'unsubscribeShow'], $pub);
+    $app->route('POST', '/u/{token}', [PublicController::class, 'unsubscribe'], $pub);
+    $app->route('GET', '/s/{token}', [PublicController::class, 'surveyShow'], $pub);
+    $app->route('POST', '/s/{token}', [PublicController::class, 'surveyAnswer'], $pub);
+
+    // ---------- JSON-API v1 (native App, Integrationen) ----------
+    $api = ['api' => true];
+    $app->route('POST', '/api/v1/auth/token', [ApiController::class, 'token'], $api + ['auth' => false]);
+    $app->route('DELETE', '/api/v1/auth/token', [ApiController::class, 'revoke'], $api);
+    $app->route('GET', '/api/v1/me', [ApiController::class, 'me'], $api);
+    $app->route('GET', '/api/v1/meta', [ApiController::class, 'meta'], $api);
+    $app->route('GET', '/api/v1/sync', [ApiController::class, 'syncPull'], $api);
+    $app->route('POST', '/api/v1/sync', [ApiController::class, 'syncPush'], $api);
+    $app->route('GET', '/api/v1/reports/{name}', [ApiController::class, 'report'], $api);
+    $app->route('POST', '/api/v1/cases/{uuid}/reply', [ApiController::class, 'caseReply'], $api);
+    $app->route('POST', '/api/v1/campaigns/{uuid}/enroll', [ApiController::class, 'campaignEnroll'], $api);
+    $app->route('POST', '/api/v1/campaigns/{uuid}/activate', [ApiController::class, 'campaignActivate'], $api);
+    $app->route('GET', '/api/v1/campaigns/{uuid}/stats', [ApiController::class, 'campaignStats'], $api);
+    $app->route('POST', '/api/v1/leads/{uuid}/convert', [ApiController::class, 'leadConvert'], $api);
+    $app->route('POST', '/api/v1/inbound/{tenant}/{secret}', [ApiController::class, 'inbound'], $api + ['auth' => false]);
+    $app->route('GET', '/api/v1/{resource}', [ApiController::class, 'list'], $api);
+    $app->route('POST', '/api/v1/{resource}', [ApiController::class, 'write'], $api);
+    $app->route('GET', '/api/v1/{resource}/{uuid}', [ApiController::class, 'get'], $api);
+    $app->route('PATCH', '/api/v1/{resource}/{uuid}', [ApiController::class, 'write'], $api);
+    $app->route('DELETE', '/api/v1/{resource}/{uuid}', [ApiController::class, 'write'], $api);
 };

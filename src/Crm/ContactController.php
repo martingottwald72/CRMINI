@@ -37,6 +37,7 @@ final class ContactController
             $now = utc_now();
             $id = $c->db()->insert('contacts', $data + ['tenant_id' => $c->tenantId(), 'created_at' => $now, 'updated_at' => $now]);
             Support::audit($c, 'contact.created', 'contact', $id);
+            \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'contact.created', 'contact', $id);
             $c->flash('success', 'Kontakt angelegt.');
             return $c->redirect($c->t("/contacts/$id"));
         }, fn($err) => $this->create($c, $c->req->post, $err));
@@ -95,6 +96,33 @@ final class ContactController
             'email' => Support::optionalEmail($c->req->input('email')), 'phone' => Support::str($c, 'phone', 60),
             'position' => Support::str($c, 'position', 120),
             'company_id' => Support::ref($c, 'company', $c->req->input('company_id')),
+            'city' => Support::str($c, 'city', 120), 'source' => Support::str($c, 'source', 80),
+            'lifecycle_stage' => in_array($c->req->input('lifecycle_stage'), \App\Sync\Registry::ENUMS['contact.lifecycle_stage'], true) ? $c->req->input('lifecycle_stage') : 'lead',
+            'do_not_contact' => (int)!empty($c->req->post['do_not_contact']),
         ];
+    }
+
+    /** Werbeeinwilligung erfassen/widerrufen – immer mit Herkunft (Nachweispflicht). */
+    public function consent(Ctx $c): Response
+    {
+        $row = $c->authz()->find('contact', $c->id(), 'update');
+        $status = $c->req->input('status');
+        $source = $c->req->input('source');
+        if (!in_array($status, ['granted', 'revoked'], true) || ($status === 'granted' && $source === '')) {
+            $c->flash('error', 'Bitte Status und – bei Erteilung – die Herkunft der Einwilligung angeben.');
+            return $c->redirect($c->t('/contacts/' . $row['id']));
+        }
+        if ($status === 'granted' && !$row['email']) {
+            $c->flash('error', 'Ohne E-Mail-Adresse kann keine Werbeeinwilligung erfasst werden.');
+            return $c->redirect($c->t('/contacts/' . $row['id']));
+        }
+        $ok = \App\Marketing\Consent::set($c->db(), $c->tenantId(), (int)$row['id'], null, $status, $source ?: 'manuell widerrufen', $c->userId());
+        Support::audit($c, 'contact.consent', 'contact', (int)$row['id'], ['status' => $status, 'applied' => $ok]);
+        if (!$ok) {
+            $c->flash('error', 'Die Adresse hat sich von Werbung abgemeldet. Eine neue Einwilligung gilt erst, wenn die Person sie selbst per Double-Opt-In bestätigt.');
+            return $c->redirect($c->t('/contacts/' . $row['id']));
+        }
+        $c->flash('success', $status === 'granted' ? 'Einwilligung erfasst.' : 'Einwilligung widerrufen.');
+        return $c->redirect($c->t('/contacts/' . $row['id']));
     }
 }

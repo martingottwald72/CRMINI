@@ -35,3 +35,38 @@ Releases in `releases/<version>/`, Webroot enthält nur einen Bootstrap, der `cu
 
 ## E-008 · 30.11.2026 · angenommen · Workflows erst ereignisbasiert
 Ereignisregeln laufen synchron nach der auslösenden Transaktion (kein Cron nötig). Zeitregeln bleiben pausiert, bis ein Cronjob gebucht und bestätigt ist (Heartbeat sichtbar im Betreiberbereich).
+
+## E-009 · 30.11.2026 · angenommen · Nachträgliche Fremdschlüssel nur in MariaDB
+SQLite kann zusammengesetzte Fremdschlüssel nicht per `ALTER TABLE` ergänzen. Neue Spalten an bestehenden Tabellen (`activities.project_id`, `opportunities.source_project_id`) erhalten den FK `(tenant_id, x_id)` daher nur in MariaDB (Produktion); in SQLite (nur Entwicklung) sichert `Support::ref` die Zugehörigkeit, Tests prüfen die Ablehnung fremder IDs. Neue Tabellen haben ihre FKs in beiden Datenbanken. Der Migrator unterstützt dafür dialektspezifische Anweisungen und PHP-Datenmigrationen.
+
+## E-010 · 30.11.2026 · angenommen · Auftrag erzeugt Projekt automatisch
+Jeder Auftrag ist in diesem CRM ein Beratungsauftrag. Auftrag, Projekt und Übergabeaufgaben entstehen deshalb in einer Transaktion; das spart einen Schritt und verhindert Aufträge ohne Projekt. Die Annahme eines Angebots setzt die Chance automatisch auf „Gewonnen“ (Entscheidung Martin, 30.11.2026) – in derselben Transaktion, nur wenn die Chance offen ist und die Person sie ändern darf; verlorene Chancen bleiben unverändert. Nummernkreise `A-JJJJ-NNN` (Angebote) und `AU-JJJJ-NNN` (Aufträge) sind bestätigt.
+
+## E-011 · 16.12.2026 · angenommen · Vollausbau auf Branch `crm-vollausbau`
+Auftrag Martin: CRMini wird zum vollständigen CRM (Kampagne → Vertragsabschluss → Kundenpflege) mit Web- und Apple-App. Entwicklung auf eigenem Branch auf Basis von Etappe 4.1 (PR #1). `main` bleibt bis zur Abnahme unverändert.
+
+## E-012 · 16.12.2026 · angenommen · Ereignisbus + Workflow-Engine
+Fachereignisse (`lead.created`, `opportunity.won`, `case.sla_breached` …) aus Web, API, Import, Formular und Cronjob laufen über `App\Workflow\Events`. Reihenfolge: eingebaute Reaktionen (Scoring, Lebenszyklus, Kampagnen-Konversion) → konfigurierbare Regeln. Positivliste `App\Workflow\Catalog`, Idempotenz über `workflow_runs(rule, event_key)` und `workflow_queue(rule, event_key, action_index)`, Kettentiefe ≤ 3, max. 20 Aktionen. Verzögerte und zeitgesteuerte Aktionen über `bin/console tick` (Cronjob). Ersetzt die Versionsverwaltung aus dem Konzept durch Version + Laufprotokoll je Regel (einfacher, gleiche Nachvollziehbarkeit).
+
+## E-013 · 16.12.2026 · angenommen · Synchronisation über Änderungsprotokoll per Trigger
+| Kriterium | Trigger → `change_log` | `updated_at`-Cursor | Ereignisse im Code |
+| --- | --- | --- | --- |
+| Vollständigkeit | jede Schreiboperation, auch Roh-SQL/Workflows | Lücken bei gleicher Sekunde, Löschungen unsichtbar | nur wo daran gedacht wurde |
+| Löschungen/Rechteentzug | Tombstone über Sichtbarkeitsprüfung | nein | teilweise |
+| Aufwand | eine Migration | gering | hoch, fehleranfällig |
+**Entscheidung:** Trigger (SQLite + MariaDB), Pull mit Sichtbarkeitsprüfung je Datensatz, Push mit Client-UUID, `mutation_id`-Idempotenz und optimistischer Sperre (`base_version`). Konflikte entscheidet die Person (kein stilles Überschreiben). **Risiko:** ALL-INKL-MariaDB muss `CREATE TRIGGER` erlauben (bei aktivem Binlog ggf. `log_bin_trust_function_creators`) → Prüfpunkt vor Release; Rückfallebene: Protokolleintrag in `Db::insert/update` (dokumentiert, nicht umgesetzt).
+
+## E-014 · 16.12.2026 · angenommen · Geräte-Token für die App
+Bearer-Token je Gerät und Mitgliedschaft (SHA-256 gespeichert, 180 Tage, widerrufbar unter „Apps & Geräte“), Ratenbegrenzung über bestehende Anmeldeprüfung. Keine Sitzungscookies für `/api/`, daher keine CSRF-Prüfung dort. Rechte werden je Anfrage aus der Mitgliedschaft berechnet.
+
+## E-015 · 16.12.2026 · angenommen · Native Apple-App mit SwiftUI + SwiftData, ohne Fremdabhängigkeiten
+Eine Multiplattform-App (iOS 17, iPadOS 17, macOS 14) nach Human Interface Guidelines: NavigationSplitView, SF Symbols, Systemfarben/Dark Mode, Dynamic Type, VoiceOver-Beschriftungen, Tastaturkurzbefehle, Kontextmenüs, Wischaktionen, Einstellungen-Fenster (macOS), Schlüsselbund, App Sandbox (macOS), Privacy Manifest, App Transport Security (nur HTTPS, lokale Netze für Entwicklung). Kernlogik im Swift-Paket `CRMiniKit` (testbar ohne UI). Xcode-Projekt per Generator (`apple/tools/make_xcodeproj.py`), Build und Tests in GitHub Actions auf macOS.
+
+## E-016 · 16.12.2026 · angenommen · Werbe-E-Mails nur mit nachweisbarer Einwilligung
+Versand über Warteschlange (`outbound_messages`). Werbung nur bei `email_consent = granted` und ohne Sperrvermerk; Abmeldung (Sperrliste + Widerruf) über Link in jeder Werbe-Mail (Bestätigung per POST, nicht per GET). Einwilligungen aus Import nur mit angegebener Herkunft; Webformulare mit Double-Opt-In; jede Änderung im `consent_log`. Service-Mails (Ticket-Antworten, Umfragen, Opt-In-Bestätigungen) sind transaktional. Testmandant versendet nie.
+
+## E-017 · 16.12.2026 · angenommen · Kein Öffnungs-Tracking
+Kein Zählpixel. Gemessen werden Klicks (Weiterleitung nur auf Links aus der jeweiligen Nachricht – kein offener Redirect; je Mandant abschaltbar) und Reaktionen. Begründung: Datenschutz (Einwilligungspflicht für Tracking), geringe Aussagekraft durch Mail-Privatsphäre-Funktionen.
+
+## E-018 · 16.12.2026 · angenommen · Neue Rollen „Marketing“ und „Kundenservice“, Rechte für neue Ressourcen
+Ressourcen `campaign`, `case`, `contract`, `product`, `kb` nutzen das bestehende Scope-Modell (own/team/tenant); bei Tickets zählt „eigen“ auch für die zuständige Person. Fachadministration getrennt: `marketing.admin`, `marketing.send`, `import.run`, `service.admin`, `workflow.admin`, `reports.read`. Auswertungen und Synchronisation verwenden denselben Sichtbereich. Bestehende Mandanten erhalten Rechte und Rollen per Migration (nur Systemrollen).

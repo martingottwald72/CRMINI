@@ -43,8 +43,57 @@ final class Provisioner
                     'position' => $i + 1, 'probability' => $prob, 'kind' => $kind,
                 ]);
             }
+            self::seedServiceDefaults($db, $tid);
             return $tid;
         });
+    }
+
+    /**
+     * Standardkonfiguration für Marketing/Service/Automatisierung (idempotent):
+     * SLA je Priorität, Bereiche, Lead-Scoring, Vorlagen und Beispiel-Workflows.
+     */
+    public static function seedServiceDefaults(Db $db, int $tid): void
+    {
+        $now = utc_now();
+        $ts = ['created_at' => $now, 'updated_at' => $now];
+        foreach (['urgent' => ['Dringend', 60, 480], 'high' => ['Hoch', 240, 1440], 'normal' => ['Normal', 480, 4320], 'low' => ['Niedrig', 1440, 10080]] as $prio => [$name, $first, $res]) {
+            if (!$db->value('SELECT 1 FROM sla_policies WHERE tenant_id = ? AND priority = ?', [$tid, $prio])) {
+                $db->insert('sla_policies', ['tenant_id' => $tid, 'name' => $name, 'priority' => $prio, 'first_response_minutes' => $first, 'resolution_minutes' => $res] + $ts);
+            }
+        }
+        if (!$db->value('SELECT 1 FROM areas WHERE tenant_id = ?', [$tid])) {
+            foreach ([['Vertrieb', 'sales', 'angebot, preis, kaufen, anfrage, beratung, interesse, kosten'],
+                      ['Kundenservice', 'service', 'problem, fehler, reklamation, defekt, hilfe, support, störung, rechnung'],
+                      ['Allgemein', 'both', '']] as $i => [$name, $kind, $kw]) {
+                $db->insert('areas', ['tenant_id' => $tid, 'name' => $name, 'kind' => $kind, 'keywords' => $kw, 'position' => $i + 1] + $ts);
+            }
+        }
+        if (!$db->value('SELECT 1 FROM scoring_rules WHERE tenant_id = ?', [$tid])) {
+            foreach ([['lead', 'email', 'not_empty', null, 10], ['lead', 'phone', 'not_empty', null, 5], ['lead', 'priority', 'eq', 'high', 15],
+                      ['lead', 'source', 'eq', 'Empfehlung', 20], ['contact', 'position', 'contains', 'Geschäftsführ', 15]] as [$ent, $f, $op, $v, $pts]) {
+                $db->insert('scoring_rules', ['tenant_id' => $tid, 'entity' => $ent, 'field' => $f, 'op' => $op, 'value' => $v, 'points' => $pts] + $ts);
+            }
+        }
+        if (!$db->value('SELECT 1 FROM message_templates WHERE tenant_id = ?', [$tid])) {
+            $db->insert('message_templates', ['tenant_id' => $tid, 'name' => 'Einladung Info-Webinar', 'channel' => 'email',
+                'subject' => 'Einladung: unser kostenloses Info-Webinar',
+                'body' => "Guten Tag {{first_name}} {{last_name}},\n\nwir laden Sie herzlich zu unserem Info-Webinar ein.\nAlle Details: https://example.com/webinar\n\nViele Grüße\n{{tenant}}"] + $ts);
+            $db->insert('message_templates', ['tenant_id' => $tid, 'name' => 'Nachfassen', 'channel' => 'email',
+                'subject' => 'Kurze Rückfrage',
+                'body' => "Guten Tag {{first_name}} {{last_name}},\n\nhaben Sie Fragen zu unserem Angebot? Antworten Sie einfach auf diese Nachricht.\n\nViele Grüße\n{{tenant}}"] + $ts);
+        }
+        if (!$db->value('SELECT 1 FROM workflow_rules WHERE tenant_id = ?', [$tid])) {
+            $rule = static fn(string $name, string $trigger, array $conds, array $actions) => $db->insert('workflow_rules', [
+                'tenant_id' => $tid, 'name' => $name, 'trigger_event' => $trigger, 'match_mode' => 'all',
+                'conditions' => json_encode($conds, JSON_UNESCAPED_UNICODE), 'actions' => json_encode($actions, JSON_UNESCAPED_UNICODE),
+                'is_active' => 1, 'priority' => 100] + $ts);
+            $rule('Neuer Lead → qualifizieren', 'lead.created', [], [['type' => 'create_task', 'subject' => 'Lead qualifizieren: {{title}}', 'due_days' => 2, 'assignee' => 'owner']]);
+            $rule('Chance gewonnen → Übergabe', 'opportunity.won', [], [['type' => 'create_task', 'subject' => 'Projektübergabe vorbereiten: {{title}}', 'due_days' => 1, 'assignee' => 'owner']]);
+            $rule('Dringendes Ticket → Hinweis', 'case.created', [['field' => 'priority', 'op' => 'eq', 'value' => 'urgent']], [['type' => 'notify', 'to' => 'assignee', 'text' => 'Dringendes Ticket {{number}}: {{subject}}']]);
+            $rule('SLA verletzt → Teamleitung informieren', 'case.sla_breached', [], [['type' => 'notify', 'to' => 'owner', 'text' => 'SLA überschritten: {{number}} {{subject}}']]);
+            $rule('Vertragsverlängerung fällig → Termin', 'contract.renewal_due', [], [['type' => 'create_task', 'subject' => 'Verlängerungsgespräch: {{title}}', 'due_days' => 7, 'assignee' => 'owner']]);
+            $rule('Unzufriedener Kunde → Rückruf', 'survey.answered', [['field' => 'type', 'op' => 'eq', 'value' => 'nps'], ['field' => 'score', 'op' => 'lt', 'value' => '7']], [['type' => 'create_task', 'subject' => 'Rückruf: kritische Bewertung ({{score}})', 'due_days' => 1, 'assignee' => 'owner', 'priority' => 'high']]);
+        }
     }
 
     public function roleId(int $tenantId, string $key): int

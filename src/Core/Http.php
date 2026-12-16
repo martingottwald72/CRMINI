@@ -12,12 +12,29 @@ final class Request
         public readonly array $post = [],
         public readonly string $ip = '127.0.0.1',
         public readonly bool $https = false,
+        public readonly array $headers = [],
+        public readonly string $body = '',
+        public readonly array $files = [],
     ) {
     }
 
     public static function fromGlobals(): self
     {
         $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+        $headers = [];
+        foreach ($_SERVER as $k => $v) {
+            if (str_starts_with($k, 'HTTP_')) {
+                $headers[strtolower(str_replace('_', '-', substr($k, 5)))] = (string)$v;
+            }
+        }
+        if (!isset($headers['authorization']) && !empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION'])) {
+            $headers['authorization'] = (string)$_SERVER['REDIRECT_HTTP_AUTHORIZATION'];
+        }
+        if (isset($_SERVER['CONTENT_TYPE'])) {
+            $headers['content-type'] = (string)$_SERVER['CONTENT_TYPE'];
+        }
+        $isApi = str_starts_with($path, '/api/');
+        $body = $isApi ? (string)file_get_contents('php://input', false, null, 0, 5_000_000) : '';
         return new self(
             strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET'),
             '/' . trim(rawurldecode($path), '/'),
@@ -25,7 +42,22 @@ final class Request
             $_POST,
             $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0',
             (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+            $headers,
+            $body,
+            $_FILES,
         );
+    }
+
+    public function header(string $name): string
+    {
+        return $this->headers[strtolower($name)] ?? '';
+    }
+
+    /** JSON-Body (API). Ungültiges JSON → leeres Array. */
+    public function json(): array
+    {
+        $d = json_decode($this->body, true);
+        return is_array($d) ? $d : [];
     }
 
     public function input(string $key, string $default = ''): string
