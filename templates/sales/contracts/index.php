@@ -1,7 +1,7 @@
 <?php use App\Sales\Contracts;
 $tabs = ['active' => 'Laufend', 'renewal' => 'Verlängerung in 120 Tagen', 'ended' => 'Beendet', 'all' => 'Alle']; ?>
 <?= $view->partial('partials/page-header', ['title' => 'Verträge', 'sub' => 'Wiederkehrender Umsatz (MRR) in dieser Ansicht: ' . e(fmt_money($mrr)),
-    'actions' => $c->authz()->has('contract.create') ? '<a class="btn btn-primary" href="' . e($c->t('/contracts/new')) . '">Neuer Vertrag</a>' : '']) ?>
+    'actions' => ($c->authz()->has('contract.create') ? '<a class="btn btn-primary" href="' . e($c->t('/contracts/new')) . '">Neuer Vertrag</a>' : '') . ($c->authz()->has('contract.export') ? '<a class="btn" href="' . e($c->t('/export/contracts')) . '">CSV-Export</a>' : '')]) ?>
 <div class="filters"><nav class="segmented" aria-label="Ansicht"><?php foreach ($tabs as $k => $l): ?><a href="?view=<?= e($k) ?>"<?= $tab === $k ? ' aria-current="true"' : '' ?>><?= e($l) ?></a><?php endforeach ?></nav></div>
 <?php if (!$rows): ?><div class="card"><?= $view->partial('partials/empty', ['heading' => 'Keine Verträge in dieser Ansicht', 'text' => 'Verträge entstehen aus Aufträgen oder werden direkt angelegt.', 'href' => null, 'label' => '']) ?></div>
 <?php else: ?><div class="table-wrap"><table class="data"><thead><tr><th scope="col">Vertrag</th><th scope="col">Status</th><th scope="col" class="num">Wert</th><th scope="col">Laufzeit bis</th><th scope="col" class="hide-sm">Kündigung bis</th></tr></thead><tbody>

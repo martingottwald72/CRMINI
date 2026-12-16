@@ -92,10 +92,26 @@ final class Support
     {
         $canAssign = $existing ? $c->authz()->can($resource, 'assign', $existing) : $c->authz()->scope($resource, 'assign') > 0;
         if ($canAssign && isset($c->req->post['owner_user_id'])) {
-            return [
-                'owner_user_id' => self::member($c, $c->req->input('owner_user_id')),
-                'team_id' => self::team($c, $c->req->input('team_id')),
-            ];
+            $owner = self::member($c, $c->req->input('owner_user_id'));
+            $team = self::team($c, $c->req->input('team_id'));
+            // Zuweisen mit Team-Sichtbereich nur innerhalb der eigenen Teams – sonst ließe sich der eigene Sichtbereich
+            // über eine fremde verantwortliche Person (z. B. für die automatische Kampagnenaufnahme) ausweiten.
+            $level = $c->authz()->scope($resource, 'assign');
+            if ($level < \App\Authz\Permissions::SCOPES['tenant']) {
+                $mine = $c->authz()->teamIds();
+                if ($team !== null && !in_array($team, $mine, true)) {
+                    throw new HttpException(422, 'Zuweisen ist nur an eigene Teams möglich.');
+                }
+                if ($owner !== null && $owner !== $c->userId()) {
+                    $inTeam = $mine && $c->db()->value(
+                        'SELECT 1 FROM team_members tm JOIN memberships m ON m.tenant_id = tm.tenant_id AND m.id = tm.membership_id
+                         WHERE tm.tenant_id = ? AND m.user_id = ? AND tm.team_id IN (' . \App\Core\Db::placeholders(count($mine)) . ')', [$c->tenantId(), $owner, ...$mine]);
+                    if (!$inTeam) {
+                        throw new HttpException(422, 'Verantwortlich kann nur eine Person aus den eigenen Teams sein.');
+                    }
+                }
+            }
+            return ['owner_user_id' => $owner, 'team_id' => $team];
         }
         return $existing
             ? ['owner_user_id' => $existing['owner_user_id'], 'team_id' => $existing['team_id']]

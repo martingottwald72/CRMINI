@@ -101,6 +101,39 @@ final class ActivityController
     }
 
     /** Rücksprung nur auf Pfade im eigenen Mandanten (kein Open Redirect). */
+    /**
+     * Einzelne E-Mail aus dem CRM an einen Kontakt oder Lead (persönliche Geschäftskorrespondenz, keine Werbung):
+     * Versand über die Warteschlange, Eintrag im Verlauf. Sperrvermerk und Widerruf werden beachtet.
+     */
+    public function mail(Ctx $c): Response
+    {
+        $kind = $c->params['kind'] === 'lead' ? 'lead' : 'contact';
+        $row = $c->authz()->find($kind, $c->id());
+        $back = $c->t('/' . $kind . 's/' . $row['id']);
+        $subject = trim($c->req->input('subject'));
+        $body = trim($c->req->input('body'));
+        if ($subject === '' || $body === '' || mb_strlen($subject) > 190 || mb_strlen($body) > 20000) {
+            $c->flash('error', 'Bitte Betreff und Text angeben.');
+            return $c->redirect($back);
+        }
+        if (!$row['email'] || !empty($row['do_not_contact']) || !empty($row['anonymized_at'])) {
+            $c->flash('error', 'An diese Person kann keine E-Mail gesendet werden (keine Adresse oder Sperrvermerk).');
+            return $c->redirect($back);
+        }
+        $tid = $c->tenantId();
+        $status = \App\Marketing\Messages::queue($c->db(), $tid, ['to_email' => (string)$row['email'], 'subject' => $subject, 'body' => $body,
+            $kind . '_id' => (int)$row['id']], false);
+        $now = utc_now();
+        $c->db()->insert('activities', [
+            'tenant_id' => $tid, 'type' => 'email', 'subject' => mb_substr('E-Mail: ' . $subject, 0, 190), 'body' => $body,
+            $kind . '_id' => (int)$row['id'], 'company_id' => $row['company_id'] ?? null, 'done_at' => $now,
+            'owner_user_id' => $c->userId(), 'team_id' => Support::defaultTeam($c), 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        Support::audit($c, 'mail.sent', $kind, (int)$row['id']);
+        $c->flash($status === 'in Warteschlange' ? 'success' : 'error', $status === 'in Warteschlange' ? 'E-Mail wird versendet.' : 'E-Mail nicht versendet (' . $status . ').');
+        return $c->redirect($back);
+    }
+
     private function back(Ctx $c): string
     {
         $b = $c->req->input('back');

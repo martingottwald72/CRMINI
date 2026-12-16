@@ -211,7 +211,7 @@ final class Engine
                         default => [],
                     };
                     if ($resource === 'campaign_member') {
-                        Campaigns::setStatus($this->db, $tid, (int)$record['id'], (string)$a['value'], true);
+                        Campaigns::changeStatus($this->db, $tid, (int)$record['id'], (string)$a['value']);
                         return 'Status gesetzt';
                     }
                     if (!in_array($a['value'], $allowedTo, true)) {

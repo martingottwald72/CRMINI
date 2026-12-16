@@ -2,7 +2,7 @@
 <?= $view->partial('partials/page-header', ['title' => $title, 'crumb' => [$c->t('/contacts'), 'Kontakte'],
     'sub' => e($row['position'] ?? '') . ($company ? ' · <a href="' . e($c->t('/companies/' . $company['id'])) . '">' . e($company['name']) . '</a>' : ''), 'actions' => $actions]) ?>
 <div class="detail">
-  <div><?= $view->partial('partials/timeline', compact('c', 'timeline', 'refs', 'members')) ?></div>
+  <div><?= $view->partial('partials/mail-form', ['c' => $c, 'row' => $row, 'kind' => 'contact']) ?><?= $view->partial('partials/timeline', compact('c', 'timeline', 'refs', 'members')) ?></div>
   <aside class="card" aria-labelledby="h-props">
     <h2 id="h-props">Kontaktdaten</h2>
     <dl class="props">

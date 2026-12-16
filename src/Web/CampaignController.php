@@ -34,7 +34,7 @@ final class CampaignController
 
     public function create(Ctx $c, array $row = [], ?string $error = null): Response
     {
-        return $c->render('marketing/campaigns/form', $this->formVars($c, 'Neue Kampagne', $row + ['type' => 'email', 'status' => 'planned', 'currency' => 'EUR'], $error, true));
+        return $c->render('marketing/campaigns/form', $this->formVars($c, 'Neue Kampagne', $row + ['type' => 'email', 'status' => 'planned', 'currency' => 'EUR'], $error, true), $error ? 422 : 200);
     }
 
     public function store(Ctx $c): Response
@@ -244,13 +244,11 @@ final class CampaignController
         if (!in_array($to, Campaigns::MANUAL_STATUS, true)) {
             throw new HttpException(422, 'Ungültiger Status.');
         }
-        if ($to === 'registered' && !in_array($m['status'], ['registered', 'attended'], true)) {
-            $to = Campaigns::register($c->db(), $c->tenantId(), $mid, $c->userId());   // Kapazität gilt auch bei manueller Anmeldung
-        } else {
-            Campaigns::setStatus($c->db(), $c->tenantId(), $mid, $to, true, $c->userId());
-        }
-        $promoted = in_array($m['status'], ['registered', 'attended'], true) && !in_array($to, ['registered', 'attended'], true)
-            ? Campaigns::promoteWaitlist($c->db(), $c->tenantId(), (int)$camp['id'], $c->userId()) : 0;
+        $wasSeat = in_array($m['status'], ['registered', 'attended'], true);
+        $to = Campaigns::changeStatus($c->db(), $c->tenantId(), $mid, $to, $c->userId());
+        $promoted = $wasSeat && !in_array($to, ['registered', 'attended'], true)
+            ? (int)$c->db()->value("SELECT COUNT(*) FROM campaign_events WHERE tenant_id = ? AND type = 'waitlist_promoted' AND created_at >= ? AND member_id IN (SELECT id FROM campaign_members WHERE tenant_id = ? AND campaign_id = ?)",
+                [$c->tenantId(), gmdate('Y-m-d H:i:s', time() - 5), $c->tenantId(), $camp['id']]) : 0;
         $c->flash('success', 'Status: ' . Campaigns::MEMBER_STATUS[$to] . '.' . ($to === 'waitlisted' && $c->req->input('status') === 'registered' ? ' Die Veranstaltung ist ausgebucht – auf die Warteliste gesetzt.' : '')
             . ($promoted ? " $promoted Person(en) von der Warteliste nachgerückt." : ''));
         return $c->redirect($c->t('/campaigns/' . $camp['id']) . '#teilnehmer');
@@ -331,6 +329,7 @@ final class CampaignController
         return ['name' => mb_substr($name, 0, 190), 'type' => $type, 'objective' => Support::str($c, 'objective', 255),
             'description' => Support::str($c, 'description', 20000), 'start_date' => $start, 'end_date' => $end, 'segment_id' => $seg, 'area_id' => $area,
             'event_start' => local_to_utc($c->req->input('event_start'), $c->tz()), 'event_location' => Support::str($c, 'event_location'),
-            'capacity' => $cap === '' ? null : (int)$cap, 'auto_enroll' => $seg && $c->req->input('auto_enroll') === '1' ? 1 : 0] + $money;
+            'capacity' => $cap === '' ? null : (int)$cap, 'auto_enroll' => $seg && $c->req->input('auto_enroll') === '1' ? 1 : 0,
+            'auto_enroll_user_id' => $seg && $c->req->input('auto_enroll') === '1' ? $c->userId() : null] + $money;
     }
 }

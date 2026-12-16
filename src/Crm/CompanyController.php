@@ -61,11 +61,44 @@ final class CompanyController
             'refs' => ['company_id' => $row['id']], 'members' => Support::members($c),
             'canEdit' => $c->authz()->can('company', 'update', $row),
             'parent' => Support::visible($c, 'company', $row['parent_company_id'] ?? null, 'x.id, x.name'),
+            'business' => self::business($c, (int)$row['id']),
             'subsidiaries' => (function () use ($c, $db, $row) {
                 [$w, $p] = $c->authz()->scopeSql('company', 'read', 'x');
                 return $db->all("SELECT x.id, x.name FROM companies x WHERE $w AND x.parent_company_id = ? ORDER BY x.name", [...$p, $row['id']]);
             })(),
         ]);
+    }
+
+    /** Angebote, Aufträge, Projekte und Kundenwert des Unternehmens – jeweils nur im Sichtbereich der Person. */
+    public static function business(Ctx $c, int $companyId): array
+    {
+        $db = $c->db();
+        $out = [];
+        foreach (['quote' => "SELECT x.id, x.number, x.title, x.status, v.amount_cents, v.currency FROM quotes x
+                      LEFT JOIN quote_versions v ON v.tenant_id = x.tenant_id AND v.quote_id = x.id AND v.version_no = x.current_version
+                      WHERE %s AND x.deleted_at IS NULL AND x.company_id = ? ORDER BY x.id DESC LIMIT 20",
+                  'order' => "SELECT x.id, x.number, x.title, x.status, x.amount_cents, x.currency FROM orders x WHERE %s AND x.deleted_at IS NULL AND x.company_id = ? ORDER BY x.id DESC LIMIT 20",
+                  'project' => "SELECT x.id, x.title, x.status, x.end_date FROM projects x WHERE %s AND x.deleted_at IS NULL AND x.company_id = ? ORDER BY x.id DESC LIMIT 20"] as $res => $sql) {
+            [$w, $p] = $c->authz()->scopeSql($res, 'read', 'x');
+            $out[$res] = $db->all(sprintf($sql, $w), [...$p, $companyId]);
+        }
+        [$ow, $op] = $c->authz()->scopeSql('opportunity', 'read', 'x');
+        $won = (int)$db->value("SELECT COALESCE(SUM(x.amount_cents), 0) FROM opportunities x JOIN pipeline_stages s ON s.tenant_id = x.tenant_id AND s.id = x.stage_id AND s.kind = 'won'
+                                WHERE $ow AND x.deleted_at IS NULL AND x.company_id = ?", [...$op, $companyId]);
+        // Vertragsumsatz bisher: MRR × abgelaufene Monate (wie Bericht „Kunden“)
+        [$xw, $xp] = $c->authz()->scopeSql('contract', 'read', 'x');
+        $contract = 0;
+        $mrr = 0;
+        $today = new \DateTimeImmutable(gmdate('Y-m-d'));
+        foreach ($db->all("SELECT x.* FROM contracts x WHERE $xw AND x.deleted_at IS NULL AND x.company_id = ? AND x.status <> 'draft' AND x.start_date IS NOT NULL", [...$xp, $companyId]) as $x) {
+            $end = min($today, new \DateTimeImmutable($x['end_date'] && $x['status'] !== 'active' ? $x['end_date'] : $today->format('Y-m-d')));
+            $diff = (new \DateTimeImmutable($x['start_date']))->diff($end);
+            $months = $diff->invert ? 0 : $diff->y * 12 + $diff->m + ($diff->d > 0 ? 1 : 0);
+            $contract += \App\Sales\Contracts::mrr($x) * $months;
+            $mrr += $x['status'] === 'active' ? \App\Sales\Contracts::mrr($x) : 0;
+        }
+        $out['value'] = ['won' => $won, 'contract' => $contract, 'clv' => $won + $contract, 'mrr' => $mrr];
+        return $out;
     }
 
     public function edit(Ctx $c, ?array $override = null, ?string $error = null): Response

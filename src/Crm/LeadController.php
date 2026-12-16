@@ -75,6 +75,10 @@ final class LeadController
             'title' => $row['title'], 'row' => $row,
             'owner' => $row['owner_user_id'] ? $db->value('SELECT name FROM users WHERE id = ?', [$row['owner_user_id']]) : null,
             'timeline' => Support::timeline($c, 'lead_id', (int)$row['id']),
+            'campaign' => $row['campaign_id'] && $c->authz()->can('campaign', 'read', ['id' => (int)$row['campaign_id'], 'tenant_id' => $c->tenantId()])
+                ? $db->one('SELECT id, name FROM campaigns WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $row['campaign_id']]) : null,
+            'consentLog' => $db->all('SELECT l.action, l.source, l.created_at, u.name AS actor FROM consent_log l LEFT JOIN users u ON u.id = l.actor_user_id
+                                      WHERE l.tenant_id = ? AND l.lead_id = ? ORDER BY l.id DESC LIMIT 20', [$c->tenantId(), $row['id']]),
             'refs' => ['lead_id' => $row['id']], 'members' => Support::members($c),
             'canEdit' => $c->authz()->can('lead', 'update', $row),
             'canConvert' => $row['status'] === 'qualified' && $c->authz()->can('lead', 'update', $row) && $c->authz()->has('opportunity.create'),

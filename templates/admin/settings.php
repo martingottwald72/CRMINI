@@ -28,7 +28,9 @@
   </tbody></table></div>
   <div class="field"><label for="bh">Geschäftszeiten</label><input id="bh" name="business_hours" value="<?= e($settings['business_hours']) ?>" placeholder="1-5 08:00-17:00">
     <div class="hint">Wochentage (1 = Montag … 7 = Sonntag) und Uhrzeit in der Zeitzone des Mandanten. Leer: Fristen laufen rund um die Uhr. Gilt für neue Tickets und Prioritätswechsel.</div></div>
-  <button class="btn btn-sm" type="submit">SLA speichern</button></form>
+  <div class="field"><label for="care">Kundenpflege: Hinweis nach Tagen ohne Kontakt</label><input id="care" type="number" min="7" max="730" name="care_days" value="<?= (int)$settings['care_days'] ?>">
+    <div class="hint">Löst den Workflow-Auslöser „Kunde ohne Kontakt“ aus (höchstens einmal im Monat je Kunde).</div></div>
+  <button class="btn btn-sm" type="submit">SLA und Kundenpflege speichern</button></form>
   <p class="hint">Verstöße markiert der zeitgesteuerte Lauf („tick“) und benachrichtigt die zuständige Person.</p>
 </section>
 <?php endif ?>

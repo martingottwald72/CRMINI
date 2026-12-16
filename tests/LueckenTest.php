@@ -623,7 +623,7 @@ return [
         $seg = $db->insert('segments', ['tenant_id' => $t, 'name' => 'Lübeck', 'entity' => 'contact', 'match_mode' => 'all', 'rules' => json_encode([['field' => 'city', 'op' => 'eq', 'value' => 'Lübeck']]), 'created_at' => $now, 'updated_at' => $now]);
         $mine = lk_contact($env, $t, ['email' => 'eigen@luebeck-kunde.de', 'city' => 'Lübeck', 'owner_user_id' => $cons, 'team_id' => $vt]);
         $foreign = lk_contact($env, $t, ['email' => 'fremd@luebeck-kunde.de', 'city' => 'Lübeck', 'owner_user_id' => $other, 'team_id' => $pt]);
-        $camp = $db->insert('campaigns', ['tenant_id' => $t, 'name' => 'Auto', 'type' => 'email', 'status' => 'active', 'segment_id' => $seg, 'auto_enroll' => 1, 'owner_user_id' => $cons, 'team_id' => $vt, 'created_at' => $now, 'updated_at' => $now]);
+        $camp = $db->insert('campaigns', ['tenant_id' => $t, 'name' => 'Auto', 'type' => 'email', 'status' => 'active', 'segment_id' => $seg, 'auto_enroll' => 1, 'auto_enroll_user_id' => $cons, 'owner_user_id' => $cons, 'team_id' => $vt, 'created_at' => $now, 'updated_at' => $now]);
         App\Marketing\Campaigns::autoEnroll($db);
         T::eq(1, (int)$db->value('SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ? AND contact_id = ?', [$camp, $mine]), 'eigener Kontakt aufgenommen');
         T::eq(0, (int)$db->value('SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ? AND contact_id = ?', [$camp, $foreign]), 'fremder Kontakt nicht aufgenommen');
@@ -647,5 +647,154 @@ return [
         $fid = $db->insert('custom_fields', ['tenant_id' => $t, 'resource' => 'contact', 'field_key' => 'umsatz', 'label' => 'Umsatz', 'type' => 'number', 'position' => 1, 'created_at' => $now]);
         $r = $br->post("/t/alpha/custom/contact/$p1", ['cf' => [$fid => '1e999']]);
         T::eq(0, (int)$db->value('SELECT COUNT(*) FROM custom_values WHERE field_id = ?', [$fid]), 'unendliche Zahl abgelehnt');
+    },
+    'Laufzeit-Abnahme Rest: Leadansicht, Kundenpflege-Tage, Kündigungsquote, CSV in Euro, Angebotsexport, Firmenseite, Einzelmail, Dublettenwarnung' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $now = utc_now();
+        $vt = $env->teamId($t, 'Vertrieb');
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        // Leadansicht
+        $l = $env->lead($t, 'Anfrage Lübeck', $admin);
+        $db->run("UPDATE leads SET score = 42, email = 'lead@kunde-r.de', email_consent = 'granted' WHERE id = ?", [$l]);
+        $page = $br->get("/t/alpha/leads/$l")->body;
+        T::contains('Punkte', $page, 'Punkte am Lead');
+        T::contains('42', $page, 'Punktzahl');
+        T::contains('erteilt', $page, 'Werbeeinwilligung am Lead');
+        // Kundenpflege-Tage
+        $r = $br->post('/t/alpha/settings', ['section' => 'sla', 'business_hours' => '', 'care_days' => '120',
+            'first' => ['low' => '480', 'normal' => '240', 'high' => '60', 'urgent' => '30'], 'resolution' => ['low' => '4800', 'normal' => '2400', 'high' => '480', 'urgent' => '240']]);
+        T::eq('120', App\Support\Settings::get($db, $t, 'care_days'), 'Kundenpflege-Tage einstellbar');
+        // Kündigungsquote auch bei jungen Verträgen
+        $co = $env->company($t, 'Kunde R GmbH', $admin);
+        foreach ([['V-1', 'active', null], ['V-2', 'cancelled', $now]] as [$no, $st, $ca]) {
+            $db->insert('contracts', ['tenant_id' => $t, 'number' => $no, 'title' => 'Wartung', 'company_id' => $co, 'status' => $st, 'start_date' => gmdate('Y-m-d', time() - 60 * 86400),
+                'value_cents' => 10000, 'cancelled_at' => $ca, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        }
+        T::ok(preg_match('#<div class="value">50 %</div><div class="label">Kündigungsquote#', (string)$br->get('/t/alpha/reports?r=customers')->body) === 1, 'Kündigungsquote 50 % statt „–“');
+        // CSV in Euro, Angebots- und Auftragsexport
+        $st = $db->one("SELECT id, pipeline_id FROM pipeline_stages WHERE tenant_id = ? AND kind = 'open' ORDER BY position LIMIT 1", [$t]);
+        $db->insert('opportunities', ['tenant_id' => $t, 'title' => 'Chance R', 'company_id' => $co, 'pipeline_id' => $st['pipeline_id'], 'stage_id' => $st['id'], 'currency' => 'EUR',
+            'amount_cents' => 123456, 'probability' => 20, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        $csv = $br->get('/t/alpha/export/opportunities')->body;
+        T::contains('1234,56', $csv, 'Betrag in Euro');
+        T::notContains('(Cent)', $csv, 'keine Cent-Spalte');
+        T::eq(200, $br->get('/t/alpha/export/quotes')->status, 'Angebotsexport');
+        T::eq(200, $br->get('/t/alpha/export/orders')->status, 'Auftragsexport');
+        $ro = $env->browser();
+        $ro->login('service@alpha.de');
+        T::eq(403, $ro->get('/t/alpha/export/quotes')->status, 'ohne Exportrecht verweigert');
+        // Firmenseite mit Geschäft und Kundenwert
+        $cpage = $br->get("/t/alpha/companies/$co")->body;
+        T::contains('Geschäft mit diesem Kunden', $cpage, 'Abschnitt Geschäft');
+        T::contains('Kundenwert bisher', $cpage, 'Kundenwert');
+        // Einzelmail
+        $k = lk_contact($env, $t, ['first_name' => 'Rita', 'last_name' => 'Rund', 'email' => 'rita@kunde-r.de', 'owner_user_id' => $admin]);
+        T::contains('E-Mail schreiben', $br->get("/t/alpha/contacts/$k")->body, 'Formular am Kontakt');
+        T::eq(303, $br->post("/t/alpha/mail/contact/$k", ['subject' => 'Ihr Termin', 'body' => 'Guten Tag, anbei die Unterlagen.'])->status, 'gesendet');
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM outbound_messages WHERE tenant_id = ? AND to_email = 'rita@kunde-r.de' AND is_marketing = 0 AND contact_id = ?", [$t, $k]), 'in der Warteschlange');
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM activities WHERE tenant_id = ? AND contact_id = ? AND type = 'email' AND subject = 'E-Mail: Ihr Termin'", [$t, $k]), 'im Verlauf');
+        $db->run('UPDATE contacts SET do_not_contact = 1 WHERE id = ?', [$k]);
+        $br->post("/t/alpha/mail/contact/$k", ['subject' => 'Noch was', 'body' => 'x']);
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM outbound_messages WHERE tenant_id = ? AND to_email = 'rita@kunde-r.de'", [$t]), 'Sperrvermerk verhindert Versand');
+        $bb = $env->browser();
+        $bb->login('chef@beta.de');
+        T::eq(404, $bb->post("/t/beta/mail/contact/$k", ['subject' => 'a', 'body' => 'b'])->status, 'fremder Mandant');
+        // Dublettenwarnung
+        $r = $br->post('/t/alpha/contacts', ['first_name' => 'Rita', 'last_name' => 'Rund', 'email' => 'RITA@kunde-r.de']);
+        T::eq(422, $r->status, 'Warnung bei bekannter Adresse');
+        T::contains('Trotzdem neu anlegen', $r->body, 'Ausweg angeboten');
+        T::eq(303, $br->post('/t/alpha/contacts', ['first_name' => 'Rita', 'last_name' => 'Rund', 'email' => 'rita@kunde-r.de', 'allow_duplicate' => '1'])->status, 'bewusst angelegt');
+    },
+    'Nachprüfung N1–N5: Schwärzen nur bei der Person, Zuweisen nur im eigenen Team, Warteliste unter Gleichzeitigkeit' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $now = utc_now();
+        // N1: Namensvetter und Allerweltswort bleiben unberührt
+        $anna = lk_contact($env, $t, ['first_name' => 'Anna', 'last_name' => 'Schmidt', 'email' => 'anna1@kunde-n.de', 'phone' => '0431 111', 'owner_user_id' => $admin]);
+        $vetter = lk_contact($env, $t, ['first_name' => 'Anna', 'last_name' => 'Schmidt', 'email' => 'anna2@andere-n.de', 'owner_user_id' => $admin]);
+        $db->insert('activities', ['tenant_id' => $t, 'type' => 'call', 'subject' => 'Anruf Anna Schmidt wegen Angebot', 'body' => 'privat', 'contact_id' => $vetter, 'done_at' => $now, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        $db->insert('activities', ['tenant_id' => $t, 'type' => 'system', 'subject' => 'Angebot Q-1 versendet', 'done_at' => $now, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        App\Support\Notifications::add($db, $t, $admin, 'Neuer Kontakt: Anna Schmidt', '/contacts/' . $vetter);
+        $st = $db->one("SELECT id, pipeline_id FROM pipeline_stages WHERE tenant_id = ? AND kind = 'open' ORDER BY position LIMIT 1", [$t]);
+        $opp = $db->insert('opportunities', ['tenant_id' => $t, 'title' => 'Workshop', 'contact_id' => $anna, 'pipeline_id' => $st['pipeline_id'], 'stage_id' => $st['id'], 'currency' => 'EUR', 'probability' => 10, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        $act = $db->insert('activities', ['tenant_id' => $t, 'type' => 'call', 'subject' => 'Telefonat mit SCHMIDT, Tel. 0431 111', 'body' => 'Frau Schmidt wohnt in Kiel', 'contact_id' => $anna, 'opportunity_id' => $opp, 'done_at' => $now, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        // Angreifer nennt sich „Angebot“
+        $troll = lk_contact($env, $t, ['first_name' => 'Angebot', 'last_name' => 'versendet', 'email' => 'troll@kunde-n.de', 'owner_user_id' => $admin]);
+        App\Support\Privacy::anonymize($db, $t, 'contact', $troll, $admin, sys_get_temp_dir());
+        App\Support\Privacy::anonymize($db, $t, 'contact', $anna, $admin, sys_get_temp_dir());
+        T::eq('Anruf Anna Schmidt wegen Angebot', $db->value("SELECT subject FROM activities WHERE contact_id = ?", [$vetter]), 'Verlauf des Namensvetters unverändert');
+        T::eq('privat', $db->value("SELECT body FROM activities WHERE contact_id = ?", [$vetter]), 'Notiz des Namensvetters unverändert');
+        T::eq('Neuer Kontakt: Anna Schmidt', $db->value('SELECT text FROM notifications WHERE link = ?', ['/contacts/' . $vetter]), 'Benachrichtigung des Namensvetters unverändert');
+        T::eq('Angebot Q-1 versendet', $db->value("SELECT subject FROM activities WHERE subject LIKE 'Angebot Q-1%'"), 'Allerweltswort bleibt');
+        $a = $db->one('SELECT subject, body FROM activities WHERE id = ?', [$act]);
+        T::ok(stripos($a['subject'], 'schmidt') === false && !str_contains($a['subject'], '0431') && $a['body'] === null, 'eigener Verlauf an der Chance geschwärzt (Großschreibung, Telefon), Notiz entfernt');
+        // N3: Teamleitung kann keine Verantwortliche außerhalb des eigenen Teams eintragen
+        $tl = $env->user('teamleitung@alpha.de');
+        $env->member($t, $tl, 'teamlead', 'Vertrieb');
+        $br = $env->browser();
+        $br->login('teamleitung@alpha.de');
+        $seg = $db->insert('segments', ['tenant_id' => $t, 'name' => 'Alle', 'entity' => 'contact', 'match_mode' => 'all', 'rules' => '[]', 'created_at' => $now, 'updated_at' => $now]);
+        $r = $br->post('/t/alpha/campaigns', ['name' => 'Umgehung', 'type' => 'email', 'segment_id' => (string)$seg, 'auto_enroll' => '1', 'owner_user_id' => (string)$other,
+            'team_id' => (string)$env->teamId($t, 'Projekte'), 'budget' => '', 'actual_cost' => '', 'expected_revenue' => '']);
+        T::eq(422, $r->status, 'Verantwortliche außerhalb des eigenen Teams abgelehnt');
+        T::eq(0, (int)$db->value("SELECT COUNT(*) FROM campaigns WHERE tenant_id = ? AND name = 'Umgehung'", [$t]), 'nicht angelegt');
+        // Verantwortliche aus dem eigenen Team mit größerem Sichtbereich (Administration) erweitert die Auto-Aufnahme nicht
+        $fremd = lk_contact($env, $t, ['email' => 'fremd@team-n.de', 'owner_user_id' => $other, 'team_id' => $env->teamId($t, 'Projekte')]);
+        $eigen = lk_contact($env, $t, ['email' => 'eigen@team-n.de', 'owner_user_id' => $tl, 'team_id' => $env->teamId($t, 'Vertrieb')]);
+        $r = $br->post('/t/alpha/campaigns', ['name' => 'Mit Chef', 'type' => 'email', 'segment_id' => (string)$seg, 'auto_enroll' => '1', 'owner_user_id' => (string)$admin,
+            'team_id' => (string)$env->teamId($t, 'Vertrieb'), 'budget' => '', 'actual_cost' => '', 'expected_revenue' => '']);
+        T::eq(303, $r->status, 'Person aus dem eigenen Team erlaubt');
+        $cid = (int)$db->value("SELECT id FROM campaigns WHERE tenant_id = ? AND name = 'Mit Chef'", [$t]);
+        T::eq($tl, (int)$db->value('SELECT auto_enroll_user_id FROM campaigns WHERE id = ?', [$cid]), 'eingeschaltet von der Teamleitung');
+        $db->run("UPDATE campaigns SET status = 'active' WHERE id = ?", [$cid]);
+        App\Marketing\Campaigns::autoEnroll($db);
+        T::eq(1, (int)$db->value('SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ? AND contact_id = ?', [$cid, $eigen]), 'Kontakt des eigenen Teams aufgenommen');
+        T::eq(0, (int)$db->value('SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ? AND contact_id = ?', [$cid, $fremd]), 'Kontakt eines fremden Teams nicht aufgenommen');
+        // N5: Ablauf/Workflow „angemeldet“ beachtet die Kapazität, Abmeldung lässt nachrücken
+        $ev = $db->insert('campaigns', ['tenant_id' => $t, 'name' => 'Abend', 'type' => 'event', 'status' => 'active', 'capacity' => 1, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        $p1 = lk_contact($env, $t, ['email' => 'p1@abend-n.de', 'owner_user_id' => $admin]);
+        $p2 = lk_contact($env, $t, ['email' => 'p2@abend-n.de', 'owner_user_id' => $admin]);
+        App\Marketing\Campaigns::enroll($db, $t, $ev, [$p1, $p2], [], 'manual');
+        [$m1, $m2] = array_map('intval', array_column($db->all('SELECT id FROM campaign_members WHERE campaign_id = ? ORDER BY id', [$ev]), 'id'));
+        T::eq('registered', App\Marketing\Campaigns::changeStatus($db, $t, $m1, 'registered'), 'Platz 1');
+        T::eq('waitlisted', App\Marketing\Campaigns::changeStatus($db, $t, $m2, 'registered'), 'automatisch: Warteliste');
+        $tok = bin2hex(random_bytes(16));
+        $db->insert('outbound_messages', ['tenant_id' => $t, 'to_email' => 'p1@abend-n.de', 'subject' => 'x', 'body' => 'x', 'status' => 'sent', 'is_marketing' => 1, 'token' => $tok,
+            'campaign_id' => $ev, 'member_id' => $m1, 'contact_id' => $p1, 'created_at' => $now]);
+        App\Marketing\Messages::unsubscribe($db, $tok);
+        T::eq('registered', $db->value('SELECT status FROM campaign_members WHERE id = ?', [$m2]), 'nach Abmeldung nachgerückt');
+        // N2: gleichzeitige Anmeldungen (MariaDB, sofern pcntl vorhanden)
+        if ($db->driver === 'mysql' && function_exists('pcntl_fork')) {
+            $ev2 = $db->insert('campaigns', ['tenant_id' => $t, 'name' => 'Ansturm', 'type' => 'event', 'status' => 'active', 'capacity' => 3, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+            $ids = [];
+            for ($i = 0; $i < 12; $i++) {
+                $ids[] = lk_contact($env, $t, ['email' => "race$i@ansturm-n.de", 'owner_user_id' => $admin]);
+            }
+            App\Marketing\Campaigns::enroll($db, $t, $ev2, $ids, [], 'manual');
+            $start = microtime(true) + 0.4;
+            $pids = [];
+            foreach (array_map('intval', array_column($db->all('SELECT id FROM campaign_members WHERE campaign_id = ?', [$ev2]), 'id')) as $mid) {
+                $pid = pcntl_fork();
+                if ($pid === 0) {
+                    $cdb = App\Core\Db::fromConfig($env->cfg);
+                    while (microtime(true) < $start) {
+                        usleep(200);
+                    }
+                    try {
+                        App\Marketing\Campaigns::register($cdb, $t, $mid);
+                    } catch (Throwable) {
+                    }
+                    posix_kill(posix_getpid(), SIGKILL);
+                }
+                $pids[] = $pid;
+            }
+            foreach ($pids as $p) {
+                pcntl_waitpid($p, $stt);
+            }
+            T::eq(3, (int)$db->value("SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ? AND status = 'registered'", [$ev2]), 'keine Überbuchung bei 12 gleichzeitigen Anmeldungen');
+            T::eq(9, (int)$db->value("SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ? AND status = 'waitlisted'", [$ev2]), 'alle anderen auf der Warteliste');
+        }
     },
 ];
