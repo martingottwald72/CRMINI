@@ -28,7 +28,9 @@ final class AccessibilityAuditTests: XCTestCase {
         let pw = app.secureTextFields["Passwort"]
         if pw.waitForExistence(timeout: 3) { pw.tap(); pw.typeText("ein-langes-passwort") }
         #if os(iOS)
-        if app.keyboards.count > 0 { app.navigationBars.element(boundBy: 0).tap() }
+        // Tastatur ausblenden, damit sie keinen Text verdeckt (sonst meldet das Audit Kontrastfehler unter der Tastatur)
+        if app.keyboards.count > 0 { app.swipeDown(); sleep(1) }
+        if app.keyboards.count > 0 { app.navigationBars.element(boundBy: 0).tap(); sleep(1) }
         #endif
         audit(app, screen: "Anmeldung")
         report()
@@ -85,10 +87,16 @@ final class AccessibilityAuditTests: XCTestCase {
     // MARK: - Hilfen
 
     private func audit(_ app: XCUIApplication, screen: String, skipDisabled: Bool = false) {
+        #if os(macOS)
+        app.activate()   // inaktive Fenster stellt macOS absichtlich abgeblendet dar – geprüft wird das aktive Fenster
+        sleep(1)
+        #endif
         do {
             try app.performAccessibilityAudit(for: .all) { issue in
                 // WCAG 1.4.3: Kontrast gilt nicht für inaktive Bedienelemente (z. B. „Anmelden“ vor dem Ausfüllen)
                 if skipDisabled, issue.auditType == .contrast, issue.element == nil || issue.element?.isEnabled == false { return true }
+                // Passwortfelder sind bewusst einzeilig (keine Umbrüche in Geheimnissen) – „Text abgeschnitten“ ist dort hinzunehmen
+                if issue.auditType == .textClipped, issue.element?.elementType == .secureTextField { return true }
                 let el = issue.element.map { "\($0.elementType.rawValue) „\($0.label)“ (\($0.identifier))" } ?? "–"
                 self.findings.append("[\(screen)] \(issue.auditType) · \(issue.compactDescription) · \(el) · \(issue.detailedDescription)")
                 return true   // sammeln statt sofort abbrechen
@@ -115,6 +123,11 @@ final class AccessibilityAuditTests: XCTestCase {
     @discardableResult
     private func open(_ app: XCUIApplication, _ id: String) -> Bool {
         let e = sidebar(app, id)
+        #if os(iOS)
+        // iPhone: die Seitenleiste ist die Wurzel des Navigationsstapels – bei Bedarf zurück
+        var backs = 0
+        while !e.exists && backs < 3 { back(app); backs += 1 }
+        #endif
         guard e.waitForExistence(timeout: 5) else { return false }
         var tries = 0
         while !e.isHittable && tries < 6 {

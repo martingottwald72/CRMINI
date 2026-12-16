@@ -37,7 +37,8 @@ struct LoginView: View {
                     Text("Anmelden")
                 }
                 Section {
-                    Label("Die App arbeitet auch offline. Änderungen werden automatisch mit der Web-Version abgeglichen.", systemImage: "arrow.triangle.2.circlepath")
+                    Text("Die App arbeitet auch offline. Änderungen werden automatisch mit der Web-Version abgeglichen.")
+                        .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if !tenants.isEmpty {
@@ -77,6 +78,7 @@ struct LoginView: View {
             }
             .formStyle(.grouped)
             .headerProminence(.increased)
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("CRMini")
             #if os(macOS)
             .frame(minWidth: 420, idealWidth: 460, minHeight: 420)
