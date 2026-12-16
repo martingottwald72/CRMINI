@@ -168,4 +168,80 @@ final class DemoData
         $act(['type' => 'task', 'subject' => 'Wiedervorlage Folgegeschäft: Werkzeugschränke für Goldriegel', 'due_at' => $at(60), 'priority' => 'low',
             'body' => 'Nach Projektabschluss Bedarf an weiterer Werkstattberatung prüfen.', 'company_id' => $co['Schatzkisten-Manufaktur Goldriegel']]);
     }
+
+    /**
+     * Demo-Ergänzung (Schritt demo-full-v1) für Marketing, Vertrieb und Service. Nur Testmandant, nur example.com-Adressen;
+     * der Testmandant versendet ohnehin keine Mails (E-016).
+     */
+    public function fillFull(int $tid): void
+    {
+        if (!(int)$this->db->value('SELECT is_demo FROM tenants WHERE id = ?', [$tid])) {
+            throw new \RuntimeException('Demo-Ergänzung nur im Testmandanten.');
+        }
+        $db = $this->db;
+        $now = time();
+        $ts = gmdate('Y-m-d H:i:s', $now);
+        $at = static fn(int $d, int $h = 9) => gmdate('Y-m-d H:i:s', $now + $d * 86400 + ($h - 9) * 3600);
+        $day = static fn(int $d) => gmdate('Y-m-d', $now + $d * 86400);
+        $std = ['created_at' => $ts, 'updated_at' => $ts];
+        $owner = $db->value('SELECT owner_user_id FROM companies WHERE tenant_id = ? AND owner_user_id IS NOT NULL ORDER BY id LIMIT 1', [$tid]);
+        $team = $db->value('SELECT id FROM teams WHERE tenant_id = ? ORDER BY id LIMIT 1', [$tid]);
+        $own = ['owner_user_id' => $owner ? (int)$owner : null, 'team_id' => $team ? (int)$team : null];
+
+        // Einwilligungen für einige Demo-Kontakte (synthetisch, Herkunft dokumentiert)
+        $contacts = $db->all('SELECT id FROM contacts WHERE tenant_id = ? AND deleted_at IS NULL ORDER BY id', [$tid]);
+        foreach (array_slice($contacts, 0, max(1, intdiv(count($contacts), 2))) as $c) {
+            \App\Marketing\Consent::set($db, $tid, (int)$c['id'], null, 'granted', 'Demo: Anmeldung am Messestand Hafenfest', null);
+        }
+        $db->run("UPDATE contacts SET city = 'Port Kalmhafen' WHERE tenant_id = ? AND city IS NULL", [$tid]);
+
+        // Produkte
+        $products = [];
+        foreach ([['Takelage-Check (Pauschale)', 'TK-01', 49000, 'none'], ['Segelwartung im Abo', 'SW-12', 12900, 'monthly'], ['Kanonen-Sicherheitsprüfung', 'KS-01', 89000, 'yearly']] as [$n, $sku, $p, $rec]) {
+            $products[$sku] = $db->insert('products', ['tenant_id' => $tid, 'name' => $n, 'sku' => $sku, 'unit' => 'Stück', 'price_cents' => $p, 'currency' => 'EUR',
+                'tax_rate' => 19, 'recurring' => $rec, 'is_active' => 1] + $own + $std);
+        }
+
+        // Zielgruppe, Vorlage, Kampagne mit Ablauf
+        $seg = $db->insert('segments', ['tenant_id' => $tid, 'name' => 'Kapitäne mit Einwilligung', 'entity' => 'contact', 'match_mode' => 'all',
+            'rules' => json_encode([['field' => 'email_consent', 'op' => 'eq', 'value' => 'granted']]), 'description' => 'Demo-Zielgruppe'] + $std);
+        $tpl = $db->insert('message_templates', ['tenant_id' => $tid, 'name' => 'Einladung Hafenfest', 'channel' => 'email', 'subject' => 'Ahoi {{first_name}} – Einladung zum Hafenfest',
+            'body' => "Ahoi {{first_name}} {{last_name}},\n\nwir laden Sie zum Hafenfest mit Segelvorführung ein.\nAnmeldung: https://example.com/hafenfest\n\nIhr Team von {{tenant}}"] + $std);
+        $camp = $db->insert('campaigns', ['tenant_id' => $tid, 'name' => 'Hafenfest Frühjahr', 'type' => 'event', 'status' => 'planned',
+            'objective' => '10 Termine für Segelwartung im Abo', 'start_date' => $day(7), 'end_date' => $day(60), 'budget_cents' => 150000,
+            'expected_revenue_cents' => 1200000, 'currency' => 'EUR', 'segment_id' => $seg] + $own + $std);
+        foreach ([['Einladung', 'email', ['template_id' => $tpl]], ['Bedenkzeit', 'wait', ['days' => 5]],
+                  ['Reagiert?', 'condition', ['if_status' => ['responded', 'registered'], 'then' => 'continue', 'else' => 'stop']],
+                  ['Termin vereinbaren', 'task', ['subject' => '{{name}} anrufen: Termin Segelwartung', 'due_days' => 2]]] as $i => [$name, $type, $cfg]) {
+            $db->insert('campaign_steps', ['tenant_id' => $tid, 'campaign_id' => $camp, 'position' => $i + 1, 'name' => $name, 'type' => $type, 'config' => json_encode($cfg)] + $std);
+        }
+        $ids = \App\Marketing\Segments::ids($db, $tid, $db->one('SELECT * FROM segments WHERE id = ?', [$seg]));
+        \App\Marketing\Campaigns::enroll($db, $tid, $camp, $ids, [], 'segment');
+
+        // Vertrag mit Verlängerung in ~2 Monaten
+        $co = $db->one('SELECT id, name FROM companies WHERE tenant_id = ? AND deleted_at IS NULL ORDER BY id LIMIT 1', [$tid]);
+        if ($co) {
+            $db->run("UPDATE companies SET customer_status = 'customer' WHERE tenant_id = ? AND id = ?", [$tid, $co['id']]);
+            $db->insert('contracts', ['tenant_id' => $tid, 'number' => 'V-' . gmdate('Y') . '-001', 'title' => 'Segelwartung im Abo – ' . $co['name'],
+                'company_id' => $co['id'], 'product_id' => $products['SW-12'], 'status' => 'active', 'start_date' => $day(-300), 'end_date' => $day(65),
+                'auto_renew' => 1, 'renewal_term_months' => 12, 'notice_period_days' => 30, 'billing_interval' => 'monthly', 'value_cents' => 12900, 'currency' => 'EUR'] + $own + $std);
+        }
+
+        // Tickets und Wissensartikel
+        $contact = $db->one('SELECT id, company_id, email FROM contacts WHERE tenant_id = ? AND deleted_at IS NULL ORDER BY id LIMIT 1', [$tid]);
+        $n = 1;
+        foreach ([['Segel reißt bei Windstärke 6', 'high', 'open', -1], ['Frage zur Rechnung Takelage-Check', 'normal', 'pending', -3], ['Kanonenrohr klemmt', 'urgent', 'new', 0]] as [$subj, $prio, $status, $d]) {
+            [$first, $res] = \App\Service\Cases::dueDates($db, $tid, $prio, $at($d));
+            $cid = $db->insert('cases', ['tenant_id' => $tid, 'number' => sprintf('T-%s-%03d', gmdate('Y'), $n++), 'subject' => $subj, 'description' => 'Demo-Anliegen: ' . $subj,
+                'status' => $status, 'priority' => $prio, 'channel' => 'email', 'company_id' => $contact['company_id'] ?? null, 'contact_id' => $contact['id'] ?? null,
+                'requester_email' => $contact['email'] ?? 'kunde@example.com', 'assignee_user_id' => $own['owner_user_id'], 'first_response_due_at' => $first, 'resolution_due_at' => $res,
+                'first_responded_at' => $status === 'new' ? null : $at($d, 11), 'created_at' => $at($d), 'updated_at' => $at($d)] + $own);
+            $db->insert('case_messages', ['tenant_id' => $tid, 'case_id' => $cid, 'direction' => 'in', 'from_email' => $contact['email'] ?? 'kunde@example.com',
+                'body' => 'Ahoi, ' . $subj . '. Bitte um schnelle Hilfe!', 'created_at' => $at($d), 'updated_at' => $at($d)]);
+        }
+        foreach ([['Segelriss: Sofortmaßnahmen an Bord', 'Segel', "1. Segel bergen.\n2. Riss mit Segelflicken sichern.\n3. Termin für Reparatur in der Werkstatt vereinbaren."],
+                  ['Rechnungsfragen: Ansprechpartner und Fristen', 'Abrechnung', 'Rechnungen sind innerhalb von 14 Tagen zahlbar. Rückfragen beantwortet die Buchhaltung.']] as [$t, $cat, $body]) {
+            $db->insert('kb_articles', ['tenant_id' => $tid, 'title' => $t, 'body' => $body, 'category' => $cat, 'status' => 'published'] + $own + $std);
+        }
+    }
 }

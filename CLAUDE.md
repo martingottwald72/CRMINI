@@ -24,7 +24,9 @@ Mandantenfähiges CRM für Beratungshäuser. Betreiber: Martin Gottwald. Erster 
 | Startmandanten + Demo | `php bin/console seed` |
 | Betreiberkonto lokal | `php bin/console operator:create <email>` |
 | Entwicklungsserver | `php -S 127.0.0.1:8080 -t public public/index.php` |
-| Tests | `php bin/console test` |
+| Tests | `php bin/console test` (MariaDB: `CRMINI_TEST_MYSQL="host;port;user;pass"`) |
+| Cronjob | `php bin/console tick` (Zeit-Workflows, Kampagnen, SLA, Verträge, Mails) |
+| Apple-Projekt erzeugen | `cd apple && python3 tools/make_xcodeproj.py` |
 | Syntaxprüfung | `php bin/console lint` |
 | Release-Paket | `php bin/console release:build <version>` |
 
@@ -37,6 +39,8 @@ Lokal: SQLite unter `storage/dev.sqlite`, Mails als `.eml` in `storage/mail/` (M
 - `docs/architektur.md`, `docs/datenmodell.md`
 - `docs/berechtigungsmatrix.md`, `docs/bedrohungsmodell.md`, `docs/datenschutz.md`
 - `docs/workflows.md`, `docs/hosting-all-inkl.md`, `docs/deployment.md`
+- `docs/fragenkatalog.md` (Abdeckung Marketing/Vertrieb/Service), `docs/synchronisation.md` (API, Sync)
+- `apple/README.md` – native App (SwiftUI)
 - `DESIGN.md` – Designsystem
 - `docs/berechtigungen-claude-code.md` – Rechte für Claude Code
 

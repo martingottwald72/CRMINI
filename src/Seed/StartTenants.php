@@ -21,6 +21,8 @@ final class StartTenants
     public const STEP_INVITES = 'start-invitations-v1';
     /** Ergänzt Angebote/Auftrag/Projekt im Testmandanten (neues Modul, keine Wiederherstellung gelöschter Daten). */
     public const STEP_DEMO_QUOTES = 'demo-quotes-v1';
+    /** Ergänzt Kampagne, Zielgruppe, Produkte, Vertrag, Tickets, Wissensartikel im Testmandanten. */
+    public const STEP_DEMO_FULL = 'demo-full-v1';
 
     public function __construct(private Db $db, private array $cfg, private Mailer $mailer)
     {
@@ -77,6 +79,17 @@ final class StartTenants
                 $log[self::STEP_DEMO_QUOTES] = 'Angebote, Auftrag und Projekt im Testmandanten ergänzt';
             } else {
                 $log[self::STEP_DEMO_QUOTES] = 'bereits ausgeführt – übersprungen';
+            }
+
+            // 2c) Demo-Ergänzung Vollausbau (Marketing, Verträge, Service)
+            if ($demo && $this->done(self::STEP_DEMO) && !$this->done(self::STEP_DEMO_FULL)) {
+                $this->db->tx(function () use ($demo): void {
+                    (new DemoData($this->db))->fillFull($demo);
+                    $this->mark(self::STEP_DEMO_FULL);
+                });
+                $log[self::STEP_DEMO_FULL] = 'Kampagne, Produkte, Vertrag, Tickets und Wissensartikel im Testmandanten ergänzt';
+            } else {
+                $log[self::STEP_DEMO_FULL] = 'bereits ausgeführt – übersprungen';
             }
 
             // 3) Einladungen – vorher Isolation prüfen

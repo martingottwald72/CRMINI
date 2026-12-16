@@ -1,0 +1,44 @@
+# CRMini für Mac, iPhone und iPad
+
+Native SwiftUI-App (eine Codebasis für macOS 14+, iOS 17+, iPadOS 17+), offline-fähig, synchronisiert über die JSON-API mit der Web-Version.
+
+## Öffnen und starten
+
+1. Xcode 16 oder neuer installieren.
+2. `apple/CRMini.xcodeproj` öffnen (das Paket `CRMiniKit` wird automatisch eingebunden).
+3. Unter *Signing & Capabilities* das eigene Team wählen (Bundle-ID ggf. anpassen, Vorgabe `de.crmini.app`).
+4. Ziel „My Mac“ oder einen iPhone-/iPad-Simulator wählen → ▶︎.
+5. In der App Serveradresse (z. B. `http://127.0.0.1:8080` für den lokalen Entwicklungsserver oder `https://crm.ihre-firma.de`), E-Mail und Passwort eingeben.
+
+Lokaler Server: `php -S 127.0.0.1:8080 -t public public/index.php` im Projektordner (App Transport Security erlaubt unverschlüsselte Verbindungen nur zu lokalen Adressen).
+
+## Aufbau
+
+| Ordner | Inhalt |
+| --- | --- |
+| `CRMiniKit/` | Swift-Paket ohne UI: API-Client, Sync-Engine (Push → Pull, Idempotenz, Konflikte), Modelle, Schlüsselbund, Formatierung – mit Tests (`swift test`) |
+| `CRMini/App` | App-Einstieg, Sitzung/Abgleich (`AppState`) |
+| `CRMini/Data` | SwiftData-Modelle (`CRMRecord`, Outbox `PendingChange`, `SyncMeta`), `Repository` (offline schreiben + `SyncStore`), Ressourcenbeschreibung |
+| `CRMini/Views` | Übersicht, Listen, Details, Formulare, Pipeline-Board, Tickets, Kampagnen, Auswertungen (Swift Charts), Konflikte, Einstellungen |
+| `Config/` | Info.plist (ATS), Entitlements (macOS-Sandbox, nur ausgehendes Netz) |
+| `tools/make_xcodeproj.py` | erzeugt das Xcode-Projekt (synchronisierte Ordner – neue Dateien brauchen keine Projektänderung) |
+
+## Apple-Vorgaben (Human Interface Guidelines, App Review)
+
+- **Navigation:** `NavigationSplitView` (Seitenleiste/Liste/Detail; auf dem iPhone automatisch als Stapel), Suchfeld (`searchable`), Aktualisieren durch Ziehen, Wischaktionen, Kontextmenüs, Ziehen & Ablegen im Pipeline-Board.
+- **Darstellung:** SF Symbols, Systemfarben und -schriften, Dark Mode, Dynamic Type, leere Zustände mit `ContentUnavailableView`, Bestätigungsdialoge bei destruktiven Aktionen.
+- **Mac:** Menübefehl „Jetzt synchronisieren“ (⌘R), Neu (⌘N), Bearbeiten (⌘E), Sichern (⌘S), eigenes Einstellungsfenster (⌘,).
+- **Barrierefreiheit:** Beschriftungen für VoiceOver, zusammengefasste Zeilen, Hinweise an Bedienelementen.
+- **Sicherheit & Datenschutz:** Token im Schlüsselbund (`AfterFirstUnlockThisDeviceOnly`), App Sandbox mit `network.client`, Hardened Runtime, App Transport Security, Privacy Manifest (`PrivacyInfo.xcprivacy`: kein Tracking, UserDefaults-Grund CA92.1), Exportkonformität (`ITSAppUsesNonExemptEncryption = NO`, nur Standard-HTTPS).
+- **Lokalisierung:** Entwicklungssprache Deutsch, String Catalog vorbereitet.
+
+## Offline & Synchronisation
+
+Änderungen werden sofort lokal gespeichert (Outbox) und beim nächsten Abgleich übertragen – automatisch beim Start, beim Zurückkehren in die App, jede Minute und kurz nach jeder Änderung. Gleichzeitige Änderungen in Web und App erkennt der Server über Versionen; die App zeigt sie unter „Konflikte“ zur Entscheidung. Details: [`../docs/synchronisation.md`](../docs/synchronisation.md).
+
+## Vor der Veröffentlichung im App Store
+
+- Apple-Entwicklerkonto, Team-ID, endgültige Bundle-ID, App-Store-Connect-Eintrag
+- App-Symbol final gestalten (Platzhalter liegt bei), Screenshots, Beschreibung, Datenschutzangaben (entsprechen dem Privacy Manifest)
+- Test-Zugang für das App-Review (Testmandant „Tom Kyle“)
+- TestFlight-Verteilung an das Team

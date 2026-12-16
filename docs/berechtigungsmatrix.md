@@ -38,3 +38,18 @@ Sonderfälle: Auftrag anlegen braucht `order.create` **und** `project.create` so
 ## Durchsetzung
 
 `Router` prüft das Routenrecht, `Authorizer::assertCan()` das Objekt, `Authorizer::scopeSql()` jede Liste, Suche, Zählung und jeden Export. Workflows prüfen beim Ausführen erneut.
+
+## Vollausbau (E-018)
+
+Neue Ressourcen im Scope-Modell: `campaign`, `case` (eigen = verantwortlich **oder zuständig**), `contract`, `product`, `kb`. Fachadministration: `marketing.admin` (Zielgruppen, Vorlagen, Formulare, Scoring), `marketing.send` (Kampagne starten), `import.run`, `service.admin` (SLA), `workflow.admin`, `reports.read`.
+
+| Rolle | Schwerpunkt |
+| --- | --- |
+| Mandantenadministration | alles (tenant) |
+| Teamleitung | CRM im Team, Kampagnen starten, Auswertungen |
+| Beratung/Vertrieb | Lesen im Team, eigene ändern, Auswertungen im Sichtbereich |
+| Marketing (neu) | Kampagnen, Kontakte, Leads, Unternehmen (tenant), Zielgruppen/Vorlagen/Formulare/Import, Versand |
+| Kundenservice (neu) | Tickets (tenant), Wissensdatenbank, Kontakte/Unternehmen anlegen, Verträge/Projekte lesen |
+| Lesen | alles lesen |
+
+API und App nutzen exakt dieselben Rechte; Berichte, Synchronisation (Tombstones bei Rechteverlust) und Workflows filtern über `Authorizer::scopeSql`.

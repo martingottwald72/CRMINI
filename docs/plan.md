@@ -5,10 +5,19 @@
 | 1 Bestandsaufnahme | Umgebung, Rechte, Hosting-Recherche | ✅ 30.11.2026 |
 | 2 Projektgerüst | CLAUDE.md, Agenten, Skills, Doku, Entscheidungen | ✅ 30.11.2026 |
 | 3 Erste nutzbare Version | Mandanten, Anmeldung, Einladungen, Mandantenwechsel, Rechte, Unternehmen, Kontakte, Leads, Aufgaben, Pipeline, Startmandanten + Demo | ✅ 30.11.2026 lokal (SQLite), siehe `docs/pruefberichte/2026-11-30-etappe-3.md` |
-| 4 Ausbau | Angebote, Aufträge, Projekte, Kundenpflege, Workflows, freie Felder, Mandanten-CSS, Import/Export, Auswertungen, Dateien | 🟡 Teil 1 (Angebote, Aufträge, Projekte, Kundenpflege) ✅ 30.11.2026 |
-| 5 Abnahme & Betrieb | MariaDB-Testlauf, MFA, Ops-Endpunkte, `release:deploy`, Backups, erstes freigegebenes Deployment | ⏳ |
+| 4 Ausbau | Angebote, Aufträge, Projekte, Kundenpflege | ✅ 30.11.2026 (PR #1); offen: freie Felder, Mandanten-CSS, Dateien |
+| V Vollausbau (`crm-vollausbau`) | Kampagnen inkl. Ablauf-Designer, Zielgruppen, Import, Webformulare (Double-Opt-In), Einwilligungen, Scoring; Produkte, Verträge, Verlängerungen, Ziele; Tickets, SLA, E-Mail-Eingang, Wissensdatenbank, CSAT/NPS; Workflow-Engine + Editor; Auswertungen + CSV; JSON-API + Synchronisation; native Apple-App (macOS/iOS/iPadOS) | ✅ 16.12.2026 – Tests grün auf SQLite **und MariaDB 10.11**; Nachweis: `docs/fragenkatalog.md` |
+| 5 Abnahme & Betrieb | ~~MariaDB-Testlauf~~ (✅ lokal + CI), Trigger-Recht im KAS prüfen, Cronjob `tick`, MFA, Ops-Endpunkte, `release:deploy`, Backups, App-Signierung (Apple-Entwicklerkonto), erstes freigegebenes Deployment | ⏳ |
 
-## Nächste Schritte (Etappe 4, Reihenfolge)
+## Nächste Schritte nach dem Vollausbau
+
+1. Abnahme durch Martin (Web: Testmandant; App: Xcode öffnen, `apple/README.md`)
+2. KAS prüfen: MariaDB-Version, `CREATE TRIGGER` erlaubt? Cronjob für `php bin/console tick` (alle 10 Min.) buchen
+3. Apple-Entwicklerkonto: Team-ID und Bundle-ID festlegen, App-Store-Connect-Eintrag, Datenschutzangaben (siehe Privacy Manifest)
+4. SMTP-Zugang je Mandant und E-Mail-Weiterleitung für den Eingang (info@/vertrieb@ → Webhook)
+5. Danach Etappe 5 (MFA, Ops-Endpunkte, Deployment)
+
+## Ehemals nächste Schritte (Etappe 4) – erledigt im Vollausbau
 
 1. ~~Angebote, Aufträge, Projekte, Kundenpflege~~ ✅ (Anforderung: `docs/anforderungen/angebote-auftraege-projekte.md`)
 2. Workflow-Engine (ereignisbasiert) + Editor + Beispielregeln, Beispielworkflow im Testmandanten

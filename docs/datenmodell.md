@@ -53,3 +53,18 @@ Geplant (Ausbau): `tags`, `taggings`, `custom_fields`, `custom_values`, `saved_v
 **Auftrag:** nur aus Chance in `won`-Phase; legt in einer Transaktion Auftrag, Projekt und zwei Übergabeaufgaben an; `open → in_progress → completed`, `cancelled` aus offenen Zuständen.
 **Projekt:** `planned`, `active`, `on_hold`, `completed`, `cancelled` frei wählbar; `completed` setzt `completed_at`.
 **Konvertierung Lead → Chance:** Transaktion; legt fehlendes Unternehmen/Kontakt an; setzt `converted_opportunity_id`; wiederholter Aufruf liefert dieselbe Chance.
+
+## Vollausbau (Migration `2026_12_16_0003`)
+
+Alle neuen Mandantentabellen mit `tenant_id`, `UNIQUE(tenant_id,id)` und zusammengesetzten FKs; synchronisierte Tabellen zusätzlich `uuid` (`UNIQUE(tenant_id, uuid)`).
+
+| Bereich | Tabellen |
+| --- | --- |
+| Einstellungen | `tenant_settings` (Schlüssel/Wert), `areas` (Bereiche: Art Vertrieb/Service, E-Mail-Alias, Schlüsselwörter, Standard-Zuständige), `tags`, `taggings` |
+| Marketing | `segments` (Regeln JSON), `message_templates`, `campaigns` (Budget/Ist/erwarteter Umsatz, Segment, Bereich), `campaign_steps` (Ablauf), `campaign_members` (Status, Schrittposition, nächster Schritt, Token), `campaign_events`, `outbound_messages` (Warteschlange, Status, Grund, Links), `consent_log`, `suppressions` (Hash der E-Mail), `web_forms`, `form_submissions` (DOI-Token-Hash), `import_jobs`, `scoring_rules` |
+| Vertrieb | `products`, `quote_items`, `contracts` (Nummer `V-JJJJ-NNN`, Laufzeit, Kündigungsfrist, Auto-Verlängerung, Abrechnung, Wert, Verlängerungs-Chance), `sales_targets` |
+| Service | `sla_policies` (je Priorität), `cases` (Nummer `T-JJJJ-NNN`, Status, Priorität, Kanal, Bereich, Fristen, Erstreaktion, gelöst, SLA verletzt, CSAT), `case_messages` (in/out/note), `kb_articles`, `survey_responses` (NPS/CSAT, Token-Hash) |
+| Automatisierung | `workflow_rules`, `workflow_runs` (`UNIQUE(rule, event_key)`), `workflow_queue` (verzögerte Aktionen), `notifications` |
+| Client-Server | `api_tokens` (Hash, Gerät, Ablauf, Widerruf), `change_log` (per Trigger), `sync_mutations` (Idempotenz), `sync_state` |
+
+Neue Spalten: `contacts` (`email_consent`, `consent_at`, `do_not_contact`, `lifecycle_stage`, `score`, `source`, `city`), `companies` (`customer_status`, `employees`), `leads` (`campaign_id`, `area_id`, `score`, `email_consent`), `opportunities.campaign_id`, `activities.case_id`, `activities.campaign_id` – FKs in MariaDB (E-009).
