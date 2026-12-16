@@ -39,9 +39,21 @@ final class Inbound
         if ($kind === 'sales') {
             $area = $areaId ? $db->one('SELECT * FROM areas WHERE tenant_id = ? AND id = ?', [$tid, $areaId]) : null;
             $now = utc_now();
+            // Dublettenprüfung: weitere Mail zu einem offenen Lead wird dort als Notiz angehängt
+            if ($lead = \App\Crm\Duplicates::openLeadByEmail($db, $tid, $from)) {
+                $db->insert('activities', ['tenant_id' => $tid, 'type' => 'email', 'subject' => 'E-Mail: ' . $subject, 'body' => mb_substr($text, 0, 10000),
+                    'lead_id' => (int)$lead['id'], 'done_at' => $now, 'owner_user_id' => $lead['owner_user_id'], 'team_id' => $lead['team_id'],
+                    'uuid' => uuid_v4(), 'created_at' => $now, 'updated_at' => $now]);
+                if ($lead['owner_user_id']) {
+                    \App\Support\Notifications::add($db, $tid, (int)$lead['owner_user_id'], 'Neue E-Mail zu Lead: ' . $lead['title'], '/leads/' . $lead['id']);
+                }
+                return ['type' => 'lead_message', 'id' => (int)$lead['id']];
+            }
+            $contact = \App\Crm\Duplicates::contactByEmail($db, $tid, $from);
             $id = $db->insert('leads', ['tenant_id' => $tid, 'title' => $subject, 'contact_name' => $fromName ?: null, 'email' => $from ?: null,
                 'source' => 'E-Mail', 'status' => 'new', 'priority' => 'normal', 'notes' => mb_substr($text, 0, 10000), 'area_id' => $areaId,
-                'owner_user_id' => $area['default_assignee_user_id'] ?? null, 'team_id' => $area['default_team_id'] ?? null,
+                'contact_id' => $contact ? (int)$contact['id'] : null, 'company_id' => $contact && $contact['company_id'] ? (int)$contact['company_id'] : null,
+                'owner_user_id' => $contact['owner_user_id'] ?? ($area['default_assignee_user_id'] ?? null), 'team_id' => $contact['team_id'] ?? ($area['default_team_id'] ?? null),
                 'created_at' => $now, 'updated_at' => $now]);
             Events::emit($db, $tid, null, 'lead.created', 'lead', $id);
             return ['type' => 'lead', 'id' => $id];

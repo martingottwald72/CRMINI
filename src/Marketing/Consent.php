@@ -38,6 +38,10 @@ final class Consent
         }
         $db->insert('consent_log', ['tenant_id' => $tid, 'contact_id' => $contactId, 'lead_id' => $leadId, 'channel' => 'email',
             'action' => $status, 'source' => mb_substr($source, 0, 120), 'actor_user_id' => $actor, 'created_at' => $now]);
+        if ($status === 'revoked' && $hash && !$db->value('SELECT 1 FROM suppressions WHERE tenant_id = ? AND email_hash = ?', [$tid, $hash])) {
+            // Widerspruch gilt für die Adresse, nicht nur für diesen Datensatz (Dubletten, spätere Neuanlage)
+            $db->insert('suppressions', ['tenant_id' => $tid, 'email_hash' => $hash, 'reason' => 'widerruf', 'created_at' => $now]);
+        }
         if ($status === 'granted' && $liftSuppression && $hash) {
             $db->run('DELETE FROM suppressions WHERE tenant_id = ? AND email_hash = ?', [$tid, $hash]);
         }

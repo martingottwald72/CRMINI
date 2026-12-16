@@ -149,6 +149,14 @@ final class LeadController
                 }
             }
             $contactId = $lead['contact_id'] ? (int)$lead['contact_id'] : null;
+            if (!$contactId && $lead['email']) {
+                // Dublettenprüfung: vorhandenen, sichtbaren Kontakt mit derselben E-Mail verwenden
+                $existing = Duplicates::contactByEmail($db, $tid, (string)$lead['email'], $c->authz()->scopeSql('contact', 'read', 'x'));
+                if ($existing) {
+                    $contactId = (int)$existing['id'];
+                    $companyId ??= $existing['company_id'] ? (int)$existing['company_id'] : null;
+                }
+            }
             if (!$contactId && $lead['contact_name']) {
                 $c->authz()->require('contact.create');
                 $parts = preg_split('/\s+/', trim($lead['contact_name']));
@@ -166,6 +174,13 @@ final class LeadController
                 'probability' => $stage['probability'], 'currency' => 'EUR', 'next_action' => $lead['next_action'],
                 'next_action_at' => $lead['next_action_at'], 'created_at' => $now, 'updated_at' => $now,
             ] + $own);
+            // Einwilligung des Leads geht mit dem Nachweis auf den Kontakt über (Widerruf hat Vorrang)
+            if ($contactId && in_array($lead['email_consent'] ?? 'unknown', ['granted', 'revoked'], true)) {
+                $cur = (string)$db->value('SELECT email_consent FROM contacts WHERE tenant_id = ? AND id = ?', [$tid, $contactId]);
+                if ($cur !== 'revoked' && $cur !== $lead['email_consent']) {
+                    \App\Marketing\Consent::set($db, $tid, $contactId, null, (string)$lead['email_consent'], 'übernommen aus Lead „' . mb_substr((string)$lead['title'], 0, 60) . '“', $c->userId());
+                }
+            }
             $db->run("UPDATE leads SET status = 'converted', converted_opportunity_id = ?, company_id = ?, contact_id = ?, version = version + 1, updated_at = ?
                       WHERE tenant_id = ? AND id = ? AND converted_opportunity_id IS NULL",
                 [$oppId, $companyId, $contactId, $now, $tid, $lead['id']]);

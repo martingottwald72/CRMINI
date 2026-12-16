@@ -9,7 +9,7 @@ final class Permissions
     public const RESOURCES = ['company', 'contact', 'lead', 'opportunity', 'activity', 'quote', 'order', 'project',
         'campaign', 'case', 'contract', 'product', 'kb'];
     public const ACTIONS = ['read', 'create', 'update', 'assign', 'merge', 'delete', 'export'];
-    public const ADMIN = ['users.admin', 'tenant.admin', 'marketing.admin', 'marketing.send', 'import.run', 'service.admin', 'workflow.admin', 'reports.read'];
+    public const ADMIN = ['users.admin', 'tenant.admin', 'marketing.admin', 'marketing.send', 'import.run', 'service.admin', 'workflow.admin', 'reports.read', 'privacy.admin'];
     public const SCOPES = ['own' => 1, 'team' => 2, 'tenant' => 3];
 
     public const RESOURCE_LABELS = [
@@ -28,6 +28,7 @@ final class Permissions
         'service.admin' => 'SLA-Richtlinien und Service-Einstellungen verwalten',
         'workflow.admin' => 'Workflows (Automatisierung) verwalten',
         'reports.read' => 'Auswertungen ansehen (im eigenen Sichtbereich)',
+        'privacy.admin' => 'Datenschutzanfragen bearbeiten (Auskunft, Anonymisierung)',
     ];
 
     /** @return array<string,string> alle gültigen Rechte => Bezeichnung */

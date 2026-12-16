@@ -66,6 +66,8 @@ return static function (App $app): void {
         $app->route('GET', "$t/$path/{id}/edit", [$ctl, 'edit'], ['perm' => "$res.update"]);
         $app->route('POST', "$t/$path/{id}", [$ctl, 'update'], ['perm' => "$res.update"]);
     }
+    $app->route('GET', "$t/duplicates", [\App\Crm\DuplicateController::class, 'index']);
+    $app->route('POST', "$t/duplicates/merge", [\App\Crm\DuplicateController::class, 'merge']);
     $app->route('POST', "$t/leads/{id}/status", [LeadController::class, 'status'], ['perm' => 'lead.update']);
     $app->route('POST', "$t/leads/{id}/convert", [LeadController::class, 'convert'], ['perm' => 'opportunity.create']);
     $app->route('GET', "$t/pipeline", [OpportunityController::class, 'board'], ['perm' => 'opportunity.read']);
