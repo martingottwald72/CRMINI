@@ -223,8 +223,10 @@ return [
         T::eq(0, (int)$env->db->value('SELECT COUNT(*) FROM leads WHERE tenant_id = ?', [$t]), 'noch kein Lead');
         $body = $env->db->value("SELECT body FROM outbound_messages WHERE to_email = 'ina@kunde-ina.de'");
         preg_match('#/f/confirm/([A-Za-z0-9_-]+)#', (string)$body, $m);
-        T::eq(200, $pub->get('/f/confirm/' . $m[1])->status, 'bestätigt');
-        $pub->get('/f/confirm/' . $m[1]);
+        T::eq(200, $pub->get('/f/confirm/' . $m[1])->status, 'Bestätigungsseite');
+        T::eq(0, (int)$env->db->value('SELECT COUNT(*) FROM leads WHERE tenant_id = ?', [$t]), 'GET (Mail-Scanner) bestätigt nicht');
+        T::eq(200, $pub->post('/f/confirm/' . $m[1])->status, 'bestätigt');
+        $pub->post('/f/confirm/' . $m[1]);
         $lead = $env->db->one('SELECT * FROM leads WHERE tenant_id = ?', [$t]);
         T::eq(1, (int)$env->db->value('SELECT COUNT(*) FROM leads WHERE tenant_id = ?', [$t]), 'genau ein Lead');
         T::eq('granted', $lead['email_consent'], 'Einwilligung erteilt');

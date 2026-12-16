@@ -87,7 +87,7 @@ final class Forms
             'owner_user_id' => $owner, 'team_id' => $area['default_team_id'] ?? null, 'created_at' => $now, 'updated_at' => $now]);
         $db->run('UPDATE form_submissions SET lead_id = ? WHERE tenant_id = ? AND id = ?', [$leadId, $tid, $subId]);
         if ($consent) {
-            Consent::set($db, $tid, null, $leadId, 'granted', 'Webformular „' . $form['name'] . '“ – ' . $how, null);
+            Consent::set($db, $tid, null, $leadId, 'granted', 'Webformular „' . $form['name'] . '“ – ' . $how, null, $how === 'Double-Opt-In bestätigt');
         }
         if ($form['campaign_id']) {
             Campaigns::enroll($db, $tid, (int)$form['campaign_id'], [], [$leadId], 'form');

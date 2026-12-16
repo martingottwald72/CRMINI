@@ -72,7 +72,6 @@ final class CaseController
         $db = $c->db();
         $tid = $c->tenantId();
         $msgs = $db->all('SELECT m.*, u.name AS author FROM case_messages m LEFT JOIN users u ON u.id = m.author_user_id WHERE m.tenant_id = ? AND m.case_id = ? ORDER BY m.id', [$tid, $case['id']]);
-        $ref = fn(string $res, ?int $id, string $col) => $id && $c->authz()->scope($res, 'read') ? $db->value("SELECT $col FROM " . \App\Authz\Authorizer::table($res) . ' WHERE tenant_id = ? AND id = ?', [$tid, $id]) : null;
         [$kw, $kp] = $c->authz()->scopeSql('kb', 'read', 'x');
         $words = array_slice(array_filter(preg_split('/\W+/u', mb_strtolower($case['subject'])) ?: [], fn($w) => mb_strlen($w) > 4), 0, 3);
         $kb = [];
@@ -82,9 +81,9 @@ final class CaseController
             }
         }
         return $c->render('service/cases/show', ['title' => $case['number'] . ' · ' . $case['subject'], 'case' => $case, 'messages' => $msgs, 'error' => $error,
-            'company' => $ref('company', $case['company_id'] ? (int)$case['company_id'] : null, 'name'),
-            'contact' => $case['contact_id'] ? $db->one('SELECT id, first_name, last_name, email, phone FROM contacts WHERE tenant_id = ? AND id = ?', [$tid, $case['contact_id']]) : null,
-            'contract' => $case['contract_id'] ? $db->one('SELECT id, number, title, status FROM contracts WHERE tenant_id = ? AND id = ?', [$tid, $case['contract_id']]) : null,
+            'company' => Support::visible($c, 'company', $case['company_id'], 'x.name')['name'] ?? null,
+            'contact' => Support::visible($c, 'contact', $case['contact_id'], 'x.id, x.first_name, x.last_name, x.email, x.phone'),
+            'contract' => Support::visible($c, 'contract', $case['contract_id'], 'x.id, x.number, x.title, x.status'),
             'area' => $case['area_id'] ? $db->value('SELECT name FROM areas WHERE tenant_id = ? AND id = ?', [$tid, $case['area_id']]) : null,
             'assignee' => $case['assignee_user_id'] ? $db->value('SELECT name FROM users WHERE id = ?', [$case['assignee_user_id']]) : null,
             'members' => Support::members($c), 'areas' => $db->all('SELECT id, name FROM areas WHERE tenant_id = ? ORDER BY position', [$tid]),

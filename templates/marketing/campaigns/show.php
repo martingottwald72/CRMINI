@@ -92,10 +92,10 @@ $stepText = function (array $st) use ($tpl) {
       <?php if (!$members): ?><p class="muted">Keine Teilnehmer<?= $filter ? ' mit diesem Status' : '' ?>.</p><?php else: ?>
       <div class="table-wrap"><table class="data"><thead><tr><th scope="col">Person</th><th scope="col">Status</th><th scope="col" class="hide-sm">Einwilligung</th><th scope="col">Aktion</th></tr></thead><tbody>
       <?php foreach ($members as $m): $isLead = (bool)$m['lead_id']; $name = $isLead ? ($m['contact_name'] ?: $m['lead_title']) : trim($m['first_name'] . ' ' . $m['last_name']); $consent = $isLead ? $m['lead_consent'] : $m['contact_consent']; ?>
-        <tr><td><a href="<?= e($c->t(($isLead ? '/leads/' . $m['lead_id'] : '/contacts/' . $m['contact_id']))) ?>"><?= e($name ?: '–') ?></a><div class="muted small"><?= $isLead ? 'Lead' : e($m['company_name'] ?? 'Kontakt') ?></div></td>
+        <tr><td><?php if (!empty($m['hidden'])): ?><span class="muted">nicht in Ihrem Sichtbereich</span><?php else: ?><a href="<?= e($c->t(($isLead ? '/leads/' . $m['lead_id'] : '/contacts/' . $m['contact_id']))) ?>"><?= e($name ?: '–') ?></a><div class="muted small"><?= $isLead ? 'Lead' : e($m['company_name'] ?? 'Kontakt') ?></div><?php endif ?></td>
           <td><span class="badge"><?= e(Campaigns::MEMBER_STATUS[$m['status']] ?? $m['status']) ?></span><?= $m['next_step_at'] ? '<div class="muted small">nächster Schritt ' . e(fmt_dt($m['next_step_at'], $c->tz())) . '</div>' : '' ?></td>
           <td class="hide-sm small"><?= e(Consent::STATUS[$consent] ?? '–') ?></td>
-          <td><?php if ($canEdit && !in_array($m['status'], ['converted', 'unsubscribed'], true)): ?>
+          <td><?php if ($canEdit && empty($m['hidden']) && !in_array($m['status'], ['converted', 'unsubscribed'], true)): ?>
             <form method="post" action="<?= e($c->t('/campaigns/' . $camp['id'] . '/members/' . $m['id'] . '/status')) ?>" class="filters"><?= $c->csrf() ?>
               <label class="visually-hidden" for="ms-<?= (int)$m['id'] ?>">Reaktion für <?= e($name) ?></label>
               <select id="ms-<?= (int)$m['id'] ?>" name="status"><option value="responded">Reagiert</option><option value="registered">Angemeldet</option><option value="attended">Teilgenommen</option><option value="excluded">Ausschließen</option><option value="bounced">Unzustellbar</option></select>

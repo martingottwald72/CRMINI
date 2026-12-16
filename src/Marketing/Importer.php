@@ -76,6 +76,15 @@ final class Importer
         return ['header' => $header, 'rows' => $rows, 'map' => $map];
     }
 
+    /** Sichtbereichsfilter [sql, params] mit Alias x; null = keine Einschränkung (Systemaufruf). */
+    private static function inScope(Db $db, string $table, int $id, ?array $scope): bool
+    {
+        if ($scope === null) {
+            return true;
+        }
+        return (bool)$db->value("SELECT 1 FROM $table x WHERE x.id = ? AND {$scope[0]}", [$id, ...$scope[1]]);
+    }
+
     /**
      * @param array $opts entity(contact|lead), owner_user_id, team_id, campaign_id, consent_source, actor
      * @return array{created:int,updated:int,skipped:int,errors:array,consents:int,enrolled:int}
@@ -105,6 +114,12 @@ final class Importer
                 $consent = $consentSource !== '' && in_array(mb_strtolower($r['consent'] ?? ''), ['ja', 'yes', 'true', '1', 'x', 'j'], true);
                 if ($entity === 'contact') {
                     $existing = $email !== '' ? $db->one('SELECT * FROM contacts WHERE tenant_id = ? AND email = ? AND deleted_at IS NULL', [$tid, $email]) : null;
+                    if ($existing && !self::inScope($db, 'contacts', (int)$existing['id'], $opts['update_scope']['contact'] ?? null)) {
+                        // Dublette außerhalb des eigenen Sichtbereichs: weder ändern noch Einwilligung/Tags/Kampagne setzen
+                        $stats['skipped']++;
+                        $stats['errors'][] = "Zeile {$r['_line']}: Kontakt existiert bereits (nicht in Ihrem Bearbeitungsbereich) – übersprungen";
+                        continue;
+                    }
                     $companyId = null;
                     if (($r['company'] ?? '') !== '') {
                         $companyId = $db->value('SELECT id FROM companies WHERE tenant_id = ? AND LOWER(name) = LOWER(?) AND deleted_at IS NULL', [$tid, $r['company']])
@@ -138,8 +153,7 @@ final class Importer
                         $created['contact'][] = $id;
                     }
                     if ($consent && ($existing['email_consent'] ?? '') !== 'revoked') {
-                        Consent::set($db, $tid, $id, null, 'granted', 'Import: ' . $consentSource, $opts['actor'] ?? null);
-                        $stats['consents']++;
+                        $stats['consents'] += (int)Consent::set($db, $tid, $id, null, 'granted', 'Import: ' . $consentSource, $opts['actor'] ?? null);
                     }
                     foreach (array_filter(array_map('trim', explode(',', $r['tags'] ?? ''))) as $tag) {
                         \App\Support\Tags::add($db, $tid, 'contact', $id, $tag);
@@ -147,6 +161,11 @@ final class Importer
                     $enrollIds = ['contact' => [$id], 'lead' => []];
                 } else {
                     $existing = $email !== '' ? $db->one("SELECT * FROM leads WHERE tenant_id = ? AND email = ? AND deleted_at IS NULL AND status <> 'converted'", [$tid, $email]) : null;
+                    if ($existing && !self::inScope($db, 'leads', (int)$existing['id'], $opts['update_scope']['lead'] ?? null)) {
+                        $stats['skipped']++;
+                        $stats['errors'][] = "Zeile {$r['_line']}: Lead existiert bereits (nicht in Ihrem Bearbeitungsbereich) – übersprungen";
+                        continue;
+                    }
                     if ($existing) {
                         $stats['skipped']++;
                         $id = (int)$existing['id'];
@@ -160,8 +179,7 @@ final class Importer
                         $created['lead'][] = $id;
                     }
                     if ($consent && ($existing['email_consent'] ?? '') !== 'revoked') {
-                        Consent::set($db, $tid, null, $id, 'granted', 'Import: ' . $consentSource, $opts['actor'] ?? null);
-                        $stats['consents']++;
+                        $stats['consents'] += (int)Consent::set($db, $tid, null, $id, 'granted', 'Import: ' . $consentSource, $opts['actor'] ?? null);
                     }
                     $enrollIds = ['contact' => [], 'lead' => [$id]];
                 }

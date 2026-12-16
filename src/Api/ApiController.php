@@ -251,6 +251,12 @@ final class ApiController
     {
         $c->authz()->require('marketing.send');
         $camp = $this->byUuid($c, 'campaign', 'update');
+        if (!in_array($camp['status'], ['planned', 'paused'], true)) {
+            throw new HttpException(422, 'Nur geplante oder pausierte Kampagnen können gestartet werden.');
+        }
+        if (!Campaigns::steps($c->db(), $c->tenantId(), (int)$camp['id'])) {
+            throw new HttpException(422, 'Bitte zuerst den Ablauf festlegen.');
+        }
         Campaigns::activate($c->db(), $c->tenantId(), (int)$camp['id']);
         return Response::json(['ok' => true]);
     }
@@ -258,7 +264,7 @@ final class ApiController
     public function campaignStats(Ctx $c): Response
     {
         $camp = $this->byUuid($c, 'campaign', 'read');
-        return Response::json(Campaigns::stats($c->db(), $c->tenantId(), $camp) + ['steps' => Campaigns::steps($c->db(), $c->tenantId(), (int)$camp['id'])]);
+        return Response::json(Campaigns::stats($c->db(), $c->tenantId(), $camp, $c->authz()->scopeSql('opportunity', 'read', 'o')) + ['steps' => Campaigns::steps($c->db(), $c->tenantId(), (int)$camp['id'])]);
     }
 
     public function leadConvert(Ctx $c): Response

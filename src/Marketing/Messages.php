@@ -28,7 +28,9 @@ final class Messages
             'company' => $person['company'] ?? '', 'tenant' => (string)$db->value('SELECT name FROM tenants WHERE id = ?', [$tid]),
         ];
         $render = static fn(string $s) => preg_replace_callback('/\{\{\s*([a-z_]+)\s*\}\}/', fn($m) => (string)($vars[$m[1]] ?? ''), $s) ?? $s;
+        preg_match_all('#https?://[^\s<>"\'{}]+#', (string)$tpl['body'], $tm);
         return self::queue($db, $tid, [
+            'template_urls' => $tm[0],
             'to_email' => (string)($person['email'] ?? ''), 'subject' => $render($tpl['subject']), 'body' => $render($tpl['body']),
             'contact_id' => $person['contact_id'] ?? null, 'lead_id' => $person['lead_id'] ?? null,
             'campaign_id' => $opts['campaign_id'] ?? null, 'member_id' => $opts['member_id'] ?? null, 'case_id' => $opts['case_id'] ?? null,
@@ -53,7 +55,12 @@ final class Messages
         $links = [];
         if ($marketing && $reason === null) {
             if (Settings::get($db, $tid, 'click_tracking') === '1') {
-                $body = preg_replace_callback('#https?://[^\s<>"\']+#', function ($mm) use (&$links, $token) {
+                // Nur Links aus der Vorlage selbst – nie Adressen, die über Platzhalter (z. B. Formulareingaben) in den Text gelangen
+                $allowed = $m['template_urls'] ?? [];
+                $body = preg_replace_callback('#https?://[^\s<>"\']+#', function ($mm) use (&$links, $token, $allowed) {
+                    if (!in_array($mm[0], $allowed, true)) {
+                        return $mm[0];
+                    }
                     $links[] = $mm[0];
                     return '{{base}}/r/' . $token . '/' . (count($links) - 1);
                 }, $body) ?? $body;
@@ -64,7 +71,7 @@ final class Messages
             'tenant_id' => $tid, 'campaign_id' => $m['campaign_id'] ?? null, 'member_id' => $m['member_id'] ?? null,
             'case_id' => $m['case_id'] ?? null, 'contact_id' => $m['contact_id'] ?? null, 'lead_id' => $m['lead_id'] ?? null,
             'to_email' => mb_substr($email, 0, 190), 'subject' => mb_substr((string)$m['subject'], 0, 190), 'body' => $body,
-            'links' => $links ? json_encode($links) : null, 'status' => $reason ? 'suppressed' : 'queued', 'reason' => $reason,
+            'links' => $links ? json_encode($links) : null, 'is_marketing' => (int)$marketing, 'status' => $reason ? 'suppressed' : 'queued', 'reason' => $reason,
             'token' => $token, 'created_at' => utc_now(),
         ]);
         return $reason ? 'unterdrückt: ' . $reason : 'in Warteschlange';
@@ -78,6 +85,11 @@ final class Messages
                            WHERE m.status = 'queued' ORDER BY m.id LIMIT $limit") as $m) {
             if ((int)$m['is_demo'] === 1 || !in_array($m['tenant_status'], ['active', 'trial'], true)) {
                 $db->run("UPDATE outbound_messages SET status = 'suppressed', reason = 'Mandant versendet nicht' WHERE id = ?", [$m['id']]);
+                continue;
+            }
+            if ((int)$m['is_marketing'] === 1 && ($why = self::marketingBlock($db, $m))) {
+                // Zwischen Einreihen und Versand abgemeldet / Einwilligung widerrufen → nicht senden
+                $db->run("UPDATE outbound_messages SET status = 'suppressed', reason = ? WHERE id = ? AND status = 'queued'", [$why, $m['id']]);
                 continue;
             }
             $claimed = $db->run("UPDATE outbound_messages SET status = 'sending' WHERE id = ? AND status = 'queued'", [$m['id']])->rowCount();
@@ -102,6 +114,25 @@ final class Messages
             }
         }
         return $stats;
+    }
+
+    /** Prüfung unmittelbar vor dem Versand einer Werbe-Mail. */
+    private static function marketingBlock(Db $db, array $m): ?string
+    {
+        $tid = (int)$m['tenant_id'];
+        if ($db->value('SELECT 1 FROM suppressions WHERE tenant_id = ? AND email_hash = ?', [$tid, hash('sha256', mb_strtolower($m['to_email']))])) {
+            return 'Adresse hat sich abgemeldet';
+        }
+        if ($m['contact_id']) {
+            $c = $db->one('SELECT email_consent, do_not_contact, deleted_at FROM contacts WHERE tenant_id = ? AND id = ?', [$tid, $m['contact_id']]);
+            if (!$c || $c['deleted_at'] || $c['email_consent'] !== 'granted' || (int)$c['do_not_contact'] === 1) {
+                return 'keine Einwilligung für Werbung';
+            }
+        }
+        if ($m['lead_id'] && $db->value('SELECT email_consent FROM leads WHERE tenant_id = ? AND id = ?', [$tid, $m['lead_id']]) !== 'granted') {
+            return 'keine Einwilligung für Werbung';
+        }
+        return null;
     }
 
     /** Öffentlicher Klick-Link /r/{token}/{n}: nur Ziele aus der Nachricht selbst (kein offener Redirect). */
@@ -132,6 +163,8 @@ final class Messages
             $db->insert('suppressions', ['tenant_id' => $tid, 'email_hash' => $hash, 'reason' => 'unsubscribe', 'created_at' => utc_now()]);
         }
         Consent::set($db, $tid, $m['contact_id'] ? (int)$m['contact_id'] : null, $m['lead_id'] ? (int)$m['lead_id'] : null, 'revoked', 'Abmeldelink', null);
+        $db->run("UPDATE outbound_messages SET status = 'suppressed', reason = 'Adresse hat sich abgemeldet' WHERE tenant_id = ? AND to_email = ? AND status = 'queued' AND is_marketing = 1",
+            [$tid, mb_strtolower($m['to_email'])]);
         if ($m['member_id']) {
             $db->run("UPDATE campaign_members SET status = 'unsubscribed', next_step_at = NULL, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?", [utc_now(), $tid, $m['member_id']]);
             Campaigns::event($db, $tid, (int)$m['member_id'], 'unsubscribed');

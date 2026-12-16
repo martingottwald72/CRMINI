@@ -162,6 +162,7 @@ $stmts = [
         subject VARCHAR(190) NOT NULL,
         body TEXT NOT NULL,
         links TEXT NULL,
+        is_marketing SMALLINT NOT NULL DEFAULT 0,
         status VARCHAR(20) NOT NULL DEFAULT 'queued',
         reason VARCHAR(190) NULL,
         token CHAR(32) NOT NULL,

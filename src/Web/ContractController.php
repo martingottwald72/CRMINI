@@ -66,10 +66,10 @@ final class ContractController
         $tid = $c->tenantId();
         [$cw, $cp] = $c->authz()->scopeSql('case', 'read', 'k');
         return $c->render('sales/contracts/show', ['title' => $x['number'] . ' · ' . $x['title'], 'x' => $x, 'error' => $error,
-            'company' => $x['company_id'] ? $db->value('SELECT name FROM companies WHERE tenant_id = ? AND id = ?', [$tid, $x['company_id']]) : null,
-            'product' => $x['product_id'] ? $db->value('SELECT name FROM products WHERE tenant_id = ? AND id = ?', [$tid, $x['product_id']]) : null,
-            'order' => $x['order_id'] ? $db->one('SELECT id, number FROM orders WHERE tenant_id = ? AND id = ?', [$tid, $x['order_id']]) : null,
-            'renewal' => $x['renewal_opportunity_id'] ? $db->one('SELECT id, title FROM opportunities WHERE tenant_id = ? AND id = ?', [$tid, $x['renewal_opportunity_id']]) : null,
+            'company' => Support::visible($c, 'company', $x['company_id'], 'x.name')['name'] ?? null,
+            'product' => Support::visible($c, 'product', $x['product_id'], 'x.name')['name'] ?? null,
+            'order' => Support::visible($c, 'order', $x['order_id'], 'x.id, x.number'),
+            'renewal' => Support::visible($c, 'opportunity', $x['renewal_opportunity_id'], 'x.id, x.title'),
             'cases' => $db->all("SELECT k.id, k.number, k.subject, k.status FROM cases k WHERE $cw AND k.contract_id = ? ORDER BY k.id DESC LIMIT 20", [...$cp, $x['id']]),
             'canEdit' => $c->authz()->can('contract', 'update', $x), 'deadline' => Contracts::noticeDeadline($x), 'mrr' => Contracts::mrr($x)]);
     }

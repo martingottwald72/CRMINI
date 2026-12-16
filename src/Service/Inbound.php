@@ -20,7 +20,10 @@ final class Inbound
         $subject = mb_substr(trim($subject) ?: '(ohne Betreff)', 0, 190);
         if (preg_match('/\[(T-\d{4}-\d{3,})\]/', $subject, $m)) {
             $case = $db->one('SELECT * FROM cases WHERE tenant_id = ? AND number = ? AND deleted_at IS NULL', [$tid, $m[1]]);
-            if ($case) {
+            $known = $case ? array_filter([mb_strtolower((string)$case['requester_email']),
+                $case['contact_id'] ? mb_strtolower((string)$db->value('SELECT email FROM contacts WHERE tenant_id = ? AND id = ?', [$tid, $case['contact_id']])) : '']) : [];
+            // Ticketnummern sind erratbar: nur der bekannte Absender darf an ein bestehendes Ticket anhängen
+            if ($case && in_array($from, $known, true)) {
                 Cases::message($db, $tid, (int)$case['id'], 'in', null, $text, $from);
                 if (in_array($case['status'], ['pending', 'resolved'], true)) {
                     $db->run("UPDATE cases SET status = 'open', resolved_at = NULL, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?", [utc_now(), $tid, $case['id']]);

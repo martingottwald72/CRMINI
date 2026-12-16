@@ -260,7 +260,8 @@ final class Campaigns
     }
 
     /** Kennzahlen einer Kampagne (Trichter + Wirtschaftlichkeit). */
-    public static function stats(Db $db, int $tid, array $camp): array
+    /** @param array|null $oppScope Sichtbereich für Chancen [sql, params] mit Alias o (null = Systemsicht) */
+    public static function stats(Db $db, int $tid, array $camp, ?array $oppScope = null): array
     {
         $cid = (int)$camp['id'];
         $by = [];
@@ -283,11 +284,13 @@ final class Campaigns
         $sent = (int)$db->value("SELECT COUNT(*) FROM outbound_messages WHERE tenant_id = ? AND campaign_id = ? AND status = 'sent'", [$tid, $cid]);
         $suppressed = (int)$db->value("SELECT COUNT(*) FROM outbound_messages WHERE tenant_id = ? AND campaign_id = ? AND status = 'suppressed'", [$tid, $cid]);
         $leads = (int)$db->value('SELECT COUNT(*) FROM leads WHERE tenant_id = ? AND campaign_id = ? AND deleted_at IS NULL', [$tid, $cid]);
+        $ow = $oppScope ? ' AND ' . $oppScope[0] : '';
+        $op = $oppScope ? $oppScope[1] : [];
         $opps = $db->one("SELECT COUNT(*) AS n, COALESCE(SUM(o.amount_cents),0) AS pipeline,
                 COALESCE(SUM(CASE WHEN s.kind = 'won' THEN o.amount_cents ELSE 0 END),0) AS won,
                 SUM(CASE WHEN s.kind = 'won' THEN 1 ELSE 0 END) AS won_n
             FROM opportunities o JOIN pipeline_stages s ON s.tenant_id = o.tenant_id AND s.id = o.stage_id
-            WHERE o.tenant_id = ? AND o.campaign_id = ? AND o.deleted_at IS NULL", [$tid, $cid]);
+            WHERE o.tenant_id = ? AND o.campaign_id = ? AND o.deleted_at IS NULL$ow", [$tid, $cid, ...$op]);
         $cost = (int)$camp['actual_cost_cents'] ?: (int)$camp['budget_cents'];
         $won = (int)$opps['won'];
         $conv = $by['converted'] ?? 0;

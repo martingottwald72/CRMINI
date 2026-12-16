@@ -85,7 +85,8 @@ final class Registry
             'campaign' => [
                 'read' => ['name', 'type', 'status', 'objective', 'description', 'start_date', 'end_date', 'budget_cents', 'actual_cost_cents',
                     'expected_revenue_cents', 'currency', 'segment_id', 'area_id', ...$own],
-                'write' => ['name', 'type', 'status', 'objective', 'description', 'start_date', 'end_date', 'budget_cents', 'actual_cost_cents',
+                // Status nur über Fachaktion (Start braucht marketing.send und einen Ablauf)
+                'write' => ['name', 'type', 'objective', 'description', 'start_date', 'end_date', 'budget_cents', 'actual_cost_cents',
                     'expected_revenue_cents', 'currency'],
                 'required' => ['name'], 'refs' => [], 'ops' => ['create', 'update', 'delete'],
             ],

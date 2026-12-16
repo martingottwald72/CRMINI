@@ -68,6 +68,16 @@ final class Support
         return $id;
     }
 
+    /** Bezugsdatensatz nur laden, wenn er im Sichtbereich liegt (für Anzeigen auf fremden Detailseiten). */
+    public static function visible(Ctx $c, string $resource, mixed $id, string $cols = 'x.*'): ?array
+    {
+        if (!$id || !$c->authz()->scope($resource, 'read')) {
+            return null;
+        }
+        [$w, $p] = $c->authz()->scopeSql($resource, 'read', 'x');
+        return $c->db()->one("SELECT $cols FROM " . \App\Authz\Authorizer::table($resource) . " x WHERE $w AND x.id = ?", [...$p, (int)$id]);
+    }
+
     /** Standard-Team des Nutzers (erstes Team) für neue Datensätze. */
     public static function defaultTeam(Ctx $c): ?int
     {

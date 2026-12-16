@@ -201,6 +201,24 @@ final class Engine
                 if (!array_key_exists($a['field'] ?? '', $allowed)) {
                     return 'Feld nicht erlaubt';
                 }
+                if ($a['field'] === 'status') {
+                    $allowedTo = match ($resource) {
+                        'lead' => \App\Crm\LeadController::TRANSITIONS[$record['status']] ?? [],
+                        'case' => Cases::TRANSITIONS[$record['status']] ?? [],
+                        default => [],
+                    };
+                    if ($resource === 'campaign_member') {
+                        Campaigns::setStatus($this->db, $tid, (int)$record['id'], (string)$a['value'], true);
+                        return 'Status gesetzt';
+                    }
+                    if (!in_array($a['value'], $allowedTo, true)) {
+                        return 'Statuswechsel ' . $record['status'] . ' → ' . $a['value'] . ' nicht zulässig – übersprungen';
+                    }
+                    if ($resource === 'case') {
+                        Cases::setStatus($this->db, $tid, $record, (string)$a['value'], null);
+                        return 'Status gesetzt';
+                    }
+                }
                 $table = self::TABLES[$resource];
                 $this->db->run("UPDATE $table SET {$a['field']} = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?",
                     [mb_substr((string)$a['value'], 0, 190), $now, $tid, $record['id']]);

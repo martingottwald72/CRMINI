@@ -47,7 +47,8 @@ final class ImportController
         $own = Support::ownership($c, $entity);
         try {
             $stats = Importer::run($c->db(), $c->tenantId(), $csv, ['entity' => $entity, 'campaign_id' => $camp, 'consent_source' => $c->req->input('consent_source'),
-                'owner_user_id' => $own['owner_user_id'], 'team_id' => $own['team_id'], 'actor' => $c->userId(), 'filename' => $name]);
+                'owner_user_id' => $own['owner_user_id'], 'team_id' => $own['team_id'], 'actor' => $c->userId(), 'filename' => $name,
+                'update_scope' => ['contact' => $c->authz()->scopeSql('contact', 'update', 'x'), 'lead' => $c->authz()->scopeSql('lead', 'update', 'x')]]);
         } catch (HttpException $e) {
             if ($e->status !== 422) {
                 throw $e;

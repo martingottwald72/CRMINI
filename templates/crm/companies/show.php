@@ -22,7 +22,7 @@ $actions = ($canEdit ? '<a class="btn" href="' . e($c->t('/companies/' . $row['i
     <section class="card" aria-labelledby="h-props">
       <h2 id="h-props">Angaben</h2>
       <dl class="props">
-        <dt>Website</dt><dd><?= $row['website'] ? '<a href="' . e($row['website']) . '" rel="noopener noreferrer" target="_blank">' . e(preg_replace('#^https?://#', '', $row['website'])) . '</a>' : '–' ?></dd>
+        <dt>Website</dt><dd><?= $row['website'] && preg_match('#^https?://#i', (string)$row['website']) ? '<a href="' . e($row['website']) . '" rel="noopener noreferrer" target="_blank">' . e(preg_replace('#^https?://#', '', $row['website'])) . '</a>' : e($row['website'] ?: '–') ?></dd>
         <dt>Verantwortlich</dt><dd><?= e($owner ?? 'nicht zugewiesen') ?></dd>
         <dt>Angelegt</dt><dd><?= e(fmt_dt($row['created_at'], $c->tz(), 'd.m.Y')) ?></dd>
       </dl>

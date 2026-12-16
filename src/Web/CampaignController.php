@@ -25,8 +25,9 @@ final class CampaignController
             $p[] = $status;
         }
         $rows = $c->db()->all("SELECT x.*, u.name AS owner_name FROM campaigns x LEFT JOIN users u ON u.id = x.owner_user_id WHERE $w ORDER BY COALESCE(x.start_date, '9999') DESC, x.id DESC LIMIT 200", $p);
+        $oppScope = $c->authz()->scopeSql('opportunity', 'read', 'o');
         foreach ($rows as &$r) {
-            $r['stats'] = Campaigns::stats($c->db(), $c->tenantId(), $r);
+            $r['stats'] = Campaigns::stats($c->db(), $c->tenantId(), $r, $oppScope);
         }
         return $c->render('marketing/campaigns/index', ['title' => 'Kampagnen', 'rows' => $rows, 'status' => $status]);
     }
@@ -66,8 +67,26 @@ final class CampaignController
             LEFT JOIN companies co ON co.tenant_id = k.tenant_id AND co.id = k.company_id
             LEFT JOIN leads l ON l.tenant_id = m.tenant_id AND l.id = m.lead_id
             WHERE $mw ORDER BY m.updated_at DESC, m.id DESC LIMIT 300", $mp);
+        // Nur Personen zeigen, die im eigenen Sichtbereich liegen
+        foreach (['contact_id' => 'contact', 'lead_id' => 'lead'] as $col => $res) {
+            $ids = array_values(array_filter(array_map(fn($m) => (int)$m[$col], $members)));
+            $visible = [];
+            if ($ids && $c->authz()->scope($res, 'read')) {
+                [$w, $p] = $c->authz()->scopeSql($res, 'read', 'x');
+                $visible = array_flip(array_map('intval', array_column($db->all('SELECT x.id FROM ' . \App\Authz\Authorizer::table($res) . " x WHERE $w AND x.id IN (" . \App\Core\Db::placeholders(count($ids)) . ')', [...$p, ...$ids]), 'id')));
+            }
+            foreach ($members as &$m) {
+                if ($m[$col] && !isset($visible[(int)$m[$col]])) {
+                    $m['hidden'] = true;
+                    foreach (['first_name', 'last_name', 'contact_email', 'company_name', 'lead_title', 'contact_name', 'lead_email'] as $k) {
+                        $m[$k] = null;
+                    }
+                }
+            }
+            unset($m);
+        }
         return $c->render('marketing/campaigns/show', [
-            'title' => $camp['name'], 'camp' => $camp, 'stats' => Campaigns::stats($db, $tid, $camp), 'steps' => Campaigns::steps($db, $tid, (int)$camp['id']),
+            'title' => $camp['name'], 'camp' => $camp, 'stats' => Campaigns::stats($db, $tid, $camp, $c->authz()->scopeSql('opportunity', 'read', 'o')), 'steps' => Campaigns::steps($db, $tid, (int)$camp['id']),
             'members' => $members, 'filter' => $filter,
             'templates' => $db->all('SELECT id, name FROM message_templates WHERE tenant_id = ? ORDER BY name', [$tid]),
             'segments' => $db->all('SELECT id, name, entity FROM segments WHERE tenant_id = ? ORDER BY name', [$tid]),

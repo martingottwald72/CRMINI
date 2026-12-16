@@ -8,12 +8,25 @@ use App\Core\Db;
 /** Werbeeinwilligung (DSGVO Art. 6/7, UWG § 7): Status am Datensatz + lückenloses Protokoll. */
 final class Consent
 {
-    public const STATUS = ['unknown' => 'unbekannt', 'pending' => 'ausstehend (Double-Opt-In)', 'granted' => 'erteilt', 'revoked' => 'widerrufen'];
+    public const STATUS = ['unknown' => 'unbekannt', 'pending' => 'ausstehend (Double-Opt-In)', 'granted' => 'erteilt', 'revoked' => 'widerrufen', 'blocked' => 'Erteilung abgelehnt (Abmeldung)'];
 
-    public static function set(Db $db, int $tid, ?int $contactId, ?int $leadId, string $status, string $source, ?int $actor): void
+    /**
+     * @param bool $liftSuppression nur bei bestätigtem Double-Opt-In: hebt eine frühere Abmeldung auf.
+     * @return bool false, wenn eine Erteilung wegen Abmeldung (Sperrliste) nicht übernommen wurde
+     */
+    public static function set(Db $db, int $tid, ?int $contactId, ?int $leadId, string $status, string $source, ?int $actor, bool $liftSuppression = false): bool
     {
         if (!isset(self::STATUS[$status]) || (!$contactId && !$leadId)) {
-            return;
+            return false;
+        }
+        $email = $contactId ? $db->value('SELECT email FROM contacts WHERE tenant_id = ? AND id = ?', [$tid, $contactId])
+            : $db->value('SELECT email FROM leads WHERE tenant_id = ? AND id = ?', [$tid, $leadId]);
+        $hash = $email ? hash('sha256', mb_strtolower((string)$email)) : null;
+        if ($status === 'granted' && $hash && !$liftSuppression && $db->value('SELECT 1 FROM suppressions WHERE tenant_id = ? AND email_hash = ?', [$tid, $hash])) {
+            // Widerspruch geht vor: Import, Formular ohne Bestätigung oder manuelle Erfassung heben eine Abmeldung nicht auf
+            $db->insert('consent_log', ['tenant_id' => $tid, 'contact_id' => $contactId, 'lead_id' => $leadId, 'channel' => 'email',
+                'action' => 'blocked', 'source' => mb_substr('abgelehnt (Abmeldung liegt vor): ' . $source, 0, 120), 'actor_user_id' => $actor, 'created_at' => utc_now()]);
+            return false;
         }
         $now = utc_now();
         if ($contactId) {
@@ -25,14 +38,10 @@ final class Consent
         }
         $db->insert('consent_log', ['tenant_id' => $tid, 'contact_id' => $contactId, 'lead_id' => $leadId, 'channel' => 'email',
             'action' => $status, 'source' => mb_substr($source, 0, 120), 'actor_user_id' => $actor, 'created_at' => $now]);
-        if ($status === 'granted') {
-            // erneute Einwilligung hebt eine frühere Abmeldung auf
-            $email = $contactId ? $db->value('SELECT email FROM contacts WHERE tenant_id = ? AND id = ?', [$tid, $contactId])
-                : $db->value('SELECT email FROM leads WHERE tenant_id = ? AND id = ?', [$tid, $leadId]);
-            if ($email) {
-                $db->run('DELETE FROM suppressions WHERE tenant_id = ? AND email_hash = ?', [$tid, hash('sha256', mb_strtolower((string)$email))]);
-            }
+        if ($status === 'granted' && $liftSuppression && $hash) {
+            $db->run('DELETE FROM suppressions WHERE tenant_id = ? AND email_hash = ?', [$tid, $hash]);
         }
+        return true;
     }
 
     public static function history(Db $db, int $tid, ?int $contactId, ?int $leadId): array

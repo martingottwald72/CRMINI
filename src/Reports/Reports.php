@@ -51,7 +51,7 @@ final class Reports
         [$cw, $cp] = $c->authz()->scopeSql('campaign', 'read', 'x');
         $campaigns = [];
         foreach ($db->all("SELECT x.* FROM campaigns x WHERE $cw ORDER BY COALESCE(x.start_date, x.created_at) DESC LIMIT 100", $cp) as $camp) {
-            $s = Campaigns::stats($db, $tid, $camp);
+            $s = Campaigns::stats($db, $tid, $camp, $c->authz()->scopeSql('opportunity', 'read', 'o'));
             $campaigns[] = ['id' => (int)$camp['id'], 'uuid' => $camp['uuid'], 'name' => $camp['name'], 'type' => $camp['type'], 'status' => $camp['status']] + $s;
         }
         [$lw, $lp] = $c->authz()->scopeSql('lead', 'read', 'x');

@@ -56,6 +56,16 @@ final class PublicController
         return $this->page($c, 'public/form', ['title' => $f['name'], 'f' => $f, 'error' => null, 'old' => [], 'done' => $done]);
     }
 
+    /** Bestätigungsseite (GET ändert nichts – Mail-Scanner rufen Links vorab auf). */
+    public function formConfirmShow(Ctx $c): Response
+    {
+        $sub = $c->db()->one('SELECT id, confirmed_at FROM form_submissions WHERE confirm_token_hash = ?', [hash('sha256', (string)($c->params['token'] ?? ''))]);
+        if (!$sub) {
+            return $this->page($c, 'public/message', ['title' => 'Link ungültig', 'text' => 'Der Bestätigungslink ist ungültig oder abgelaufen.'], 404);
+        }
+        return $this->page($c, 'public/confirm', ['title' => 'Anfrage bestätigen', 'token' => (string)$c->params['token'], 'done' => (bool)$sub['confirmed_at']]);
+    }
+
     public function formConfirm(Ctx $c): Response
     {
         $this->limit($c, 'confirm');

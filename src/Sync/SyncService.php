@@ -188,9 +188,11 @@ final class SyncService
                 $results[] = ['mutation_id' => $mid, 'status' => 'rejected', 'error' => 'mutation_id muss eine UUID sein'];
                 continue;
             }
-            $prev = $this->db->value('SELECT result FROM sync_mutations WHERE tenant_id = ? AND mutation_id = ?', [$this->tid, $mid]);
+            $prev = $this->db->one('SELECT result, token_id FROM sync_mutations WHERE tenant_id = ? AND mutation_id = ?', [$this->tid, $mid]);
             if ($prev) {
-                $results[] = json_decode($prev, true) + ['replayed' => true];
+                // Wiederholung nur für dasselbe Gerät – fremde mutation_ids verraten keine Ergebnisse
+                $results[] = (int)$prev['token_id'] === $tokenId ? json_decode($prev['result'], true) + ['replayed' => true]
+                    : ['mutation_id' => $mid, 'status' => 'rejected', 'error' => 'mutation_id bereits verwendet'];
                 continue;
             }
             $events = [];
@@ -199,6 +201,7 @@ final class SyncService
                     return $this->apply($m, $events);
                 });
             } catch (HttpException $e) {
+                $events = [];   // Transaktion zurückgerollt → keine Ereignisse auslösen
                 $result = ['status' => $e->status === 409 ? 'conflict' : 'rejected', 'error' => $e->getMessage(), 'code' => $e->status];
             }
             $result = ['mutation_id' => $mid] + $result;
@@ -335,6 +338,14 @@ final class SyncService
                     }
                     $s = mb_strtolower($s);
                 }
+                if ($f === 'website') {
+                    if (!preg_match('#^[a-z][a-z0-9+.-]*:#i', $s)) {
+                        $s = 'https://' . $s;
+                    }
+                    if (!preg_match('#^https?://[^\s]+$#i', $s)) {
+                        throw new HttpException(422, 'Website muss mit http:// oder https:// beginnen.');
+                    }
+                }
                 if ($f === 'currency' && !preg_match('/^[A-Z]{3}$/', $s)) {
                     throw new HttpException(422, 'Währung als ISO-Code (z. B. EUR).');
                 }
@@ -390,6 +401,9 @@ final class SyncService
         $own = ['owner_user_id' => $this->uid, 'team_id' => $this->authz->teamIds()[0] ?? null];
         switch ($res) {
             case 'case':
+                if (!empty($f['assignee_user_id']) && (int)$f['assignee_user_id'] !== $this->uid && $this->authz->scope('case', 'assign') === 0) {
+                    throw new HttpException(403, 'Für das Zuweisen fehlt die Berechtigung.');
+                }
                 return Cases::create($this->db, $this->tid, $this->uid, $f + $own + ['uuid' => $uuid, 'channel' => $f['channel'] ?? 'phone']);
             case 'contract':
                 return Contracts::create($this->db, $this->tid, $this->uid, $f + $own + ['uuid' => $uuid]);
@@ -457,6 +471,9 @@ final class SyncService
                 }
                 break;
             case 'case':
+                if (array_key_exists('assignee_user_id', $f) && (int)$f['assignee_user_id'] !== (int)$row['assignee_user_id'] && !$this->authz->can('case', 'assign', $row)) {
+                    throw new HttpException(403, 'Für das Zuweisen fehlt die Berechtigung.');
+                }
                 if (isset($f['status']) && $f['status'] !== $row['status']) {
                     $to = $f['status'];
                     unset($f['status']);
