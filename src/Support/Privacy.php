@@ -45,7 +45,7 @@ final class Privacy
         foreach ($leads ? $db->all('SELECT contact_name, email, phone, company_name FROM leads WHERE tenant_id = ? AND id IN (' . Db::placeholders(count($leads)) . ')', [$tid, ...$leads]) : [] as $r) {
             $emails[] = (string)$r['email'];
             $terms[] = trim((string)$r['contact_name']);
-            array_push($terms, ...preg_split('/\s+/u', trim((string)$r['contact_name'])) ?: []);
+            array_push($terms, ...array_filter(preg_split('/\s+/u', trim((string)$r['contact_name'])) ?: [], fn($w) => mb_strlen($w) >= 4));   // Namensteile, keine Füllwörter wie „von“
             $terms[] = (string)$r['phone'];
         }
         $emails = array_values(array_unique(array_filter(array_map('mb_strtolower', $emails), fn($e) => str_contains($e, '@'))));
@@ -63,7 +63,8 @@ final class Privacy
         }
         foreach ($terms as $t) {
             foreach (array_unique([$t, trim((string)json_encode($t), '"')]) as $v) {
-                $text = preg_replace('/' . preg_quote($v, '/') . '/iu', '[anonymisiert]', $text) ?? $text;
+                // nur ganze Wörter (kein „Schmidt“ in „Schmidtke“, keine verstümmelten JSON-Schlüssel)
+                $text = preg_replace('/(?<![\p{L}\p{N}])' . preg_quote($v, '/') . '(?![\p{L}\p{N}])/iu', '[anonymisiert]', $text) ?? $text;
             }
         }
         return $text;

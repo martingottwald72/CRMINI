@@ -355,3 +355,45 @@ Unverändert offen (Folgeaufgaben laut E-024): L5b (R1), L6 (MC2, MC3, MCo1, MCo
 - N2: L4 gilt in E-024 als behoben, überbucht auf MariaDB aber vollständig.
 
 Merge nach Behebung von N1–N3 mit Regressionstests (Namensvetter/Allerweltsname, Teamleitung mit fremder Verantwortlicher, Gleichzeitigkeit gegen MariaDB) und kurzer Nachprüfung. N4 beheben oder die Zusage in E-021/E-024 und `docs/datenschutz.md` korrigieren. N5–N7 sind Folgeaufgaben. Für ein Deployment gilt weiterhin: neues Artefakt per `release:build` aus dem gemergten Stand, SHA-256, Vorlage und schriftliche Freigabe Martins.
+
+## Nachprüfung N1–N5 (HEAD a7324f7)
+
+**Prüfgegenstand:** Branch `crm-luecken`, HEAD `a7324f7` (Fixes `6270927`, dazu neue Funktionen aus `0854067`/`7bdf509`). Die Prüfung erfolgte unabhängig von der Implementierung. Prüfskripte und Protokolle liegen in `/tmp/qa6/`: `a7b.php` ist a7 mit Anpassung an `auto_enroll_user_id` und den Zusatzprüfungen B4e und C4–C7, `a8_neu.php` deckt die neuen Funktionen ab, `a9_n5.php` die Kapazität, `a10_owner.php` die Zuweisung. Die Skripte a1–a6 laufen unverändert aus `/tmp/qa5/`. Am Produktivcode wurde nichts geändert, es gibt keinen Commit. Kein `release:build`, kein Deployment.
+
+### Ausgeführte Befehle und Ergebnisse
+| Befehl | Ergebnis |
+| --- | --- |
+| `php bin/console lint` | 196 Dateien, 0 Fehler |
+| `php bin/console test` (SQLite) | 94 bestanden, 0 fehlgeschlagen, 913 Prüfungen (152 s) |
+| `CRMINI_TEST_MYSQL=… php bin/console test` (MariaDB) | 94 bestanden, 0 fehlgeschlagen, 915 Prüfungen (200 s) |
+| `a7b.php` (SQLite / MariaDB) | 31 bzw. 32 Prüfungen. **B2, B3, B5, B4e, C1–C7 bestanden.** Auffällig nur B4a, B4c und B4d: Name in Einträgen **ohne** Bezug zur Person bleibt stehen. Das ist die gewollte Folge des N1-Fixes und in E-024 und `docs/datenschutz.md` so beschrieben. E-Mail-Adressen werden weiterhin mandantenweit geschwärzt (B4a-Text). |
+| `a4_race.php 5` (MariaDB, 24 gleichzeitig, Kapazität 5) | **5 von 5** in allen 5 Runden, Warteliste 19 – N2 behoben |
+| `a4_race.php 2` (SQLite) | keine Überbuchung; 43 von 48 Anmeldungen enden mit „database is locked“ (N6, unverändert offen, nur Entwicklung) |
+| `a9_n5.php` (beide DB) | 6/6: Absage über `changeStatus`, Web und Abmeldelink lässt die Warteliste nachrücken; „Angemeldet“ über Ablauf, Workflow und Web bei voller Kapazität ergibt „Warteliste“ – N5 behoben |
+| `a2_dsgvo.php` (beide DB) | Volltextrest nur noch in den `.eml`-Dateien des Mail-Fängers (nur Entwicklung); der Verlaufsrest aus N4 ist weg |
+| `a3b_fachlich.php` (SQLite) | wie zuvor: Q-tokmsg, R1, MC2, MC3, MCo1, MCo2 (Folgeaufgaben laut E-024). W2 ruft noch das alte `setStatus` auf und ist durch a9 ersetzt. |
+| `a1`, `a5`, `a6` (beide DB) | 75/75, 2/2, 6/7 (nur der bekannte CRLF-Hinweis OR3) |
+| `a8_neu.php` (beide DB) | 35/35, Details unten |
+| `a10_owner.php` (SQLite) | O1 auffällig (siehe P1) |
+
+### Ohne Befund (bewiesen durch Angriff, beide Datenbanken)
+- **N1/N4:** Ein Namensvetter mit anderer Adresse bleibt unverändert, ebenso ein Teilstring („Schmidtke“) und dessen Sync-Antwort (B2). Ein Webformular-Lead mit dem Namen „Angebot“ verändert nach der Anonymisierung keinen fremden Verlauf, keine fremde Benachrichtigung, kein fremdes Audit und keine fremde Sync-Antwort (B3: 0 Einträge geändert). Verlauf an einer Chance mit Personenbezug: Notiz entfernt, Name geschwärzt, auch in Großschreibung (B5, B4e). Beta bleibt bytegleich (B1).
+- **N3:** Teamleitung mit Marketing als Verantwortlicher bzw. mit fremdem Team → 422. Mit Admin (Mitglied im eigenen Team) als Verantwortlichem wird nur das eigene Team aufgenommen, weil `auto_enroll_user_id` = Teamleitung gilt. Kein Versand an das fremde Team (C2b). Gesperrte Person, Person mit nur noch Leserecht und Altbestand ohne `auto_enroll_user_id` → keine Aufnahme (C3, C5, C6). Speichert die Teamleitung eine Admin-Kampagne, gilt danach ihr engerer Sichtbereich (C7). Über Sync/API lassen sich `owner_user_id`/`team_id` nicht schreiben; der Import nutzt `Support::ownership`.
+- **Einzelmail `POST /mail/{kind}/{id}`:** Sperrvermerk → kein Versand (M2). Kontakt bzw. Lead außerhalb des Sichtbereichs → 404 (M3, M4). Fremder Mandant → 404 (M5). Ohne CSRF → 419, GET → 405, Leserolle → 403, Service auf Lead → 404 (M6–M9). XSS in Betreff/Text wird im Verlauf escaped (M10). CRLF im Betreff erzeugt keine zusätzliche Kopfzeile (M11). Versand ohne Werbekennzeichen (`is_marketing = 0`).
+- **Exporte `quotes`/`orders`:** Admin sieht alles im eigenen Mandanten, nichts aus Beta. Teamleitung (`export` = team) sieht nur ihr Team. Beratung und Service ohne Exportrecht → 403. Ein Alpha-Admin auf dem Beta-Pfad → 404. Formel-Zellen werden neutralisiert.
+- **Firmenseite:** Die Beratung sieht nur Angebote, Aufträge und Projekte ihres Teams. Auch die Kennzahlen (gewonnene Chancen, Vertragsumsatz, MRR, Kundenwert) enthalten nur Sichtbares (1.511 € gegenüber 31.510 € beim Admin). Service ohne `quote.read` sieht keine Angebote. Fremder Mandant → 404. XSS im Titel wird escaped.
+- **Dublettenwarnung:** Warnt nur bei sichtbaren Kontakten, auch bei abweichender Großschreibung. Der Name in der Warnung wird escaped. Ein Kontakt im fremden Team, in Beta oder ein gelöschter Kontakt löst keine Warnung aus und verrät keinen Namen. „Trotzdem neu anlegen“ funktioniert, ohne CSRF → 419.
+
+### Befunde
+| # | Schwere | Ort | Befund | Nachweis | Vorschlag |
+| --- | --- | --- | --- | --- | --- |
+| P1 | **Mittel** (fachlich, Regression durch den N3-Fix) | `src/Crm/Support.php:100–112` | Die neue Teamprüfung greift auch, wenn Verantwortliche und Team **unverändert** zurückgeschickt werden. Eine Teamleitung kann dann keinen Datensatz ihres Teams mehr speichern, dessen verantwortliche Person nicht in ihren Teams ist (z. B. Marketing, Webformular-Owner, Person aus anderem Team). Antwort: 422 „Verantwortlich kann nur eine Person aus den eigenen Teams sein.“ Betroffen sind alle Ressourcen mit `Support::ownership`. | **Bewiesen** (a10 O1: Kontakt Team Vertrieb, verantwortlich Marketing → 422; ohne Owner-Feld 303). | Nur prüfen, wenn `owner`/`team` vom Bestand abweichen (bei `$existing`). Regressionstest ergänzen. |
+| P2 | Niedrig (Datenschutz/Erwartung) | `src/Crm/ActivityController.php:104–124`, `templates/partials/mail-form.php:3` | Laut Docblock werden „Sperrvermerk und Widerruf beachtet“. Tatsächlich geprüft wird nur `do_not_contact` (gibt es nur bei Kontakten). Widerrufene Werbeeinwilligung, ein Eintrag in der Unterdrückungsliste (auch Grund `loeschung`) und Leads mit Widerruf werden angeschrieben (`queue(..., false)` überspringt die Prüfungen). Die Marketing-Rolle kann so jeden Kontakt des Mandanten ohne Einwilligung anschreiben, und es gibt keine Mengenbegrenzung (30 Mails hintereinander → 30 in der Warteschlange). | **Bewiesen** (a8 INFO-Zeilen: Status `queued` für Widerruf, Unterdrückung und Lead mit Widerruf). | Mindestens Unterdrückungsliste prüfen und Docblock/Hinweis korrigieren. Fachlich entscheiden, ob Widerruf/Marketingrolle ausgeschlossen werden; ggf. Ratenbegrenzung je Nutzer. |
+| P3 | Hinweis | `src/Support/Privacy.php:48` | Teile des Lead-Namens ab 3 Zeichen („von“, „der“) werden in den eigenen Einträgen der Person als Teilstring geschwärzt. Das kann Wörter und JSON-Schlüssel im Audit-Meta der Person verstümmeln. Wirkt nur auf Einträge der Person. | Code-Analyse | Wortgrenzen (`\b`) bzw. Mindestlänge 4 für Einzelteile. |
+| N6 | Niedrig / Hinweis (nur Entwicklung) | unverändert | SQLite „database is locked“ bei gleichzeitigen Anmeldungen | a4 SQLite | wie zuvor |
+| N7 | Hinweis | unverändert | Nachweisdaten der Online-Annahme (Folgeaufgabe laut E-024) | – | wie zuvor |
+
+N1, N2, N3, N4 und N5 sind behoben und auf beiden Datenbanken nachgewiesen. Die verbleibende Grenze von N4 ist dokumentiert: Namen in Einträgen ohne Bezug zur Person bleiben stehen (B4a/c/d).
+
+### Empfehlung zum Merge
+**Mergen nach Behebung von P1** (kleine Änderung plus Regressionstest; danach reicht ein kurzer Nachtest mit `a10_owner.php` und der Suite). Es gibt keinen Mandanten-Isolationsfehler, und die Rechte-, CSRF- und XSS-Prüfungen der neuen Funktionen sind ohne Befund. Lint und beide Testläufe sind grün. P2 sollte vor dem produktiven Einsatz der Einzelmail mindestens beim Docblock und bei der Unterdrückungsliste korrigiert werden. Ist P1 aus Sicht der Koordination tragbar (Workaround: Verantwortliche ändern), ist ein Merge auch sofort vertretbar; P1 und P2 dann als Folgeaufgaben in E-024. Für ein Deployment gilt weiterhin: neues Artefakt per `release:build` aus dem gemergten Stand, SHA-256, Vorlage und schriftliche Freigabe Martins.

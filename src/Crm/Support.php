@@ -97,7 +97,9 @@ final class Support
             // Zuweisen mit Team-Sichtbereich nur innerhalb der eigenen Teams – sonst ließe sich der eigene Sichtbereich
             // über eine fremde verantwortliche Person (z. B. für die automatische Kampagnenaufnahme) ausweiten.
             $level = $c->authz()->scope($resource, 'assign');
-            if ($level < \App\Authz\Permissions::SCOPES['tenant']) {
+            $changed = !$existing || $owner !== ($existing['owner_user_id'] !== null ? (int)$existing['owner_user_id'] : null)
+                || $team !== ($existing['team_id'] !== null ? (int)$existing['team_id'] : null);
+            if ($changed && $level < \App\Authz\Permissions::SCOPES['tenant']) {
                 $mine = $c->authz()->teamIds();
                 if ($team !== null && !in_array($team, $mine, true)) {
                     throw new HttpException(422, 'Zuweisen ist nur an eigene Teams möglich.');

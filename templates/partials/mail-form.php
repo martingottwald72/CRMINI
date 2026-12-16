@@ -1,6 +1,6 @@
 <?php
 /** @var array $row  Kontakt oder Lead; $kind 'contact'|'lead' */
-if (!$c->authz()->has('activity.create') || empty($row['email']) || !empty($row['do_not_contact']) || !empty($row['anonymized_at'])) {
+if (!$c->authz()->has('activity.create') || empty($row['email']) || !empty($row['do_not_contact']) || !empty($row['anonymized_at']) || in_array($row['email_consent'] ?? '', ['revoked', 'blocked'], true)) {
     return;
 }
 $fid = 'mail-' . $kind . '-' . (int)$row['id'];

@@ -752,6 +752,22 @@ return [
         App\Marketing\Campaigns::autoEnroll($db);
         T::eq(1, (int)$db->value('SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ? AND contact_id = ?', [$cid, $eigen]), 'Kontakt des eigenen Teams aufgenommen');
         T::eq(0, (int)$db->value('SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ? AND contact_id = ?', [$cid, $fremd]), 'Kontakt eines fremden Teams nicht aufgenommen');
+        // P1: unveränderte fremde Verantwortliche hindert die Teamleitung nicht am Speichern
+        $k = lk_contact($env, $t, ['first_name' => 'Kim', 'last_name' => 'Kunde', 'email' => 'kim@kunde-p.de', 'owner_user_id' => $other, 'team_id' => $env->teamId($t, 'Vertrieb')]);
+        $ver = (int)$db->value('SELECT version FROM contacts WHERE id = ?', [$k]);
+        $r = $br->post("/t/alpha/contacts/$k", ['first_name' => 'Kim', 'last_name' => 'Kunde-Neu', 'email' => 'kim@kunde-p.de', 'lifecycle_stage' => 'lead', 'version' => (string)$ver,
+            'owner_user_id' => (string)$other, 'team_id' => (string)$env->teamId($t, 'Vertrieb')]);
+        T::eq(303, $r->status, 'Speichern mit unveränderter Zuständigkeit');
+        T::eq('Kunde-Neu', $db->value('SELECT last_name FROM contacts WHERE id = ?', [$k]), 'gespeichert');
+        // P2: Einzelmail nicht bei Widerruf oder Sperrliste
+        $ba = $env->browser();
+        $ba->login('chef@alpha.de');
+        $rev = lk_contact($env, $t, ['email' => 'widerruf@kunde-p.de', 'email_consent' => 'revoked', 'owner_user_id' => $admin]);
+        $sup = lk_contact($env, $t, ['email' => 'gesperrt@kunde-p.de', 'owner_user_id' => $admin]);
+        $db->insert('suppressions', ['tenant_id' => $t, 'email_hash' => hash('sha256', 'gesperrt@kunde-p.de'), 'reason' => 'loeschung', 'created_at' => $now]);
+        $ba->post("/t/alpha/mail/contact/$rev", ['subject' => 'Hallo', 'body' => 'x']);
+        $ba->post("/t/alpha/mail/contact/$sup", ['subject' => 'Hallo', 'body' => 'x']);
+        T::eq(0, (int)$db->value("SELECT COUNT(*) FROM outbound_messages WHERE tenant_id = ? AND to_email IN ('widerruf@kunde-p.de', 'gesperrt@kunde-p.de')", [$t]), 'kein Versand bei Widerruf oder Sperrliste');
         // N5: Ablauf/Workflow „angemeldet“ beachtet die Kapazität, Abmeldung lässt nachrücken
         $ev = $db->insert('campaigns', ['tenant_id' => $t, 'name' => 'Abend', 'type' => 'event', 'status' => 'active', 'capacity' => 1, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
         $p1 = lk_contact($env, $t, ['email' => 'p1@abend-n.de', 'owner_user_id' => $admin]);

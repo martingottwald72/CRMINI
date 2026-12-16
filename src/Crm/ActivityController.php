@@ -103,7 +103,8 @@ final class ActivityController
     /** Rücksprung nur auf Pfade im eigenen Mandanten (kein Open Redirect). */
     /**
      * Einzelne E-Mail aus dem CRM an einen Kontakt oder Lead (persönliche Geschäftskorrespondenz, keine Werbung):
-     * Versand über die Warteschlange, Eintrag im Verlauf. Sperrvermerk und Widerruf werden beachtet.
+     * Versand über die Warteschlange, Eintrag im Verlauf. Sperrvermerk, Widerruf, abgelehnte Einwilligung und Sperrliste
+     * verhindern den Versand; höchstens 50 Einzelmails je Person und Stunde.
      */
     public function mail(Ctx $c): Response
     {
@@ -116,9 +117,19 @@ final class ActivityController
             $c->flash('error', 'Bitte Betreff und Text angeben.');
             return $c->redirect($back);
         }
-        if (!$row['email'] || !empty($row['do_not_contact']) || !empty($row['anonymized_at'])) {
-            $c->flash('error', 'An diese Person kann keine E-Mail gesendet werden (keine Adresse oder Sperrvermerk).');
+        // Kein Versand bei Sperrvermerk, Widerruf, abgelehnter Einwilligung oder Adresse auf der Sperrliste (Abmeldung, Löschung)
+        $blocked = !$row['email'] || !empty($row['do_not_contact']) || !empty($row['anonymized_at'])
+            || in_array($row['email_consent'] ?? '', ['revoked', 'blocked'], true)
+            || $c->db()->value('SELECT 1 FROM suppressions WHERE tenant_id = ? AND email_hash = ?', [$c->tenantId(), hash('sha256', mb_strtolower(trim((string)$row['email'])))]);
+        if ($blocked) {
+            $c->flash('error', 'An diese Person kann keine E-Mail gesendet werden (keine Adresse, Sperrvermerk, Widerruf oder Abmeldung).');
             return $c->redirect($back);
+        }
+        // Begrenzung gegen Massenversand über Einzelmails: höchstens 50 je Person und Stunde
+        $recent = (int)$c->db()->value("SELECT COUNT(*) FROM audit_log WHERE tenant_id = ? AND actor_user_id = ? AND action = 'mail.sent' AND created_at >= ?",
+            [$c->tenantId(), $c->userId(), gmdate('Y-m-d H:i:s', time() - 3600)]);
+        if ($recent >= 50) {
+            throw new HttpException(429, 'Zu viele Einzelmails in kurzer Zeit. Für Rundschreiben bitte eine Kampagne verwenden.');
         }
         $tid = $c->tenantId();
         $status = \App\Marketing\Messages::queue($c->db(), $tid, ['to_email' => (string)$row['email'], 'subject' => $subject, 'body' => $body,
