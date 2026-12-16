@@ -378,6 +378,12 @@ final class SyncService
                 $out[$f] = mb_substr($s, 0, in_array($f, ['notes', 'body', 'description', 'scope_text'], true) ? 20000 : 190);
             }
         }
+        // Wertebereiche wie im Web (Vertragslaufzeit, Kündigungsfrist, Wahrscheinlichkeit)
+        foreach (['renewal_term_months' => [1, 120], 'notice_period_days' => [0, 730], 'probability' => [0, 100]] as $f => [$min, $max]) {
+            if (isset($out[$f]) && ($out[$f] < $min || $out[$f] > $max)) {
+                throw new HttpException(422, "Wert für $f muss zwischen $min und $max liegen.");
+            }
+        }
         foreach (['assignee_user_id'] as $f) {
             if (!empty($out[$f]) && !$this->db->value("SELECT 1 FROM memberships WHERE tenant_id = ? AND user_id = ? AND status = 'active'", [$this->tid, $out[$f]])) {
                 throw new HttpException(422, 'Die gewählte Person gehört nicht zu diesem Mandanten.');

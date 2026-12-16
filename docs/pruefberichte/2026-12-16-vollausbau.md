@@ -196,3 +196,49 @@ Weitere Beobachtungen (nicht eingestuft): Vertrag per API mit `end_date = null` 
 | R7 | `Contracts::addMonths` ohne Überlauf am Monatsende (Kündigung und automatische Verlängerung); Obergrenze der Schleife erhöht | R7 |
 
 Prüfskript `attack4.php`: R1–R9 nicht reproduzierbar. Offen, niedrig: Vertrag per API ohne Enddatum gekündigt bleibt `notice_given` (bestand vorher, fachlich ein unbefristeter Vertrag ohne Ende); Workflow „Status setzen“ für Teilnehmer nur per Admin-Konfiguration.
+
+## Abschließende Nachprüfung (Commit 22071d5)
+
+Geprüfter Stand: Branch `crm-vollausbau`, HEAD `22071d5`, Arbeitsverzeichnis sauber. Umgebung: PHP 8.3.6, SQLite, MariaDB 10.11.14 lokal. Rolle: Qualität und Release (unabhängig, hat die Behebung nicht geschrieben, behebt nichts). Neue Angriffe nur unter `/tmp/qa4/attack5.php` (S1–S9), nicht im Repo.
+
+### Ausgeführt
+| Befehl | Ergebnis |
+| --- | --- |
+| `php bin/console lint` | 168 Dateien, 0 Fehler |
+| `php bin/console test` (SQLite) | 76 bestanden, 0 fehlgeschlagen, 684 Prüfungen |
+| `CRMINI_TEST_MYSQL="127.0.0.1;3306;crm;crm-test-pw" php bin/console test` | 76 bestanden, 0 fehlgeschlagen, 684 Prüfungen |
+| `php /tmp/qa/attack.php` (SQLite und MariaDB) | P1–P15 nicht reproduzierbar (P15 nur Code-Analyse) |
+| `php /tmp/qa2/attack2.php` (SQLite und MariaDB) | Q1–Q4, Q6 nicht reproduzierbar; Q5 Positivprüfung bestanden |
+| `php /tmp/qa2/attack3.php` (SQLite und MariaDB) | Q7, Q8 nicht reproduzierbar |
+| `php /tmp/qa3/attack4.php` und `… attack4.php R9` (SQLite und MariaDB) | R1–R9 nicht reproduzierbar (R2/R9: Nachricht kommt im Delta mit; R4: nach Löschen 0 weitere Mails; R7: 31.01. + 1 Monat = 28.02.) |
+| `php /tmp/qa4/attack5.php` (SQLite und MariaDB) | S1, S2, S3, S7 nicht reproduzierbar; S4 bewiesen; S5, S6, S8, S9 Messwerte (siehe unten) |
+
+Ergebnisse auf beiden Datenbanken identisch.
+
+### Gezielte Prüfungen
+- **Mitsenden der Kinder – Datenleck (S1, S2, Code):** Kinder werden über `visibleWhere($child)` gefiltert (`src/Sync/SyncService.php:122–131`), also mit derselben Bedingung wie im Erstabgleich (`c.tenant_id = ?` und Elterndatensatz per `scopeSql` inkl. `deleted_at IS NULL`). S1: Delta nach Änderung an eigenem, fremdem und Beta-Ticket enthält nur die eigene Nachricht; Text des fremden Tickets und des Beta-Tickets sowie Beta-UUIDs nicht enthalten; fremde Nachricht nur als Löschvermerk. S2 (Berater, Kampagne sichtbar, Lead unsichtbar, Lead direkt 404): Delta nach Kampagnenänderung liefert dieselben 3 Teilnehmer wie Erstabgleich und REST-Liste, Lead nur als UUID-Verweis, kein Leadtitel; Weboberfläche zeigt den Lead ebenfalls nicht. Das Mitsenden erweitert den Sichtbereich nicht gegenüber Erstabgleich/REST; der UUID-Verweis auf unsichtbare Personen ist der bekannte Rest aus Q4 (kein Personenbezug). Kein Leck.
+- **Mandantentrennung der Kinder:** Filter `c.tenant_id = ?` plus Elternprüfung `p.tenant_id = ?` (aus `scopeSql`); Kind-Löschvermerke ebenfalls `tenant_id = ?` (`:143–151`). S1 ohne Beta-Daten. IDs sind tabellenweit eindeutig, eine ID-Kollision über Mandanten ist nicht herstellbar (Code-Analyse). Kein Isolationsfehler.
+- **Gelöschtes Ticket (S3):** Delta liefert 0 Nachrichten-Upserts und 1 Löschvermerk (Elterndatensatz fällt wegen `deleted_at IS NULL` in den Löschvermerk-Zweig).
+- **`/datenschutz` (S6):** Weiterleitung nur aus Betreiberkonfiguration und nur bei `https://`-Präfix (`src/Web/PublicController.php:28`); Anfrageparameter (`url`, `next`, `redirect`) ohne Wirkung; `javascript:`, `//host`, `http://`, führendes Leerzeichen, `HTTPS://` → keine Weiterleitung, Seite 200. `controller`/`contact` mit `<script>` werden escaped, CSP gesetzt; `contact = javascript:…` landet als `mailto:javascript:…` (harmlos). POST → 405. Fehlende Schlüssel → 200. Keine offene Weiterleitung, kein XSS aus Anfragen. Hinweis: CRLF in `privacy.url` würde ungefiltert an `Location` übergeben – nur über Betreiberkonfiguration erreichbar, nicht eingestuft.
+- **R4 bei pausiert + gelöscht (S7):** 1. tick 100 versendet / 50 wartend → Pausieren (paused) → `DELETE /api/v1/campaigns/{uuid}` 200 → 2. tick: 0 weitere versendet, 50 verworfen, 0 wartend; Transaktionsmail daneben versendet; Fortsetzen der gelöschten Kampagne im Web 404; 3. tick 0 weitere. Behoben (`src/Marketing/Messages.php:88`, `:93`).
+- **`addMonths` (S8):** 31.01.+1 → 28.02.; 31.01.2028+1 → 29.02.2028; 29.02.2028+12 → 28.02.2029; 31.12.+2 → 29.02.; +0 unverändert; +1200 korrekt; Datum mit Uhrzeit korrekt. Randfälle siehe T2/T3.
+
+### Neue Befunde
+| # | Schwere | Ort | Befund | Nachweis | Vorschlag |
+| --- | --- | --- | --- | --- | --- |
+| T1 | Niedrig (Vollständigkeit App, kein Leck) | `src/Sync/SyncService.php:128` (`LIMIT 5000`), `:122–131` | Rest von R2/R9 bei großen Kampagnen: Das Mitsenden ist auf 5000 Kinder je Delta-Gruppe begrenzt, ohne Fortsetzung. Eine neu sichtbare Kampagne mit 5200 Teilnehmern kommt mit 5000 Teilnehmern, `has_more=false` – 200 fehlen bis zum vollständigen Neuabgleich. Die Grenze gilt gemeinsam für alle Eltern der Gruppe. Zudem wird der Seitenparameter `limit` überschritten (limit=1 → 5001 Änderungen, 1,9 MB). | **Bewiesen** (S4, SQLite + MariaDB). | Kinder über den Cursor paginieren (z. B. Kind-IDs als eigene Delta-Einträge einreihen) oder bei Erreichen der Grenze `mode=reset` für diesen Client; Test mit > Grenze. |
+| T2 | Niedrig / Hinweis | `src/Sales/Contracts.php:59–63`, Verwendung in `:84` und `daily` | Monatsende-Drift bei Kettenverlängerung: Da jeweils vom zuletzt gespeicherten (gekürzten) Ende weitergerechnet wird, verliert ein Vertrag mit Ende 31.01. und Monatslaufzeit den Monatsletzten dauerhaft (28.02. → 28.03. → 28.04. statt 31.03./30.04.); gleiches in `effectiveEnd` (31.01.2027, heute 15.04.2027 → 28.04.2027). Deutlich besser als vorher (Überlauf in den Folgemonat), fachlich aber nicht „Monatsende bleibt Monatsende“. | Bewiesen per Funktionsaufruf (S8). | Vom ursprünglichen Ankertag (z. B. `start_date`) aus rechnen oder Monatsletzten erhalten; fachlich mit Martin klären. |
+| T3 | Niedrig (vorbestehend) | `src/Sync/SyncService.php` (Update `contract`, keine Bereichsprüfung), `src/Sales/Contracts.php:62` | `renewal_term_months` per API-PATCH ungeprüft (0, −3, 500 werden gespeichert; Anlage und Web begrenzen auf 1–120). Laufzeit 0: Vertrag bleibt nach Ende `active`, Ende unverändert, `version` steigt bei jedem `tick` (Sync-Last, „verlängert“ täglich gezählt). Negative Werte: `addMonths` rechnet `"+-3 months"` als +3 (2027-03-31 −1 → 2027-04-30). | Bewiesen (S9, S8; SQLite + MariaDB). | Beim Update wie bei der Anlage auf 1–120 begrenzen bzw. 422; `addMonths` mit `sprintf('%+d months')`. |
+| T4 | Hinweis (vorbestehend seit Q3-Behebung) | `src/Sync/SyncService.php:143–151` | Ändert sich ein Ticket, das die Person nie sehen durfte, erhält sie Löschvermerke mit den UUIDs aller seiner Nachrichten (kein Inhalt). Zusätzlich sendet jede neue Nachricht (`src/Service/Cases.php:89` aktualisiert das Ticket) den gesamten Verlauf erneut; jede Kampagnenänderung alle Teilnehmer (S5: je Änderung 1001 Einträge bei 1000 Teilnehmern). | S1, S5 gemessen. | Optional: Löschvermerke nur für zuvor ausgelieferte Datensätze; Last beobachten. |
+
+Weiter offen aus früheren Prüfungen (unverändert, niedrig): `end_date = null` per API bei gekündigtem Vertrag; Workflow „Status setzen“ für Teilnehmer (nur Admin-Konfiguration); kein Löschvermerk bei Rechteverlust ohne Datensatzänderung; `effectiveEnd` mit unplausiblem Enddatum (Jahr 0001) liefert weiterhin ein Ende in der Vergangenheit (0201-01-28).
+
+### Freigabeempfehlung
+**Freigabefähig für Merge nach `main`: ja.** Kein Mandanten-Isolationsfehler, kein neues Datenleck durch das Mitsenden der Kinder (Sichtbereich identisch mit Erstabgleich und REST), R4 auch für „pausiert + gelöscht“ behoben, R2/R9 für übliche Größen behoben, `/datenschutz` ohne offene Weiterleitung und ohne XSS; Lint und Tests grün auf SQLite und MariaDB; alle früheren Prüfskripte ohne Reproduktion. T1–T4 sind niedrig und blockieren den Merge nicht; T1 und T3 als Folgeaufgabe empfohlen. Für ein Deployment gilt weiterhin: Die Freigabevorlage aus `fdf9c27` ist veraltet – neues Artefakt per `release:build` aus dem gemergten Stand, neue SHA-256, neue Vorlage, schriftliche Freigabe Martins. Nicht geprüft: `release:build`/Artefakt für diesen Stand, UI-Zustände/Tastatur/360 px, native App zur Laufzeit (Apple-Änderungen in `22071d5` nicht Gegenstand dieser Prüfung).
+
+### Nachtrag zur abschließenden Nachprüfung
+- **T3 behoben:** Die API prüft `renewal_term_months` (1–120), `notice_period_days` (0–730) und `probability` (0–100) wie das Web. Regressionstest T3.
+- **Folgeaufgaben (niedrig, nicht blockierend):**
+  - **T1:** Mitgesendete Kinddatensätze in Seiten aufteilen statt bei 5000 abzuschneiden.
+  - **T2:** Fachlich mit Martin klären, ob Monatsverträge zum Monatsletzten verlängert werden sollen.
+  - **T4:** Lässt sich erst nach T1 umsetzen. Dann den Verlauf nur bei Sichtwechsel mitsenden.

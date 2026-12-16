@@ -222,4 +222,20 @@ return [
         T::eq(200, $r->status, 'erreichbar');
         T::contains('kein Tracking', $r->body, 'App-Angaben enthalten');
     },
+    'T3: Vertragslaufzeit und Kündigungsfrist per API begrenzt' => function () {
+        extract(rf2_setup());
+        $api = $env->api();
+        $api->login('chef@alpha.de', 'alpha');
+        [$st] = $api->call('POST', '/api/v1/contracts', ['title' => 'V', 'start_date' => gmdate('Y-m-d'), 'end_date' => gmdate('Y-m-d', strtotime('+1 year')), 'value_cents' => 100]);
+        T::eq(201, $st, 'angelegt');
+        $uuid = $env->db->value("SELECT uuid FROM contracts WHERE title = 'V'");
+        foreach ([0, -3, 500] as $v) {
+            [$st] = $api->call('PATCH', "/api/v1/contracts/$uuid", ['renewal_term_months' => $v]);
+            T::eq(422, $st, "Laufzeit $v abgelehnt");
+        }
+        [$st] = $api->call('PATCH', "/api/v1/contracts/$uuid", ['notice_period_days' => 9999]);
+        T::eq(422, $st, 'Frist zu lang abgelehnt');
+        [$st] = $api->call('PATCH', "/api/v1/contracts/$uuid", ['renewal_term_months' => 24]);
+        T::eq(200, $st, 'gültiger Wert erlaubt');
+    },
 ];
