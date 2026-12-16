@@ -25,6 +25,26 @@ final class AppState {
     private(set) var status: SyncStatus = .idle
     private(set) var lastSync: Date?
     private(set) var lastReport: SyncReport?
+    /// Hinweis, wenn der Gerätezugang nicht im Schlüsselbund gespeichert werden konnte (gilt dann nur bis zum Beenden).
+    private(set) var keychainWarning: String?
+
+    /// Datenschutzerklärung des angemeldeten Servers (App Review 5.1.1(i)).
+    var privacyURL: URL? { serverURL?.appending(path: "datenschutz") }
+
+    nonisolated static func privacyURL(forServer server: String) -> URL? {
+        var s = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return nil }
+        if !s.lowercased().hasPrefix("http") { s = "https://" + s }
+        guard let url = URL(string: s), let host = url.host, host.contains(".") || host == "localhost" else { return nil }
+        return url.appending(path: "datenschutz")
+    }
+
+    /// Verständliche Fehlermeldung statt Systemtext.
+    nonisolated static func userMessage(_ error: Error) -> String {
+        if let e = error as? APIError { return e.message }
+        if error is URLError { return "Keine Verbindung zum Server. Bitte später erneut versuchen." }
+        return "Die Aktion konnte nicht ausgeführt werden."
+    }
 
     let container: ModelContainer
     let repository: Repository
@@ -77,6 +97,12 @@ final class AppState {
 
     private static let defaults = UserDefaults.standard
 
+    private static func isLocal(_ host: String) -> Bool {
+        let h = host.lowercased()
+        return h == "localhost" || h.hasSuffix(".local") || h.hasPrefix("127.") || h.hasPrefix("10.") || h.hasPrefix("192.168.") || h == "::1"
+            || (h.hasPrefix("172.") && (Int(h.split(separator: ".").dropFirst().first ?? "") ?? 0) >= 16 && (Int(h.split(separator: ".").dropFirst().first ?? "") ?? 0) <= 31)
+    }
+
     private func restoreSession() {
         guard let urlString = Self.defaults.string(forKey: "serverURL"), let url = URL(string: urlString),
               let token = Keychain.get(account: urlString),
@@ -104,12 +130,18 @@ final class AppState {
         guard let url = URL(string: s), let host = url.host, !host.isEmpty else {
             throw APIError(status: 0, message: "Bitte eine gültige Serveradresse eingeben.")
         }
+        if url.scheme?.lowercased() == "http" && !Self.isLocal(host) {
+            // App Transport Security erlaubt unverschlüsselte Verbindungen nur im lokalen Netz
+            throw APIError(status: 0, message: "Bitte die Serveradresse mit https:// angeben. Unverschlüsselte Verbindungen sind nur im lokalen Netz möglich.")
+        }
         let client = APIClient(baseURL: url)
         let r = try await client.login(email: email, password: password, tenant: tenantSlug, deviceName: Self.deviceName, platform: Self.platform)
         do {
             try Keychain.set(r.token, account: url.absoluteString)
+            keychainWarning = nil
         } catch {
             // Schlüsselbund nicht verfügbar: Sitzung gilt nur bis zum Beenden der App (kein unsicherer Ersatzspeicher)
+            keychainWarning = "Der Zugang konnte nicht im Schlüsselbund gespeichert werden. Nach einem Neustart der App ist eine erneute Anmeldung nötig."
         }
         if serverURL != url || tenant?.slug != r.tenant.slug {
             repository.wipe()   // anderer Server oder Mandant: lokale Daten nie vermischen

@@ -9,6 +9,7 @@ struct PipelineBoardView: View {
     @Query(filter: #Predicate<CRMRecord> { $0.resource == "opportunity" }, sort: [SortDescriptor(\CRMRecord.amountCents, order: .reverse)])
     private var opps: [CRMRecord]
     @State private var notice: String?
+    @ScaledMetric(relativeTo: .body) private var columnWidth: CGFloat = 230
 
     var body: some View {
         let stages = app.meta.defaultPipeline?.stages ?? []
@@ -64,7 +65,7 @@ struct PipelineBoardView: View {
             }
             Spacer(minLength: 40)
         }
-        .frame(width: 230, alignment: .top)
+        .frame(width: columnWidth, alignment: .top)
         .frame(minHeight: 300, alignment: .top)
         .padding(10)
         .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))

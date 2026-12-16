@@ -1,8 +1,11 @@
 #!/bin/bash
 # Build ohne Signierung für CI; Fehler werden als GitHub-Annotationen ausgegeben.
 set -o pipefail
-xcodebuild -project CRMini.xcodeproj -scheme CRMini -configuration Debug -destination "$1" -derivedDataPath build/dd \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build > build.log 2>&1
+# $1 Ziel, $2 Konfiguration (Debug|Release), $3 Signierung (none|adhoc – ad hoc signiert inkl. Entitlements/Sandbox)
+CONF="${2:-Debug}"
+if [ "${3:-none}" = "adhoc" ]; then SIGN=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=); else SIGN=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO); fi
+xcodebuild -project CRMini.xcodeproj -scheme CRMini -configuration "$CONF" -destination "$1" -derivedDataPath build/dd \
+  "${SIGN[@]}" build > build.log 2>&1
 code=$?
 grep -E "error:|BUILD (SUCCEEDED|FAILED)" build.log | sort -u | head -80
 if ! grep -q "BUILD SUCCEEDED" build.log; then

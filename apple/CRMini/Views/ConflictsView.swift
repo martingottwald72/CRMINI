@@ -16,6 +16,7 @@ struct ConflictsView: View {
                     HStack {
                         Image(systemName: p.state == "conflict" ? "arrow.triangle.branch" : "xmark.octagon")
                             .foregroundStyle(p.state == "conflict" ? Color.orange : Color.red)
+                            .accessibilityLabel(p.state == "conflict" ? "Konflikt" : "Abgelehnt")
                         Text(title(p)).font(.headline)
                     }
                     Text(p.state == "conflict" ? "Der Eintrag wurde zwischenzeitlich auf dem Server geändert." : "Vom Server abgelehnt: \(p.message ?? "unbekannter Grund")")

@@ -67,6 +67,11 @@ struct LoginView: View {
                     .disabled(busy || server.isEmpty || email.isEmpty || password.isEmpty || (!tenants.isEmpty && tenant.isEmpty))
                     .keyboardShortcut(.defaultAction)
                 }
+                if let url = AppState.privacyURL(forServer: server) {
+                    Section {
+                        Link(destination: url) { Label("Datenschutzerklärung", systemImage: "hand.raised") }
+                    }
+                }
             }
             .formStyle(.grouped)
             .navigationTitle("CRMini")

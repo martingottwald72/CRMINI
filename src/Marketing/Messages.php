@@ -82,15 +82,15 @@ final class Messages
     {
         $stats = ['sent' => 0, 'failed' => 0];
         // Werbe-Mails pausierter Kampagnen bleiben in der Warteschlange und gehen erst nach dem Fortsetzen hinaus.
-        foreach ($db->all("SELECT m.*, t.is_demo, t.status AS tenant_status, c.status AS campaign_status FROM outbound_messages m
+        foreach ($db->all("SELECT m.*, t.is_demo, t.status AS tenant_status, c.status AS campaign_status, c.deleted_at AS campaign_deleted FROM outbound_messages m
                            JOIN tenants t ON t.id = m.tenant_id
                            LEFT JOIN campaigns c ON c.tenant_id = m.tenant_id AND c.id = m.campaign_id
-                           WHERE m.status = 'queued' AND (m.is_marketing = 0 OR c.id IS NULL OR c.status <> 'paused') ORDER BY m.id LIMIT $limit") as $m) {
+                           WHERE m.status = 'queued' AND (m.is_marketing = 0 OR c.id IS NULL OR c.status <> 'paused' OR c.deleted_at IS NOT NULL) ORDER BY m.id LIMIT $limit") as $m) {
             if ((int)$m['is_demo'] === 1 || !in_array($m['tenant_status'], ['active', 'trial'], true)) {
                 $db->run("UPDATE outbound_messages SET status = 'suppressed', reason = 'Mandant versendet nicht' WHERE id = ?", [$m['id']]);
                 continue;
             }
-            if ((int)$m['is_marketing'] === 1 && in_array($m['campaign_status'], ['completed', 'cancelled'], true)) {
+            if ((int)$m['is_marketing'] === 1 && ($m['campaign_deleted'] || in_array($m['campaign_status'], ['completed', 'cancelled'], true))) {
                 $db->run("UPDATE outbound_messages SET status = 'suppressed', reason = 'Kampagne beendet' WHERE id = ? AND status = 'queued'", [$m['id']]);
                 continue;
             }

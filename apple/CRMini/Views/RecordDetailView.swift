@@ -13,6 +13,7 @@ struct RecordDetailView: View {
     @State private var newActivity = false
     @State private var newCase = false
     @State private var message: String?
+    @State private var confirmDelete = false
 
     init(resource: String, uuid: String) {
         self.resource = resource
@@ -65,6 +66,20 @@ struct RecordDetailView: View {
                         .keyboardShortcut("e", modifiers: [.command, .shift])   // ⌘E ist systemweit „Auswahl suchen“
                 }
             }
+            if schema.canEdit && app.can("\(resource).delete") {
+                ToolbarItem(placement: .secondaryAction) {
+                    Button(role: .destructive) { confirmDelete = true } label: { Label("Löschen", systemImage: "trash") }
+                        .keyboardShortcut(.delete, modifiers: [.command])
+                }
+            }
+        }
+        .confirmationDialog("Eintrag löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Löschen", role: .destructive) {
+                app.repository.delete(rec)
+                app.scheduleSync()
+            }
+        } message: {
+            Text("Der Eintrag wird auch auf dem Server gelöscht.")
         }
         .sheet(isPresented: $editing) { RecordEditView(schema: schema, record: rec) }
         .sheet(isPresented: $replying) { CaseReplyView(caseRecord: rec) }
@@ -159,7 +174,7 @@ struct RecordDetailView: View {
                         Button {
                             Task {
                                 do { try await app.convertLead(rec.uuid); message = "In Verkaufschance überführt." }
-                                catch { message = "Überführung braucht eine Verbindung zum Server: \(error.localizedDescription)" }
+                                catch { message = "Überführung braucht eine Verbindung zum Server. \(AppState.userMessage(error))" }
                             }
                         } label: { Label("In Verkaufschance überführen", systemImage: "arrow.right.circle") }
                     }
@@ -349,7 +364,7 @@ struct CampaignStatsSection: View {
             if record.status == "planned" || record.status == "paused", app.can("marketing.send") {
                 Button {
                     Task {
-                        do { try await app.activateCampaign(record.uuid) } catch { self.error = error.localizedDescription }
+                        do { try await app.activateCampaign(record.uuid) } catch { self.error = AppState.userMessage(error) }
                     }
                 } label: { Label("Kampagne starten", systemImage: "play.fill") }
             }

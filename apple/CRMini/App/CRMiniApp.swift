@@ -21,7 +21,7 @@ struct CRMiniApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: "main") {
             RootView()
                 .environment(appState)
         }
@@ -44,8 +44,14 @@ struct CRMiniApp: App {
 /// Menübefehle (macOS) und Tastaturkurzbefehle (iPad mit Tastatur).
 struct CRMiniCommands: Commands {
     let appState: AppState
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        // ⌘N gehört dem Befehl „Neu“ der jeweiligen Liste; neues Fenster wie in Mail/Finder-Apps über ⌥⌘N (HIG: Keyboard shortcuts)
+        CommandGroup(replacing: .newItem) {
+            Button("Neues Fenster") { openWindow(id: "main") }
+                .keyboardShortcut("n", modifiers: [.command, .option])
+        }
         CommandGroup(after: .newItem) {
             Button("Jetzt synchronisieren") {
                 Task { await appState.syncNow() }

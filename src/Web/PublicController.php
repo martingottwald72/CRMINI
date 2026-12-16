@@ -21,6 +21,16 @@ final class PublicController
         }
     }
 
+    /** Datenschutzerklärung für Web und App (Link in den App-Einstellungen). */
+    public function privacy(Ctx $c): Response
+    {
+        $p = $c->app->cfg['privacy'] ?? [];
+        if (!empty($p['url']) && preg_match('#^https://#', $p['url'])) {
+            return Response::redirect($p['url'], 302);
+        }
+        return $this->page($c, 'public/privacy', ['title' => 'Datenschutz', 'controller' => (string)($p['controller'] ?? ''), 'contact' => (string)($p['contact'] ?? '')]);
+    }
+
     private function page(Ctx $c, string $tpl, array $vars, int $status = 200): Response
     {
         return $c->render($tpl, $vars, $status, 'layout-plain');

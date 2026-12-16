@@ -159,6 +159,7 @@ return static function (App $app): void {
     $app->route('POST', "$t/tags", [\App\Web\TagController::class, 'store']);
 
     // ---------- Öffentliche Seiten (tokenbasiert) ----------
+    $app->route('GET', '/datenschutz', [PublicController::class, 'privacy'], $pub);
     $app->route('GET', '/f/confirm/{token}', [PublicController::class, 'formConfirmShow'], $pub);
     $app->route('POST', '/f/confirm/{token}', [PublicController::class, 'formConfirm'], $pub);
     $app->route('GET', '/f/{token}', [PublicController::class, 'formShow'], $pub);

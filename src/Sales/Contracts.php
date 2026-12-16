@@ -55,6 +55,14 @@ final class Contracts
         };
     }
 
+    /** Monate addieren ohne Überlauf: 31.01. + 1 Monat = 28./29.02. */
+    public static function addMonths(string $date, int $months): string
+    {
+        $d = new \DateTimeImmutable($date);
+        $target = $d->modify('first day of this month')->modify("+$months months");
+        return $target->setDate((int)$target->format('Y'), (int)$target->format('m'), min((int)$d->format('d'), (int)$target->format('t')))->format('Y-m-d');
+    }
+
     /** Letzter Tag, an dem noch fristgerecht gekündigt werden kann. */
     public static function noticeDeadline(array $c): ?string
     {
@@ -72,8 +80,8 @@ final class Contracts
         if ($end === null || (int)$c['auto_renew'] !== 1 || (int)$c['renewal_term_months'] < 1) {
             return $end;
         }
-        for ($i = 0; $i < 600 && $today > self::noticeDeadline(['end_date' => $end] + $c); $i++) {
-            $end = (new \DateTimeImmutable($end))->modify('+' . (int)$c['renewal_term_months'] . ' months')->format('Y-m-d');
+        for ($i = 0; $i < 2400 && $today > self::noticeDeadline(['end_date' => $end] + $c); $i++) {
+            $end = self::addMonths($end, (int)$c['renewal_term_months']);
         }
         return $end;
     }
@@ -126,7 +134,7 @@ final class Contracts
             }
             if ($today > $c['end_date']) {
                 if ($c['status'] === 'active' && (int)$c['auto_renew'] === 1) {
-                    $newEnd = (new \DateTimeImmutable($c['end_date']))->modify('+' . (int)$c['renewal_term_months'] . ' months')->format('Y-m-d');
+                    $newEnd = self::addMonths($c['end_date'], (int)$c['renewal_term_months']);
                     $db->run('UPDATE contracts SET end_date = ?, renewal_opportunity_id = NULL, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?', [$newEnd, $now, $tid, $c['id']]);
                     $stats['renewed']++;
                 } else {

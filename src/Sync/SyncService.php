@@ -117,6 +117,18 @@ final class SyncService
         $visible = $this->db->all("SELECT x.* FROM {$spec['table']} x WHERE $where AND x.id IN ($ph)", [...$params, ...$ids]);
         $out = $this->serializeRows($res, $visible);
         $seen = array_column($visible, 'id');
+        // Sichtbar ausgelieferter Elterndatensatz bringt seine sichtbaren Kinder mit (Verlauf eines übernommenen
+        // oder wieder sichtbaren Tickets, Teilnehmer einer Kampagne); Upserts sind idempotent.
+        foreach ($seen ? Registry::TABLES : [] as $child => $ctable) {
+            $cspec = Registry::spec($child);
+            if (($cspec['parent'][1] ?? null) !== $res) {
+                continue;
+            }
+            [$cw, $cp] = $this->visibleWhere($child, 'c');
+            $kids = $this->db->all("SELECT c.* FROM $ctable c WHERE $cw AND c.{$cspec['parent'][0]} IN (" . Db::placeholders(count($seen)) . ') ORDER BY c.id LIMIT 5000',
+                [...$cp, ...array_map('intval', $seen)]);
+            array_push($out, ...$this->serializeRows($child, $kids));
+        }
         $missing = array_diff($ids, array_map('intval', $seen));
         if ($missing) {
             // Tombstones: gelöscht oder nicht (mehr) sichtbar – UUID nur, wenn Datensatz zu diesem Mandanten gehört

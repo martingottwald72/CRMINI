@@ -176,4 +176,50 @@ return [
         T::eq($first, $sent(), 'abgebrochen: nichts weiter versendet');
         T::eq(0, (int)$env->db->value("SELECT COUNT(*) FROM outbound_messages WHERE campaign_id = ? AND status = 'queued'", [$camp]), 'Warteschlange geleert');
     },
+    'R2/R9: Wieder oder neu sichtbares Ticket bringt seine Nachrichten im Delta mit' => function () {
+        extract(rf2_setup());
+        $cid = Cases::create($env->db, $t, $other, ['subject' => 'Fremd', 'owner_user_id' => $other, 'team_id' => $env->teamId($t, 'Projekte')]);
+        Cases::message($env->db, $t, $cid, 'note', $other, 'Verlauf', null);
+        $api = $env->api();
+        $api->login('berater@alpha.de', 'alpha');
+        $s1 = $api->syncAll(0);
+        T::eq(0, count(array_filter($s1['records'], fn($c) => $c['resource'] === 'case_message')), 'vorher nicht sichtbar');
+        $env->db->run('UPDATE cases SET owner_user_id = ?, team_id = ?, version = version + 1, updated_at = ? WHERE id = ?', [$cons, $env->teamId($t, 'Vertrieb'), utc_now(), $cid]);
+        $s2 = $api->syncAll($s1['cursor']);
+        T::eq(1, count(array_filter($s2['records'], fn($c) => $c['resource'] === 'case_message' && !$c['deleted'])), 'Verlauf kommt mit dem übernommenen Ticket');
+        $env->db->run('UPDATE cases SET owner_user_id = ?, team_id = ?, version = version + 1, updated_at = ? WHERE id = ?', [$other, $env->teamId($t, 'Projekte'), utc_now(), $cid]);
+        $s3 = $api->syncAll($s2['cursor']);
+        $env->db->run('UPDATE cases SET owner_user_id = ?, team_id = ?, version = version + 1, updated_at = ? WHERE id = ?', [$cons, $env->teamId($t, 'Vertrieb'), utc_now(), $cid]);
+        $s4 = $api->syncAll($s3['cursor']);
+        T::eq(1, count(array_filter($s4['records'], fn($c) => $c['resource'] === 'case_message' && !$c['deleted'])), 'nach Rückgabe wieder da');
+    },
+
+    'R4: Gelöschte Kampagne versendet keine eingereihten Werbe-Mails' => function () {
+        extract(rf2_setup());
+        $now = utc_now();
+        $camp = $env->db->insert('campaigns', ['tenant_id' => $t, 'uuid' => uuid_v4(), 'name' => 'K', 'type' => 'email', 'status' => 'active',
+            'owner_user_id' => $admin, 'currency' => 'EUR', 'created_at' => $now, 'updated_at' => $now]);
+        $k = rf2_contact($env, $t, 'r4@beispielkunde.de', $admin);
+        App\Marketing\Messages::queueTemplate($env->db, $t, ['subject' => 'S', 'body' => 'B'], $env->db->one('SELECT id AS contact_id, first_name, last_name, email, email_consent, do_not_contact FROM contacts WHERE id = ?', [$k]),
+            ['marketing' => true, 'campaign_id' => $camp]);
+        $env->db->run('UPDATE outbound_messages SET campaign_id = ? WHERE campaign_id IS NULL', [$camp]);
+        $api = $env->api();
+        $api->login('chef@alpha.de', 'alpha');
+        [$st] = $api->call('DELETE', '/api/v1/campaigns/' . $env->db->value('SELECT uuid FROM campaigns WHERE id = ?', [$camp]));
+        T::eq(200, $st, 'gelöscht');
+        $tick();
+        T::eq(0, (int)$env->db->value("SELECT COUNT(*) FROM outbound_messages WHERE status IN ('sent','queued')"), 'nichts versendet, nichts wartet');
+    },
+
+    'R7: Verlängerung am Monatsende ohne Überlauf' => function () {
+        T::eq('2027-02-28', Contracts::addMonths('2027-01-31', 1), '31.01. + 1 Monat');
+        T::eq('2028-02-29', Contracts::addMonths('2028-01-31', 1), 'Schaltjahr');
+        T::eq('2028-01-31', Contracts::addMonths('2027-01-31', 12), '12 Monate');
+    },
+    'Apple 5.1.1(i): Öffentliche Datenschutzseite ohne Anmeldung' => function () {
+        $env = new Env();
+        $r = $env->browser()->get('/datenschutz');
+        T::eq(200, $r->status, 'erreichbar');
+        T::contains('kein Tracking', $r->body, 'App-Angaben enthalten');
+    },
 ];

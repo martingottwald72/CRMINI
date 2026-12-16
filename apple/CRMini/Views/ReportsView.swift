@@ -69,6 +69,7 @@ struct ReportsView: View {
                     BarMark(x: .value("Monat", f["month"]?.stringValue ?? ""), y: .value("Gewichtet", Double(f["weighted"]?.intValue ?? 0) / 100))
                 }
                 .frame(height: 200)
+                .accessibilityLabel("Balkendiagramm gewichtete Prognose nach Monat")
             }
             Section("Nach Verantwortlichen") {
                 ForEach(d["by_owner"]?.arrayValue ?? [], id: \.self) { o in

@@ -14,7 +14,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Xcode wählen
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)" && xcodebuild -version
+        # App-Store-Uploads verlangen seit 28.04.2026 Xcode 26 / SDK 26 (developer.apple.com/news/upcoming-requirements)
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version && xcodebuild -version | grep -q "Xcode 26"
       - name: Tests
         working-directory: apple/CRMiniKit
         run: |
@@ -27,7 +28,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Xcode wählen
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)" && xcodebuild -version
+        # App-Store-Uploads verlangen seit 28.04.2026 Xcode 26 / SDK 26 (developer.apple.com/news/upcoming-requirements)
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version && xcodebuild -version | grep -q "Xcode 26"
       - name: Projekt aktuell?
         working-directory: apple
         run: python3 tools/make_xcodeproj.py && git diff --exit-code -- CRMini.xcodeproj
@@ -37,6 +39,19 @@ jobs:
       - name: Build iOS/iPadOS (Simulator)
         working-directory: apple
         run: ./tools/ci_build.sh "generic/platform=iOS Simulator"
+      - name: Release-Build macOS ad hoc signiert – Sandbox, Entitlements, Datenschutzmanifest
+        working-directory: apple
+        run: |
+          ./tools/ci_build.sh "generic/platform=macOS" Release adhoc
+          APP=$(find build/dd -path "*Release/CRMini.app" -maxdepth 5 | head -1)
+          codesign -d --entitlements - --xml "$APP" > /tmp/ent.xml 2>/dev/null; cat /tmp/ent.xml; echo
+          grep -q "com.apple.security.app-sandbox" /tmp/ent.xml || { echo "::error::Sandbox-Entitlement fehlt im signierten Paket"; exit 1; }
+          test -f "$APP/Contents/Resources/PrivacyInfo.xcprivacy" || { echo "::error::PrivacyInfo.xcprivacy fehlt im Paket"; exit 1; }
+          codesign -d -vvv "$APP" 2>&1 | grep -E "flags|Runtime" || true
+          "$APP/Contents/MacOS/CRMini" & PID=$!; sleep 12
+          kill -0 $PID || { echo "::error::Release-App startet nicht in der Sandbox"; exit 1; }
+          test -d "$HOME/Library/Containers/de.crmini.app" && echo "::notice::Release-App läuft in der App Sandbox (Container angelegt), Manifest im Paket" || { echo "::error::kein Sandbox-Container"; exit 1; }
+          kill $PID || true
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'

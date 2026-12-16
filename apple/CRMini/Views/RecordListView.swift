@@ -141,12 +141,13 @@ struct RecordListView: View {
 struct RecordRow: View {
     let record: CRMRecord
     @Environment(AppState.self) private var app
+    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 22
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: ResourceSchema.of(record.resource).symbol)
                 .foregroundStyle(.tint)
-                .frame(width: 22)
+                .frame(width: iconWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(record.title).font(.body).lineLimit(2)
@@ -160,7 +161,15 @@ struct RecordRow: View {
                     Text(Fmt.money(record.amountCents)).font(.subheadline).monospacedDigit()
                 }
                 if let d = record.sortDate {
-                    Text(d, format: .dateTime.day().month().year()).font(.caption).foregroundStyle(overdue ? Color.red : Color.secondary)
+                    // Überfällig nicht nur über Farbe kenntlich machen (HIG: Accessibility – Color)
+                    HStack(spacing: 3) {
+                        if overdue {
+                            Image(systemName: "exclamationmark.circle.fill").accessibilityHidden(true)
+                        }
+                        Text(d, format: .dateTime.day().month().year())
+                    }
+                    .font(.caption).foregroundStyle(overdue ? Color.red : Color.secondary)
+                    .accessibilityLabel(overdue ? Text("überfällig seit \(d.formatted(date: .abbreviated, time: .omitted))") : Text(d.formatted(date: .abbreviated, time: .omitted)))
                 }
             }
             if record.hasConflict {

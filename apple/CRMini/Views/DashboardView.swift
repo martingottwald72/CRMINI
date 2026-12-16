@@ -8,6 +8,7 @@ struct DashboardView: View {
     @Binding var section: SidebarItem?
     @Environment(AppState.self) private var app
     @Query private var all: [CRMRecord]
+    @ScaledMetric(relativeTo: .body) private var tileWidth: CGFloat = 150
 
     private func of(_ r: String) -> [CRMRecord] { all.filter { $0.resource == r } }
 
@@ -30,7 +31,7 @@ struct DashboardView: View {
 
         List(selection: $selection) {
             Section {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth), spacing: 12)], spacing: 12) {
                     kpi("Heute fällig", "\(due.count)", "checklist", .resource("activity"))
                     kpi("Neue Leads", "\(newLeads.count)", "person.badge.plus", .resource("lead"))
                     kpi("Pipeline gewichtet", Fmt.money(weighted), "chart.line.uptrend.xyaxis", .pipeline)

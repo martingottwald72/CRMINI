@@ -147,3 +147,52 @@ Weitere Beobachtungen (ohne Einstufung, nicht bewiesen): Kampagnenschritt „Lea
 Vermutete Punkte: Vertriebsbericht hängt Ziele nur an Personen, deren Chancen ohnehin sichtbar sind – kein Leck. Bestätigungsmail an gesperrte Adresse ist gewollt (Person fordert selbst per Formular an). Offen und als niedrig eingestuft: gefälschte `From`-Adresse bei Inbound (Ticketnummer + Absender nötig), Kampagnenschritt „Lead-Status setzen“ ohne Übergangstabelle, Frist/Mandantenstatus auf der Bestätigungsseite (nur Anzeige; Bestätigen prüft beides).
 
 Nachweis: Skripte der Prüfung (`attack2.php`, `attack3.php`) – Q1–Q4, Q6–Q8 nicht mehr reproduzierbar. `php bin/console test`: 72 bestanden, 674 Prüfungen auf SQLite und MariaDB 10.11.
+
+## Nachprüfung nach Behebung der zweiten Prüfung (16.12.2026)
+
+Geprüfter Stand: Branch `crm-vollausbau`, HEAD `fdf9c27` (Behebungen in `f229da4`). Umgebung: PHP 8.3, SQLite, MariaDB 10.11.14 lokal. Rolle: Qualität und Release (unabhängig, hat die Behebung nicht geschrieben, behebt nichts). Neue Angriffe nur unter `/tmp/qa3/attack4.php` (R1–R9), nicht im Repo.
+
+### Ausgeführt
+| Befehl | Ergebnis |
+| --- | --- |
+| `php bin/console lint` | 167 Dateien, 0 Fehler |
+| `php bin/console test` (SQLite) | 72 bestanden, 0 fehlgeschlagen, 674 Prüfungen |
+| `CRMINI_TEST_MYSQL="127.0.0.1;3306;crm;crm-test-pw" php bin/console test` | 72 bestanden, 0 fehlgeschlagen, 674 Prüfungen |
+| `php /tmp/qa/attack.php` (SQLite und MariaDB) | P1–P15 nicht reproduzierbar (P15 nur Code-Analyse) |
+| `php /tmp/qa2/attack2.php` (SQLite und MariaDB) | Q1, Q2, Q3, Q4, Q6 nicht reproduzierbar; Q5 Positivprüfung bestanden |
+| `php /tmp/qa2/attack3.php` (SQLite und MariaDB) | Q7 (Ende 2028-01-15 statt 2027-01-15), Q8 (nach Pausieren 0 weitere Mails) nicht reproduzierbar |
+| `php /tmp/qa3/attack4.php` (SQLite und MariaDB) | R1, R3, R5, R6, R8 nicht reproduzierbar; R2, R4, R9 bewiesen; R7 Grenzfall (siehe unten) |
+
+Ergebnisse auf beiden Datenbanken identisch.
+
+### Nachprüfung der Behebungen Q1–Q8 (Code + gezielte Umgehungsversuche)
+- Q1: Sync-Push (`POST /api/v1/sync`) statt REST – Anlage mit fremder Zuständigkeit und Umhängen der eigenen Aufgabe werden abgelehnt (R1); Variante `"5.0"` ebenfalls abgelehnt. Web hat keinen Änderungsweg für Zuständigkeit von Aufgaben. Workflow „Aufgabe anlegen“ weist nur per Admin-Konfiguration zu (gewollt). Behoben.
+- Q2: Unterabfragen mit `scopeSql` für Ticket, Vertrag, Kontakt; Parameterreihenfolge geprüft. Behoben.
+- Q3: Ticket- und Kampagnen-Sichtverlust erzeugt Löschvermerke für Nachrichten bzw. Teilnehmer (R3). Behoben – aber mit Folgefehler R2 (siehe unten).
+- Q4: API und Push lehnen Systemstatus (`converted`, `unsubscribed`, `sent`, `clicked`, `planned`) mit 422 ab; Teilnehmer mit unsichtbarem Lead → 404 (PATCH, Push, Web-Umwandlung) (R6). `memberVisible` lädt über `Authorizer::can` aus der Datenbank (keine Teilzeilen-Schwäche). Rest: API-Liste liefert weiter Teilnehmer unsichtbarer Personen mit UUID-Verweis (bekannt, kein Personenbezug).
+- Q6: Rückgabewert ausgewertet, Fehlermeldung statt „Einwilligung erfasst.“. Behoben.
+- Q7: Web und API (`status=notice_given`, R8) nutzen `effectiveEnd`; Frist am Stichtag selbst bleibt fristgerecht, ein Tag zu spät → nächstes Laufzeitende; ohne `auto_renew` unverändert; Frist länger als Laufzeit wird korrekt über mehrere Laufzeiten fortgeschrieben (R7). Behoben.
+- Q8: Pausiert → bleibt wartend, danach abgebrochen → 50 verworfen, 0 versendet (R5). Filter in der WHERE-Klausel, daher kein Aushungern anderer Mails durch pausierte. Behoben – Umgehung über Löschen siehe R4.
+
+### Neue Befunde
+| # | Schwere | Ort | Befund | Nachweis | Vorschlag |
+| --- | --- | --- | --- | --- | --- |
+| R4 | Mittel | `src/Marketing/Messages.php:85–95` (`dispatch`), `src/Sync/Registry.php:91` (`campaign` mit `delete`) | Umgehung von Q8: Eine aktive Kampagne, die per API gelöscht wird (`deleted_at` gesetzt, Status bleibt `active`), versendet bereits eingereihte Werbe-Mails weiter. `processDue` beachtet `deleted_at`, `dispatch` nicht. Gelöschte pausierte Kampagne: Mails bleiben dauerhaft wartend. | **Bewiesen** (SQLite + MariaDB): 150 Teilnehmer, 1. tick 100 versendet / 50 wartend; `DELETE /api/v1/campaigns/{uuid}` 200; 2. tick → 150 versendet. | In `dispatch` `c.deleted_at IS NOT NULL` wie `completed/cancelled` behandeln (verwerfen); Regressionstest. |
+| R2 | Mittel (Datenkonsistenz App, kein Leck) | `src/Sync/SyncService.php:112–143` (`changesFor`) | Folgefehler der Q3-Behebung: Wird ein Ticket nach Sichtverlust wieder sichtbar, liefert das Delta nur das Ticket, nicht die per Löschvermerk entfernten Nachrichten. Vor der Behebung blieben sie (unberechtigt) auf dem Gerät, jetzt fehlen sie (berechtigt) bis zu einem vollständigen Neuabgleich. Die App liest Nachrichten nur aus dem lokalen Speicher (`apple/CRMini/Views/RecordDetailView.swift:260`). | **Bewiesen** (Server): Erstabgleich Nachricht ja → Abgabe: Löschvermerk ja → Rückgabe: Delta Ticket ja, Nachricht nein; REST liefert die Nachricht (200). App-Wirkung: Code-Analyse, nicht ausgeführt. | Wird ein Elterndatensatz im Delta (wieder) sichtbar ausgeliefert, seine sichtbaren Kinder mitsenden (gilt für `case_message` und `campaign_member`); Test „Sichtverlust und Rückgabe“. |
+| R9 | Mittel (vorbestehend, gleiche Ursache wie R2) | `src/Sync/SyncService.php:112–143` | Ein Ticket, das neu sichtbar wird (z. B. Übernahme von Kollegin), kommt im Delta ohne seinen bisherigen Verlauf; gleiches gilt für Teilnehmer einer neu sichtbaren Kampagne. Mitarbeitende antworten in der App ohne Gesprächsverlauf. | **Bewiesen** (Server): fremdes Ticket mit Notiz, Übernahme → Delta Ticket ja, Nachricht nein; REST 200. | Gemeinsam mit R2 beheben. |
+| R7 | Niedrig / Hinweis | `src/Sales/Contracts.php:75–76`, gleiche Rechnung in `:129` (`daily`) | (a) Schleifenobergrenze 600: bei Enddatum Jahrzehnte in der Vergangenheit (nur bei unplausiblen Daten) liefert `effectiveEnd` ein Ende vor heute → Vertrag endet beim nächsten `tick`. (b) `+N months` vom 29.–31.: 31.01.2027 + 1 Monat = 03.03.2027 (Februar übersprungen); vorbestehend und konsistent mit der Auto-Verlängerung in `daily`. | Bewiesen per Funktionsaufruf (R7), fachliche Wirkung gering. | Optional: Monatsende-sichere Datumsrechnung zentral für `daily` und `effectiveEnd`; Enddatum-Plausibilitätsprüfung. |
+
+Weitere Beobachtungen (nicht eingestuft): Vertrag per API mit `end_date = null` änderbar (R8), Kündigung bleibt dann dauerhaft `notice_given` (vorbestehend, `daily` überspringt Verträge ohne Ende). Kampagnenschritt bzw. Workflow „Status setzen“ für Teilnehmer (`Workflow/Engine.php:211`) setzt weiterhin beliebige Status – nur per Admin-Konfiguration. Sync-Delta bei Rechteverlust ohne Datensatzänderung (Team-/Rollenwechsel) erzeugt weiterhin keine Löschvermerke (vorbestehend, globaler Cursor). Im Arbeitsverzeichnis liegt eine nicht versionierte Datei `apple/APPLE-PRUEFUNG-UNABHAENGIG.md` (nicht von dieser Prüfung).
+
+### Freigabeempfehlung
+**Freigabefähig: nein (noch nicht).** Kein Mandanten-Isolationsfehler, kein Blocker im Sinne der Regel 1; Q1–Q4, Q6–Q8 sind behoben und nicht mehr reproduzierbar, Tests grün auf SQLite und MariaDB. Es bleibt jedoch R4 als direkte Umgehung von Q8 (Werbe-Mails nach Löschen der Kampagne) – gleiche Klasse und Schwere wie Q8, das als Voraussetzung für die Freigabe galt; Behebung ist klein (eine Bedingung in `dispatch` + Test). R2/R9 betreffen nur die native App (Sync-Delta) und sind kein Sicherheitsleck: beheben oder von Martin ausdrücklich als bekannte Einschränkung für dieses Release akzeptieren (Umgehung: vollständiger Neuabgleich). Die vorliegende Freigabevorlage (`fdf9c27`) ist nach einer Behebung mit neuem Artefakt und neuer SHA-256 zu ersetzen. Danach kurze Nachprüfung von R4 (und ggf. R2/R9). Nicht geprüft: `release:build`/Artefakt, UI-Zustände/Tastatur/360 px, native App zur Laufzeit.
+
+## Behebung der Nachprüfung (16.12.2026)
+
+| # | Behebung | Regressionstest |
+| --- | --- | --- |
+| R4 | `Messages::dispatch`: Werbe-Mails gelöschter Kampagnen werden verworfen (wie abgeschlossen/abgebrochen) | `ReviewFindings2Test` R4 |
+| R2/R9 | Delta: sichtbar ausgelieferter Elterndatensatz bringt seine sichtbaren Kinder mit (Ticketverlauf, Kampagnenteilnehmer) | R2/R9 |
+| R7 | `Contracts::addMonths` ohne Überlauf am Monatsende (Kündigung und automatische Verlängerung); Obergrenze der Schleife erhöht | R7 |
+
+Prüfskript `attack4.php`: R1–R9 nicht reproduzierbar. Offen, niedrig: Vertrag per API ohne Enddatum gekündigt bleibt `notice_given` (bestand vorher, fachlich ein unbefristeter Vertrag ohne Ende); Workflow „Status setzen“ für Teilnehmer nur per Admin-Konfiguration.
