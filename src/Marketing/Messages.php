@@ -175,8 +175,12 @@ final class Messages
         $db->run("UPDATE outbound_messages SET status = 'suppressed', reason = 'Adresse hat sich abgemeldet' WHERE tenant_id = ? AND to_email = ? AND status = 'queued' AND is_marketing = 1",
             [$tid, mb_strtolower($m['to_email'])]);
         if ($m['member_id']) {
+            $was = $db->one('SELECT campaign_id, status FROM campaign_members WHERE tenant_id = ? AND id = ?', [$tid, $m['member_id']]);
             $db->run("UPDATE campaign_members SET status = 'unsubscribed', next_step_at = NULL, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?", [utc_now(), $tid, $m['member_id']]);
             Campaigns::event($db, $tid, (int)$m['member_id'], 'unsubscribed');
+            if ($was && in_array($was['status'], ['registered', 'attended'], true)) {
+                Campaigns::promoteWaitlist($db, $tid, (int)$was['campaign_id']);   // frei gewordener Platz
+            }
         }
         return true;
     }

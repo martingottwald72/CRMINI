@@ -552,15 +552,7 @@ final class SyncService
                 if (!in_array($f['status'], Campaigns::MANUAL_STATUS, true)) {
                     throw new HttpException(422, 'Dieser Status ergibt sich aus Versand, Klick, Abmeldung oder Konversion und lässt sich nicht von Hand setzen.');
                 }
-                $was = (string)$row['status'];
-                if ($f['status'] === 'registered' && !in_array($was, ['registered', 'attended'], true)) {
-                    Campaigns::register($this->db, $this->tid, $id, $this->uid);          // Kapazität gilt auch über die API
-                } else {
-                    Campaigns::setStatus($this->db, $this->tid, $id, (string)$f['status'], true, $this->uid);
-                }
-                if (in_array($was, ['registered', 'attended'], true) && !in_array($f['status'], ['registered', 'attended'], true)) {
-                    Campaigns::promoteWaitlist($this->db, $this->tid, (int)$row['campaign_id'], $this->uid);
-                }
+                Campaigns::changeStatus($this->db, $this->tid, $id, (string)$f['status'], $this->uid);
                 return;
             case 'notification':
                 $this->db->run('UPDATE notifications SET read_at = ?, updated_at = ? WHERE tenant_id = ? AND id = ? AND user_id = ?',

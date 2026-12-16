@@ -73,12 +73,17 @@ final class Campaigns
             if (!$seg) {
                 continue;
             }
-            // Sichtbereich der verantwortlichen Person der Kampagne – wie bei der manuellen Aufnahme; ohne aktive Mitgliedschaft keine Aufnahme
-            $mid = $camp['owner_user_id'] ? $db->value("SELECT id FROM memberships WHERE tenant_id = ? AND user_id = ? AND status = 'active'", [$tid, $camp['owner_user_id']]) : null;
+            // Sichtbereich der Person, die die Aufnahme eingeschaltet hat (wie bei der manuellen Aufnahme);
+            // ohne aktive Mitgliedschaft oder Kampagnenrecht keine Aufnahme
+            $uid = (int)($camp['auto_enroll_user_id'] ?? 0);
+            $mid = $uid ? $db->value("SELECT id FROM memberships WHERE tenant_id = ? AND user_id = ? AND status = 'active'", [$tid, $uid]) : null;
             if (!$mid) {
                 continue;
             }
-            $authz = new \App\Authz\Authorizer($db, $tid, (int)$camp['owner_user_id'], (int)$mid);
+            $authz = new \App\Authz\Authorizer($db, $tid, $uid, (int)$mid);
+            if (!$authz->can('campaign', 'update', $camp)) {
+                continue;
+            }
             $ids = Segments::ids($db, $tid, $seg, $authz->scopeSql($seg['entity'], 'read', 'x'));
             $added = $seg['entity'] === 'lead' ? self::enroll($db, $tid, (int)$camp['id'], [], $ids, 'segment') : self::enroll($db, $tid, (int)$camp['id'], $ids, [], 'segment');
             if ($added) {
@@ -210,7 +215,7 @@ final class Campaigns
                     }
                     break;
                 case 'set_status':
-                    self::setStatus($db, $tid, (int)$m['id'], $cfg['status'], true);
+                    self::changeStatus($db, $tid, (int)$m['id'], (string)$cfg['status']);
                     break;
                 case 'lead_status':
                     if ($m['lead_id']) {
@@ -252,38 +257,72 @@ final class Campaigns
     public const MANUAL_STATUS = ['responded', 'waitlisted', 'registered', 'attended', 'excluded', 'bounced'];
 
     /** Anmeldung zu einer Veranstaltung: bei voller Kapazität auf die Warteliste. */
-    public static function register(Db $db, int $tid, int $memberId, ?int $actor = null): string
+    public static function register(Db $db, int $tid, int $memberId, ?int $actor = null, bool $manual = false): string
     {
-        return $db->tx(function (Db $db) use ($tid, $memberId, $actor): string {
+        return $db->tx(function (Db $db) use ($tid, $memberId, $actor, $manual): string {
+            // Kampagne sperren, dann sperrend zählen (MariaDB liest so den aktuellen Stand statt eines älteren Lesestands;
+            // feste Reihenfolge Kampagne → Teilnehmer vermeidet Verklemmungen)
             $cid = (int)$db->value('SELECT campaign_id FROM campaign_members WHERE tenant_id = ? AND id = ?', [$tid, $memberId]);
-            // Kampagnenzeile sperren: gleichzeitige Anmeldungen werden nacheinander gezählt (keine Überbuchung)
-            self::lock($db, $tid, $cid);
-            $cap = $db->value('SELECT capacity FROM campaigns WHERE tenant_id = ? AND id = ?', [$tid, $cid]);
-            $taken = $cap !== null ? (int)$db->value("SELECT COUNT(*) FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND status IN ('registered','attended') AND id <> ?", [$tid, $cid, $memberId]) : 0;
-            $status = $cap !== null && $taken >= (int)$cap ? 'waitlisted' : 'registered';
-            self::setStatus($db, $tid, $memberId, $status, $actor !== null || $status === 'registered', $actor);
+            $cap = self::lock($db, $tid, $cid);
+            $taken = $cap !== null ? self::taken($db, $tid, $cid, $memberId) : 0;
+            $status = $cap !== null && $taken >= $cap ? 'waitlisted' : 'registered';
+            self::setStatus($db, $tid, $memberId, $status, $manual || $actor !== null || $status === 'registered', $actor);
             return $status;
         });
     }
 
-    /** Zeilensperre auf die Kampagne innerhalb der laufenden Transaktion (MariaDB: FOR UPDATE; SQLite: Schreibsperre der Datenbank). */
-    private static function lock(Db $db, int $tid, int $campaignId): void
+    /**
+     * Statuswechsel von Hand, über Ablauf, Workflow oder API: „Angemeldet“ nur über die Kapazitätsprüfung,
+     * wird ein Platz frei, rückt die Warteliste nach. Gibt den tatsächlich gesetzten Status zurück.
+     */
+    public static function changeStatus(Db $db, int $tid, int $memberId, string $to, ?int $actor = null): string
     {
-        $db->driver === 'mysql'
-            ? $db->value('SELECT id FROM campaigns WHERE tenant_id = ? AND id = ? FOR UPDATE', [$tid, $campaignId])
-            : $db->run('UPDATE campaigns SET capacity = capacity WHERE tenant_id = ? AND id = ?', [$tid, $campaignId]);
+        $m = $db->one('SELECT campaign_id, status FROM campaign_members WHERE tenant_id = ? AND id = ?', [$tid, $memberId]);
+        if (!$m) {
+            return $to;
+        }
+        $seat = ['registered', 'attended'];
+        if ($to === 'registered' && !in_array($m['status'], $seat, true)) {
+            $to = self::register($db, $tid, $memberId, $actor, true);
+        } else {
+            self::setStatus($db, $tid, $memberId, $to, true, $actor);
+        }
+        if (in_array($m['status'], $seat, true) && !in_array($to, $seat, true)) {
+            self::promoteWaitlist($db, $tid, (int)$m['campaign_id'], $actor);
+        }
+        return $to;
+    }
+
+    private static function forUpdate(Db $db): string
+    {
+        return $db->driver === 'mysql' ? ' FOR UPDATE' : '';
+    }
+
+    /** Belegte Plätze (sperrend gezählt). */
+    private static function taken(Db $db, int $tid, int $campaignId, int $exceptMember = 0): int
+    {
+        return (int)$db->value("SELECT COUNT(*) FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND status IN ('registered','attended') AND id <> ?" . self::forUpdate($db),
+            [$tid, $campaignId, $exceptMember]);
+    }
+
+    /** Zeilensperre auf die Kampagne innerhalb der laufenden Transaktion; liefert die aktuelle Kapazität (null = unbegrenzt). */
+    private static function lock(Db $db, int $tid, int $campaignId): ?int
+    {
+        if ($db->driver !== 'mysql') {
+            $db->run('UPDATE campaigns SET capacity = capacity WHERE tenant_id = ? AND id = ?', [$tid, $campaignId]);   // SQLite: Schreibsperre der Datenbank
+        }
+        $cap = $db->value('SELECT capacity FROM campaigns WHERE tenant_id = ? AND id = ?' . self::forUpdate($db), [$tid, $campaignId]);
+        return $cap === null ? null : (int)$cap;
     }
 
     /** Freie Plätze an die Warteliste vergeben (in Reihenfolge der Anmeldung). Gibt die Zahl der Nachrücker zurück. */
     public static function promoteWaitlist(Db $db, int $tid, int $campaignId, ?int $actor = null): int
     {
         return $db->tx(function (Db $db) use ($tid, $campaignId, $actor): int {
-            self::lock($db, $tid, $campaignId);
-            $cap = $db->value('SELECT capacity FROM campaigns WHERE tenant_id = ? AND id = ?', [$tid, $campaignId]);
-            $taken = (int)$db->value("SELECT COUNT(*) FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND status IN ('registered','attended')", [$tid, $campaignId]);
-            $free = $cap === null ? PHP_INT_MAX : max(0, (int)$cap - $taken);
+            $cap = self::lock($db, $tid, $campaignId);
+            $free = $cap === null ? PHP_INT_MAX : max(0, $cap - self::taken($db, $tid, $campaignId));
             $n = 0;
-            foreach ($free > 0 ? $db->all("SELECT id FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND status = 'waitlisted' ORDER BY responded_at, id LIMIT " . min($free, 10000), [$tid, $campaignId]) : [] as $w) {
+            foreach ($free > 0 ? $db->all("SELECT id FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND status = 'waitlisted' ORDER BY responded_at, id LIMIT " . min($free, 10000) . self::forUpdate($db), [$tid, $campaignId]) : [] as $w) {
                 self::setStatus($db, $tid, (int)$w['id'], 'registered', true, $actor);
                 self::event($db, $tid, (int)$w['id'], 'waitlist_promoted');
                 $n++;
