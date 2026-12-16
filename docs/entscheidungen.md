@@ -70,3 +70,15 @@ Kein Zählpixel. Gemessen werden Klicks (Weiterleitung nur auf Links aus der jew
 
 ## E-018 · 16.12.2026 · angenommen · Neue Rollen „Marketing“ und „Kundenservice“, Rechte für neue Ressourcen
 Ressourcen `campaign`, `case`, `contract`, `product`, `kb` nutzen das bestehende Scope-Modell (own/team/tenant); bei Tickets zählt „eigen“ auch für die zuständige Person. Fachadministration getrennt: `marketing.admin`, `marketing.send`, `import.run`, `service.admin`, `workflow.admin`, `reports.read`. Auswertungen und Synchronisation verwenden denselben Sichtbereich. Bestehende Mandanten erhalten Rechte und Rollen per Migration (nur Systemrollen).
+
+## E-019 · 17.12.2026 · angenommen · Dateien außerhalb des Webroots, Zugriff nur über den Datensatz
+Anhänge liegen unter `storage/files/<Mandant>/<Zufallsschlüssel>`, nie unter dem Originalnamen. Rechte ergeben sich aus dem Elterndatensatz (Lesen → Download, Ändern → Hochladen/Entfernen); nicht sichtbar → 404. Erlaubt sind nur Typen aus einer Positivliste. Formate mit festem Kopf werden zusätzlich am Dateikopf geprüft. HTML, SVG und Skripte sind nicht erlaubt. Download immer mit `Content-Disposition`, `nosniff` und eigener CSP (`sandbox`). Höchstgröße 10 MB.
+
+## E-020 · 17.12.2026 · angenommen · Angebotsdokument ohne PDF-Bibliothek
+Positionen werden als Integer-Cent gerechnet: Steuer je Satz auf die Summe, kaufmännisch gerundet. Das Dokument ist eine druckfähige HTML-Seite (Browser: Drucken → PDF). Grund: keine Laufzeitabhängigkeiten (E-002). Der Versand erzeugt einen persönlichen, zeitlich begrenzten Link (`/q/{token}`, gespeichert nur als SHA-256). Die Seite zeigt nur den Angebotsinhalt und keine internen Daten.
+
+## E-021 · 17.12.2026 · angenommen · Datenschutz: Anonymisierung statt Löschung von Geschäftsunterlagen
+Auskunft und Löschung beziehen sich auf die Person samt aller Kontakte und Leads mit derselben E-Mail-Adresse. Personenbezogene Daten werden entfernt; Chancen, Verträge und Tickets bleiben ohne Personenbezug. Gründe dafür sind Aufbewahrungspflichten und Kennzahlen. Der Werbewiderspruch bleibt als SHA-256-Prüfsumme auf der Sperrliste. Neues Recht `privacy.admin` (Systemrolle Administration).
+
+## E-022 · 17.12.2026 · angenommen · Dubletten: ergänzen statt neu anlegen
+Formular, E-Mail-Eingang und Lead-Überführung erkennen dieselbe E-Mail-Adresse. Ein offener Lead wird ergänzt, ein bekannter Kontakt verknüpft. Beim Zusammenführen hat ein Widerruf der Werbeeinwilligung Vorrang. Leere Felder werden ergänzt. Die Dublette wird mit `merged_into_id` gelöscht. Zufriedenheitsumfragen per E-Mail gelten als Werbung (BGH VI ZR 225/17). Der NPS-Sammelversand geht deshalb nur an Kontakte mit Einwilligung.

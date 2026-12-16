@@ -1,6 +1,6 @@
 # Fragenkatalog Marketing · Vertrieb · Kundenservice
 
-Zielkriterium des Vollausbaus: Jede typische Frage aus Marketing, Vertrieb und Kundenservice lässt sich in CRMini beantworten bzw. als Vorgang abbilden – im Web, in der App und über die API, immer im Sichtbereich der fragenden Person.
+Zielkriterium des Vollausbaus: Jede typische Frage aus Marketing, Vertrieb und Kundenservice lässt sich in CRMini beantworten bzw. als Vorgang abbilden – im Web, in der App und über die API, immer im Sichtbereich der fragenden Person. Was bewusst nicht enthalten ist, steht unter „Grenzen“.
 
 Legende: **Web** = Pfad unter `/t/{mandant}`, **App** = Bereich in der Apple-App, **API** = `/api/v1/…`, **Test** = automatischer Nachweis in `tests/`.
 
@@ -79,10 +79,47 @@ Adressen (Import, Formular, E-Mail, manuell)
 | K6 | Kann ich Kennzahlen weiterverarbeiten? | CSV-Export je Tabelle (Formelschutz, Export-Recht), API `reports/{name}` |
 | K7 | Wer darf was sehen? | Rollen Administration, Teamleitung, Beratung/Vertrieb, Marketing, Kundenservice, Lesen; Sichtbereiche own/team/tenant – auch in Berichten, Sync und Workflows |
 
+## Abgleich mit der unabhängigen Fachabnahme (80 Fragen, 16.12.2026)
+
+Eine unabhängige Prüfung hat einen eigenen Katalog mit 80 typischen CRM-Fragen aufgestellt. Abgedeckt waren zunächst nur **69 %**; dieser Katalog hatte die Lücken verschwiegen. Bericht: `docs/pruefberichte/2026-12-16-fachabnahme-unabhaengig.md`. Nachgerüstet (Branch `crm-luecken`, Tests in `tests/LueckenTest.php`):
+
+| Frage (Nr. der Abnahme) | Lösung | Wo |
+| --- | --- | --- |
+| Angebot mit Positionen, Produkten, Rabatt, USt (V8, V11) | Positionen je Version (Produkt, Menge, Einzelpreis, Rabatt, 0/7/19 % USt), Summen netto/Steuer/brutto | Angebot → „Neue Version“ |
+| Angebotsdokument und Versand (V10) | Druckfähiges Dokument (Browser: Drucken → PDF), Versand mit persönlichem Link zur Online-Ansicht `/q/{token}` | Angebot → „Angebotsdokument“, „An Kunden senden“ |
+| DSGVO-Auskunft und -Löschung (Ü4, Ü5) | Auskunft als JSON über alle Datensätze der Person, Löschung durch Anonymisierung; Werbewiderspruch bleibt als Prüfsumme | Kontakt/Lead → „Datenschutz“ (Recht `privacy.admin`) |
+| Einwilligung bei Lead-Überführung (V2), Widerruf sperrt die Adresse (M3) | Einwilligung samt Nachweis geht auf den Kontakt über; manueller Widerruf → Sperrliste | automatisch |
+| Dubletten erkennen und zusammenführen (M15, V2) | Formular und E-Mail-Eingang ergänzen offene Leads, verknüpfen bekannte Kontakte; Zusammenführen von Kontakten und Unternehmen | `/duplicates` |
+| Dateien an Datensätzen (S15, Ü15) | Anhänge an Tickets, Angeboten, Verträgen, Unternehmen, Kontakten, Chancen, Projekten, Leads, Aufträgen (Typprüfung, 10 MB, außerhalb des Webroots) | Detailseiten → „Dateien“ |
+| Textbausteine (S10) | Bausteine mit Platzhaltern {{name}}, {{ticket}}, {{agent}} | `/settings` → Textbausteine; Ticket → Antwort |
+| Öffentliche Hilfe / FAQ (S9) | veröffentlichte, als öffentlich markierte Wissensartikel | `/hilfe/{mandant}` |
+| Tickets zusammenführen (S14), Vertrag am Ticket (S13) | Verlauf, Dateien, Aufgaben wandern ins Zielticket; Vertragsauswahl im Ticket | Ticket |
+| SLA in Geschäftszeiten (S4) | Wochentage und Uhrzeit, Mandanten-Zeitzone | `/settings` → SLA |
+| Pipelines und Phasen pflegen (V5) | mehrere Pipelines, Phasen anlegen/umbenennen/sortieren/löschen, Wahrscheinlichkeit | `/settings/pipelines` |
+| Termine und geplante Anrufe (V7) | Anrufe/Meetings mit Fälligkeit erscheinen in Aufgaben und auf der Startseite | `/tasks`, Start |
+| Kommunikationshistorie (Ü1) | versandte E-Mails in der Kundensicht (Kontakt, Unternehmen) | Kundensicht |
+| MQL-Übergabe (M14) | Auslöser „Lebenszyklus geändert“ für Workflows | `/workflows` |
+| Regelmäßige Kundenpflege (K12) | Auslöser „Kunde seit X Tagen ohne Kontakt“ (Einstellung care_days) | `/workflows` |
+| Suche über alle Bereiche (Ü7) | zusätzlich Angebote, Verträge, Tickets, Kampagnen, Projekte, Wissensartikel | `/search` |
+| Listenexport (Ü6) | Kontakte, Unternehmen, Leads, Chancen, Tickets, Verträge als CSV (Recht `*.export`) | Listen → „CSV-Export“ |
+| Änderungsprotokoll (Ü3), Vertragshistorie (K14) | Protokoll für Administration; Vertragsänderungen mit alt/neu | `/admin/audit`, Vertrag |
+| Firmenhierarchie, Rollen im Kaufprozess (V16) | Muttergesellschaft/Töchter; Entscheider, Beeinflusser, Einkauf … | Unternehmen, Kontakt |
+| Eigene Felder (Ü14) | Text, Zahl, Datum, Auswahl, Ja/Nein je Bereich | `/settings/fields`, Detailseiten |
+| Frei konfigurierbare Berichte (Ü10) | Berichtsbaukasten: Quelle × Gruppierung × Kennzahl × Zeitraum, CSV | `/reports/builder` |
+| A/B-Test (M16) | Variante B im E-Mail-Schritt, Klick- und Reaktionsrate je Variante | Kampagne → Ablauf |
+| Veranstaltungen (M10) | Beginn, Ort, Kapazität, Warteliste, Teilnahme | Kampagne (Art Veranstaltung/Webinar) |
+| Zielgruppe rückt nach (M5) | neue Treffer laufender Kampagnen werden automatisch aufgenommen | Kampagne → „automatisch aufnehmen“ |
+| NPS erheben (K9) | Sammelumfrage an eine Kontakt-Zielgruppe – nur mit Werbeeinwilligung, höchstens alle 90 Tage | Zielgruppe → „Umfrage senden“ |
+| Kundenwert (K7) | gewonnene Chancen + bisheriger Vertragsumsatz | `/reports?r=customers` |
+
 ## Grenzen (bewusst, mit Ausbaupfad)
 
-- **E-Mail-Versand im Massenumfang**: Warteschlange über SMTP des Mandanten; für sehr große Verteiler externer Versanddienst (Schnittstelle vorbereitet: `outbound_messages`).
+- **Rechnungen und Zahlungsstatus**: gehören in die Buchhaltung (z. B. büro+/DATEV); Ausbaupfad: Schnittstelle, die den Zahlungsstatus am Vertrag anzeigt.
+- **Angebots-PDF auf dem Server**: Das Dokument wird über den Browser gedruckt bzw. als PDF gesichert (keine PDF-Bibliothek, E-002). Online-Annahme durch den Kunden folgt; bis dahin per Antwortmail.
+- **E-Mail-Versand im Massenumfang**: Warteschlange über SMTP des Mandanten; für sehr große Verteiler ein externer Versanddienst (Schnittstelle vorbereitet: `outbound_messages`).
 - **Öffnungsraten**: bewusst kein Tracking-Pixel (Datenschutz, E-017); gemessen werden Klicks und Reaktionen.
-- **E-Mail-Eingang**: Webhook (JSON) statt IMAP-Abruf; IMAP als Ausbaustufe (Cronjob vorhanden).
-- **SLA nach Geschäftszeiten**: derzeit Kalenderzeit.
-- **Rechnungsstellung**: außerhalb des Umfangs (Buchhaltungsschnittstelle als Option).
+- **Bounces**: Unzustellbare Adressen werden derzeit von Hand markiert; automatische Bounce-Verarbeitung über den E-Mail-Eingang ist der nächste Schritt.
+- **E-Mail-Eingang**: Webhook (JSON) statt IMAP-Abruf.
+- **Kalender**: Termine stehen in CRMini als Aktivitäten; ein Abgleich mit Outlook/Google-Kalender ist nicht enthalten.
+- **Kundenportal mit Anmeldung** für eigene Tickets: nicht enthalten. Öffentlich ist nur die Hilfe (FAQ).
+- **App**: Angebotspositionen, Dateien, eigene Felder und die neuen Verwaltungsseiten gibt es nur im Web. Die App zeigt Angebote mit Gesamtbetrag.

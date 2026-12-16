@@ -12,8 +12,8 @@ Keine Rechtsberatung. Vor Einsatz mit echten Kundendaten mit einer fachkundigen 
 | Pflicht | Umsetzung |
 | --- | --- |
 | Berichtigung | Bearbeiten im CRM, Audit-Eintrag |
-| Auskunft | Export je Kontakt (geplant, Recht `contact.export`) |
-| Löschung | Soft-Delete sofort unsichtbar; endgültige Löschung nach Frist; Anonymisierung von Aktivitäten |
+| Auskunft (Art. 15) | Kontakt/Lead → „Datenschutz“ → Auskunft als JSON: alle Kontakte und Leads mit derselben E-Mail, Einwilligungen, Kampagnen, Mails, Aktivitäten, Tickets mit Nachrichten, Chancen, Verträge, Bewertungen, Formulareingaben, Dateien, eigene Felder (Recht `privacy.admin`, E-021) |
+| Löschung (Art. 17) | Anonymisierung der Person samt Dubletten gleicher Adresse: Namen, Kontaktdaten, Notizen, Formulareingaben, Mailinhalte, Dateien, eigene Felder entfernt; Geschäftsunterlagen bleiben ohne Personenbezug; Widerspruch bleibt als Prüfsumme; Audit-Eintrag |
 | Mandantenkündigung | Sperre → Export bereitstellen → Löschfrist → Löschung; Backups laufen nach Rotationsfrist aus |
 | Protokolle | minimal: Aktion, Ressource, ID, Zeit, Akteur – keine Inhalte |
 
@@ -34,4 +34,9 @@ Keine Rechtsberatung. Vor Einsatz mit echten Kundendaten mit einer fachkundigen 
 - **Testmandant**: kein Versand jeglicher Mails.
 - **Umfragen/Formulare**: Tokens nur als Hash gespeichert, Honeypot statt CAPTCHA (keine Drittanbieter), Ratenbegrenzung je IP-Hash.
 - **App**: Daten lokal in der App-Sandbox, Zugang im Schlüsselbund (nur dieses Gerät), Abmelden löscht lokale Daten und widerruft das Geräte-Token; Privacy Manifest ohne Tracking.
+- **Dateien**: außerhalb des Webroots, Zugriff nur über den Datensatz, Typ-Positivliste (E-019); bei Anonymisierung gelöscht.
+- **Angebotslink** `/q/{token}`: zeitlich begrenzt, nur Inhalt des Angebots, Token nur als Hash.
+- **Öffentliche Hilfe** `/hilfe/{mandant}`: nur ausdrücklich als öffentlich markierte, veröffentlichte Artikel.
+- **NPS-Sammelumfrage**: gilt als Werbung (BGH VI ZR 225/17) → nur mit Einwilligung, höchstens alle 90 Tage.
+- **Datenschutzerklärung für die App**: `/datenschutz` (Angaben über `config/app.local.php` → `privacy`, oder Weiterleitung auf eigene URL).
 - Offen (Martin): Aufbewahrungsfristen für Kampagnenereignisse und Umfrageantworten, Hinweis in der Datenschutzerklärung der Website zu Webformularen.
