@@ -62,7 +62,7 @@ struct RecordDetailView: View {
             if schema.canEdit && app.can("\(resource).update") {
                 ToolbarItem(placement: .primaryAction) {
                     Button { editing = true } label: { Label("Bearbeiten", systemImage: "pencil") }
-                        .keyboardShortcut("e", modifiers: [.command])
+                        .keyboardShortcut("e", modifiers: [.command, .shift])   // ⌘E ist systemweit „Auswahl suchen“
                 }
             }
         }

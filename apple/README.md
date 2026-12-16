@@ -27,7 +27,7 @@ Lokaler Server: `php -S 127.0.0.1:8080 -t public public/index.php` im Projektord
 
 - **Navigation:** `NavigationSplitView` (Seitenleiste/Liste/Detail; auf dem iPhone automatisch als Stapel), Suchfeld (`searchable`), Aktualisieren durch Ziehen, Wischaktionen, Kontextmenüs, Ziehen & Ablegen im Pipeline-Board.
 - **Darstellung:** SF Symbols, Systemfarben und -schriften, Dark Mode, Dynamic Type, leere Zustände mit `ContentUnavailableView`, Bestätigungsdialoge bei destruktiven Aktionen.
-- **Mac:** Menübefehl „Jetzt synchronisieren“ (⌘R), Neu (⌘N), Bearbeiten (⌘E), Sichern (⌘S), eigenes Einstellungsfenster (⌘,).
+- **Mac:** Menübefehl „Jetzt synchronisieren“ (⌘R), Neu (⌘N), Bearbeiten (⇧⌘E), Sichern (⌘S), eigenes Einstellungsfenster (⌘,).
 - **Barrierefreiheit:** Beschriftungen für VoiceOver, zusammengefasste Zeilen, Hinweise an Bedienelementen.
 - **Sicherheit & Datenschutz:** Token im Schlüsselbund (`AfterFirstUnlockThisDeviceOnly`), App Sandbox mit `network.client`, Hardened Runtime, App Transport Security, Privacy Manifest (`PrivacyInfo.xcprivacy`: kein Tracking, UserDefaults-Grund CA92.1), Exportkonformität (`ITSAppUsesNonExemptEncryption = NO`, nur Standard-HTTPS).
 - **Lokalisierung:** Entwicklungssprache Deutsch, String Catalog vorbereitet.

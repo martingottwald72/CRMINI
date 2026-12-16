@@ -27,6 +27,7 @@ struct CRMiniApp: App {
         }
         .modelContainer(container)
         .commands {
+            SidebarCommands()          // Darstellung › Seitenleiste ein-/ausblenden (HIG: Sidebars)
             CRMiniCommands(appState: appState)
         }
         #if os(macOS)
