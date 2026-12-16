@@ -58,5 +58,6 @@ $closed = in_array($case['status'], ['resolved', 'closed'], true);
     </section>
     <?php endif ?>
     <?php if ($kb): ?><section class="card" aria-labelledby="h-kb"><h2 id="h-kb">Passende Wissensartikel</h2><ul class="plain small"><?php foreach ($kb as $a): ?><li><a href="<?= e($c->t('/kb/' . $a['id'])) ?>"><?= e($a['title']) ?></a></li><?php endforeach ?></ul></section><?php endif ?>
+<?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'case', 'id' => (int)$case['id'], 'row' => $case]) ?>
   </aside>
 </div>

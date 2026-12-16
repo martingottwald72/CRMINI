@@ -33,3 +33,4 @@ if ($c->authz()->has('contract.create')) {
     <?php else: ?><p class="muted">Kein Projekt verknüpft.</p><?php endif ?>
   </section>
 </div>
+<?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'order', 'id' => (int)$o['id'], 'row' => $o]) ?>

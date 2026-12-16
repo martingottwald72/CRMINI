@@ -83,5 +83,6 @@ $taskForm = function (string $id, string $label, string $subject, int $days) use
       <?php endif ?>
       <?php if ($followups): ?><ul class="task-list"><?php foreach ($followups as $f): ?><li><a href="<?= e($c->t('/opportunities/' . $f['id'])) ?>"><?= e($f['title']) ?></a></li><?php endforeach ?></ul><?php endif ?>
     </section>
+<?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'project', 'id' => (int)$pr['id'], 'row' => $pr]) ?>
   </aside>
 </div>

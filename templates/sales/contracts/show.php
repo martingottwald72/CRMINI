@@ -30,4 +30,5 @@
       <button class="btn btn-danger btn-sm" type="submit">Kündigung speichern</button>
     </form></section>
   <?php endif ?>
+<?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'contract', 'id' => (int)$x['id'], 'row' => $x]) ?>
 </aside></div>

@@ -1,5 +1,7 @@
 <?php
 use App\Crm\QuoteController;
+use App\Sales\QuoteItems;
+$totals = $items ? QuoteItems::totals($items) : null;
 $labels = ['sent' => 'Als versendet markieren', 'accepted' => 'Annahme erfassen', 'rejected' => 'Ablehnung erfassen', 'draft' => 'Zurück in Entwurf'];
 $badge = ['draft' => '', 'sent' => 'badge-accent', 'accepted' => 'badge-success', 'rejected' => 'badge-danger'];
 $actions = '';
@@ -20,8 +22,20 @@ $editable = $canEdit && in_array($q['status'], ['draft', 'sent'], true);
       <h2 id="h-cur">Aktuelle Version <?= (int)$current['version_no'] ?></h2>
       <div class="kpis">
         <div class="kpi"><div class="value"><?= e(fmt_money((int)$current['amount_cents'], $current['currency'])) ?></div><div class="label">Betrag netto</div></div>
+        <?php if ($totals): ?><div class="kpi"><div class="value"><?= e(fmt_money($totals['gross'], $current['currency'])) ?></div><div class="label">Brutto</div></div><?php endif ?>
         <div class="kpi"><div class="value"><?= e(fmt_date($current['valid_until'])) ?: '–' ?></div><div class="label">Gültig bis</div></div>
       </div>
+      <?php if ($items): ?>
+      <div class="table-wrap"><table class="data">
+        <caption class="visually-hidden">Positionen Version <?= (int)$current['version_no'] ?></caption>
+        <thead><tr><th scope="col">Nr.</th><th scope="col">Beschreibung</th><th scope="col" class="num">Menge</th><th scope="col" class="num">Einzelpreis</th><th scope="col" class="num">Rabatt</th><th scope="col" class="num">USt</th><th scope="col" class="num">Summe netto</th></tr></thead>
+        <tbody><?php foreach ($items as $it): ?><tr><td><?= (int)$it['position'] ?></td><td><?= e($it['description']) ?></td><td class="num"><?= e(QuoteItems::qty((int)$it['quantity_milli'])) ?><?= $it['unit'] ? ' ' . e($it['unit']) : '' ?></td>
+          <td class="num"><?= e(fmt_money((int)$it['unit_price_cents'], $current['currency'])) ?></td><td class="num"><?= (int)$it['discount_pct'] ? (int)$it['discount_pct'] . ' %' : '–' ?></td><td class="num"><?= (int)$it['tax_rate'] ?> %</td><td class="num"><?= e(fmt_money((int)$it['total_cents'], $current['currency'])) ?></td></tr><?php endforeach ?></tbody>
+        <tfoot><tr><th scope="row" colspan="6">Netto</th><td class="num"><?= e(fmt_money($totals['net'], $current['currency'])) ?></td></tr>
+          <?php foreach ($totals['taxes'] as $rate => $tax): ?><tr><th scope="row" colspan="6">zzgl. <?= (int)$rate ?> % USt</th><td class="num"><?= e(fmt_money($tax, $current['currency'])) ?></td></tr><?php endforeach ?>
+          <tr><th scope="row" colspan="6">Gesamt brutto</th><td class="num"><strong><?= e(fmt_money($totals['gross'], $current['currency'])) ?></strong></td></tr></tfoot>
+      </table></div>
+      <?php endif ?>
       <?php if ($current['scope_text']): ?><h3 class="muted small">Leistungsbeschreibung</h3><p class="body"><?= nl2br(e($current['scope_text'])) ?></p><?php endif ?>
     </section>
     <?php if ($editable): ?>
@@ -31,7 +45,7 @@ $editable = $canEdit && in_array($q['status'], ['draft', 'sent'], true);
         <summary class="btn btn-sm">Angebot überarbeiten</summary>
         <form method="post" action="<?= e($c->t('/quotes/' . $q['id'] . '/versions')) ?>" class="form">
           <?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$q['version'] ?>">
-          <?= $view->partial('crm/quotes/version-fields', ['row' => ['amount' => number_format((int)$current['amount_cents'] / 100, 2, ',', '.'), 'currency' => $current['currency'], 'valid_until' => $current['valid_until'], 'scope_text' => $current['scope_text']]]) ?>
+          <?= $view->partial('crm/quotes/version-fields', ['row' => ['amount' => $items ? '' : number_format((int)$current['amount_cents'] / 100, 2, ',', '.'), 'currency' => $current['currency'], 'valid_until' => $current['valid_until'], 'scope_text' => $current['scope_text']], 'items' => $items, 'products' => $products]) ?>
           <div class="form-actions"><button class="btn btn-primary" type="submit">Version <?= (int)$q['current_version'] + 1 ?> speichern</button></div>
           <p class="muted small">Version <?= (int)$current['version_no'] ?> bleibt unverändert erhalten. Der Status wird auf „Entwurf“ gesetzt.</p>
         </form>
@@ -48,8 +62,20 @@ $editable = $canEdit && in_array($q['status'], ['draft', 'sent'], true);
         <dt>Entschieden</dt><dd><?= e(fmt_dt($q['decided_at'], $c->tz())) ?: '–' ?></dd>
       </dl>
       <?php if ($q['status'] === 'accepted' && $opp): ?><p><a class="btn btn-sm" href="<?= e($c->t('/opportunities/' . $opp['id'])) ?>#h-order">Zur Chance: Auftrag &amp; Projekt anlegen</a></p><?php endif ?>
-      <p class="muted small">PDF-Dokumente folgen mit dem Dateimodul.</p>
+      <p><a class="btn btn-sm" href="<?= e($c->t('/quotes/' . $q['id'] . '/document')) ?>" target="_blank" rel="noopener">Angebotsdokument (drucken / als PDF sichern)</a></p>
     </section>
+    <?php if ($editable): ?>
+    <section class="card" aria-labelledby="h-send">
+      <h2 id="h-send">An Kunden senden</h2>
+      <form method="post" action="<?= e($c->t('/quotes/' . $q['id'] . '/send')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$q['version'] ?>">
+        <div class="field"><label for="qs-to">Empfänger</label><input id="qs-to" type="email" name="to_email" value="<?= e($recipient ?? '') ?>" required></div>
+        <div class="field"><label for="qs-msg">Persönliche Nachricht (optional)</label><textarea id="qs-msg" name="message" rows="3"></textarea></div>
+        <button class="btn btn-sm" type="submit">Angebot senden</button>
+        <p class="hint">Der Kunde erhält einen persönlichen Link zur Online-Ansicht (gültig bis zum Ablauf des Angebots). Der Status wird „Versendet“.</p>
+      </form>
+    </section>
+    <?php endif ?>
+    <?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'quote', 'id' => (int)$q['id'], 'files' => $attachments, 'canEdit' => $canEdit]) ?>
     <section class="card" aria-labelledby="h-versions">
       <h2 id="h-versions">Versionen</h2>
       <ul class="task-list"><?php foreach ($versions as $v): ?>

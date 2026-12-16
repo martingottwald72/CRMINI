@@ -45,6 +45,7 @@ $badge = $stage['kind'] === 'won' ? 'badge-success' : ($stage['kind'] === 'lost'
     </dl>
   </aside>
 </div>
+<?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'opportunity', 'id' => (int)$row['id'], 'row' => $row]) ?>
 <div class="detail">
   <section class="card" aria-labelledby="h-quotes">
     <h2 id="h-quotes">Angebote</h2>

@@ -248,3 +248,27 @@ label.check { display: flex; align-items: center; gap: var(--sp-2); font-weight:
 @media (max-width: 720px) { .rule-row { grid-template-columns: 1fr; } .funnel .bar { grid-template-columns: 100px 1fr 56px; } }
 .inline-form { display: inline; }
 .filters select, .filters input[type="search"], .filters input[type="number"], .filters input[type="month"] { width: auto; flex: 0 1 auto; }
+/* Angebotsdokument (Druck/PDF über den Browser) */
+.doc-body { background: var(--bg, #f5f6f8); }
+.doc { max-width: 210mm; margin: 1.5rem auto; background: #fff; color: #111; padding: 18mm 16mm; box-shadow: 0 1px 6px rgba(0,0,0,.12); font-size: 11pt; line-height: 1.45; }
+.doc-toolbar { max-width: 210mm; margin: 1rem auto 0; display: flex; gap: .5rem; justify-content: flex-end; }
+.doc header { display: flex; justify-content: space-between; gap: 2rem; margin-bottom: 2rem; }
+.doc .sender { white-space: pre-line; font-size: 9pt; color: #444; text-align: right; }
+.doc .recipient { white-space: pre-line; }
+.doc h1 { font-size: 16pt; margin: 1.5rem 0 .25rem; }
+.doc .meta { color: #444; font-size: 10pt; margin-bottom: 1.25rem; }
+.doc table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 10pt; }
+.doc th, .doc td { border-bottom: 1px solid #ccc; padding: .35rem .4rem; text-align: left; vertical-align: top; }
+.doc .num { text-align: right; white-space: nowrap; }
+.doc tfoot th { text-align: right; font-weight: normal; }
+.doc tfoot tr:last-child th, .doc tfoot tr:last-child td { font-weight: bold; border-top: 2px solid #111; }
+.doc .scope, .doc .terms { white-space: pre-line; }
+.doc footer { margin-top: 2.5rem; padding-top: .5rem; border-top: 1px solid #ccc; white-space: pre-line; font-size: 8pt; color: #444; }
+.table-wrap td.num, .table-wrap th.num { text-align: right; white-space: nowrap; }
+.items-table input, .items-table select { min-width: 0; width: 100%; }
+@media print {
+  .doc-body { background: #fff; }
+  .doc-toolbar { display: none; }
+  .doc { box-shadow: none; margin: 0; padding: 0; max-width: none; }
+  @page { size: A4; margin: 18mm 16mm; }
+}

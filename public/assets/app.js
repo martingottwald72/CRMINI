@@ -13,6 +13,8 @@
   document.querySelectorAll('select[data-autosubmit]').forEach(function (sel) {
     sel.addEventListener('change', function () { if (sel.value !== sel.getAttribute('data-current')) { sel.form.requestSubmit(); } });
   });
+  // Druckknopf (Angebotsdokument)
+  document.querySelectorAll('[data-print]').forEach(function (b) { b.addEventListener('click', function () { window.print(); }); });
   // Menü (details) mit Escape schließen
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {

@@ -137,4 +137,92 @@ return [
         T::eq('customer', $row['customer_status'], 'Kundenstatus übernommen');
         T::eq('Kiel', $row['city'], 'Ort ergänzt');
     },
+
+    'Angebot mit Positionen: Rabatt, Steuersätze, Summen, Dokument, Versand mit Online-Ansicht' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $now = utc_now();
+        $vt = $env->teamId($t, 'Vertrieb');
+        $co = $env->company($t, 'Kunde Q GmbH', $cons, $vt);
+        $k = lk_contact($env, $t, ['email' => 'einkauf@kunde-q.de', 'company_id' => $co, 'owner_user_id' => $cons, 'team_id' => $vt]);
+        $st = $db->one("SELECT id, pipeline_id FROM pipeline_stages WHERE tenant_id = ? AND kind = 'open' ORDER BY position LIMIT 1", [$t]);
+        $opp = $db->insert('opportunities', ['tenant_id' => $t, 'title' => 'Workshop', 'company_id' => $co, 'contact_id' => $k, 'pipeline_id' => $st['pipeline_id'], 'stage_id' => $st['id'],
+            'currency' => 'EUR', 'probability' => 20, 'owner_user_id' => $cons, 'team_id' => $vt, 'created_at' => $now, 'updated_at' => $now]);
+        $prod = $db->insert('products', ['tenant_id' => $t, 'uuid' => uuid_v4(), 'name' => 'Beratertag', 'unit' => 'Tag', 'price_cents' => 120000, 'tax_rate' => 19, 'created_at' => $now, 'updated_at' => $now]);
+        $br = $env->browser();
+        $br->login('berater@alpha.de');
+        $r = $br->post('/t/alpha/quotes', ['opportunity_id' => (string)$opp, 'title' => 'Angebot Workshop', 'currency' => 'EUR', 'valid_until' => gmdate('Y-m-d', time() + 20 * 86400),
+            'item_product' => [(string)$prod, '', ''], 'item_desc' => ['', 'Fachbuch', ''], 'item_qty' => ['2,5', '3', ''], 'item_price' => ['', '19,99', ''],
+            'item_discount' => ['10', '0', '0'], 'item_tax' => ['', '7', '']]);
+        T::eq(303, $r->status, 'angelegt' . ($r->status !== 303 && preg_match('#class="[^"]*(error|alert)[^"]*"[^>]*>(.*?)</#s', $r->body, $mm) ? ' – ' . strip_tags($mm[2]) : ''));
+        $q = $db->one('SELECT * FROM quotes WHERE tenant_id = ?', [$t]);
+        $items = $db->all('SELECT * FROM quote_items WHERE tenant_id = ? ORDER BY position', [$t]);
+        T::eq(2, count($items), 'zwei Positionen, leere Zeile ignoriert');
+        T::eq('Beratertag', $items[0]['description'], 'Beschreibung aus Produkt');
+        T::eq(270000, (int)$items[0]['total_cents'], '2,5 × 1.200 € − 10 % = 2.700 €');
+        T::eq(5997, (int)$items[1]['total_cents'], '3 × 19,99 €');
+        T::eq(275997, (int)$db->value('SELECT amount_cents FROM quote_versions WHERE quote_id = ?', [$q['id']]), 'Netto = Summe der Positionen');
+        $tot = App\Sales\QuoteItems::totals($items);
+        T::eq([7 => 420, 19 => 51300], $tot['taxes'], 'Steuer je Satz');
+        T::eq(275997 + 420 + 51300, $tot['gross'], 'Brutto');
+        $show = $br->get("/t/alpha/quotes/{$q['id']}");
+        T::contains('Gesamt brutto', $show->body, 'Summen auf der Seite');
+        $doc = $br->get("/t/alpha/quotes/{$q['id']}/document");
+        T::eq(200, $doc->status, 'Dokument');
+        T::contains('Beratertag', $doc->body, 'Position im Dokument');
+        T::eq(422, $br->post('/t/alpha/quotes', ['opportunity_id' => (string)$opp, 'title' => 'X', 'item_desc' => ['A'], 'item_price' => ['1'], 'item_tax' => ['16']])->status, 'unzulässiger Steuersatz');
+        // Versand
+        $r = $br->post("/t/alpha/quotes/{$q['id']}/send", ['to_email' => 'einkauf@kunde-q.de', 'version' => (string)$q['version'], 'message' => 'Wie besprochen.']);
+        T::eq(303, $r->status, 'versendet');
+        T::eq('sent', $db->value('SELECT status FROM quotes WHERE id = ?', [$q['id']]), 'Status versendet');
+        $body = (string)$db->value("SELECT body FROM outbound_messages WHERE to_email = 'einkauf@kunde-q.de' ORDER BY id DESC");
+        T::ok(preg_match('#/q/([A-Za-z0-9_-]+)#', $body, $m) === 1, 'Link in der Mail');
+        $pub = $env->browser();
+        $page = $pub->get('/q/' . $m[1]);
+        T::eq(200, $page->status, 'Online-Ansicht ohne Anmeldung');
+        T::contains('Beratertag', $page->body, 'Inhalt');
+        T::notContains('Wie besprochen', $page->body, 'keine internen Daten');
+        T::eq(404, $pub->get('/q/falsch' . $m[1])->status, 'falscher Link');
+        $db->run('UPDATE quotes SET public_until = ? WHERE id = ?', [gmdate('Y-m-d H:i:s', time() - 60), $q['id']]);
+        T::eq(404, $pub->get('/q/' . $m[1])->status, 'abgelaufen');
+        // fremder Mandant / Leserolle
+        $bb = $env->browser();
+        $bb->login('chef@beta.de');
+        T::eq(404, $bb->get("/t/beta/quotes/{$q['id']}/document")->status, 'fremder Mandant');
+    },
+
+    'Dateien: nur erlaubte Typen, Zugriff über den Datensatz, fremder Mandant 404' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $case = App\Service\Cases::create($db, $t, $svc, ['subject' => 'Drucker defekt', 'owner_user_id' => $svc, 'team_id' => $env->teamId($t, 'Service')]);
+        $br = $env->browser();
+        $br->login('service@alpha.de');
+        $r = $br->upload('/t/alpha/files', ['resource' => 'case', 'record_id' => (string)$case], 'file', 'Foto vom Fehler.png', "\x89PNG\r\n\x1a\nDATEN");
+        T::eq(303, $r->status, 'hochgeladen');
+        $a = $db->one('SELECT * FROM attachments WHERE tenant_id = ?', [$t]);
+        T::eq('Foto vom Fehler.png', $a['filename'], 'Originalname gespeichert');
+        T::ok(is_file($env->dir . "/files/$t/" . $a['storage_key']), 'außerhalb des Webroots unter Zufallsschlüssel');
+        $dl = $br->get("/t/alpha/files/{$a['id']}");
+        T::eq(200, $dl->status, 'Download');
+        T::eq("\x89PNG\r\n\x1a\nDATEN", $dl->body, 'Inhalt');
+        T::contains('attachment', $dl->headers['Content-Disposition'], 'als Download');
+        // Typprüfung
+        $br->upload('/t/alpha/files', ['resource' => 'case', 'record_id' => (string)$case], 'file', 'boese.html', '<script>alert(1)</script>');
+        $br->upload('/t/alpha/files', ['resource' => 'case', 'record_id' => (string)$case], 'file', 'falsch.pdf', 'kein pdf');
+        $br->upload('/t/alpha/files', ['resource' => 'case', 'record_id' => (string)$case], 'file', '../../etc/passwd.txt', 'x');
+        T::eq(2, (int)$db->value('SELECT COUNT(*) FROM attachments WHERE tenant_id = ?', [$t]), 'HTML und gefälschtes PDF abgelehnt, Pfadangabe bereinigt');
+        T::eq('passwd.txt', $db->value('SELECT filename FROM attachments WHERE tenant_id = ? ORDER BY id DESC LIMIT 1', [$t]), 'Pfad entfernt');
+        // fremde Rollen und Mandanten
+        $other = $env->browser();
+        $other->login('fremd@alpha.de');
+        T::eq(404, $other->get("/t/alpha/files/{$a['id']}")->status, 'Ticket nicht im Sichtbereich → 404');
+        $bb = $env->browser();
+        $bb->login('chef@beta.de');
+        T::eq(404, $bb->get("/t/beta/files/{$a['id']}")->status, 'fremder Mandant → 404');
+        $bc = $db->insert('companies', ['tenant_id' => $b, 'name' => 'B', 'created_at' => utc_now(), 'updated_at' => utc_now()]);
+        T::eq(404, $br->upload('/t/alpha/files', ['resource' => 'company', 'record_id' => (string)$bc], 'file', 'x.txt', 'x')->status, 'Upload an fremden Datensatz → 404');
+        $br->post("/t/alpha/files/{$a['id']}/delete");
+        T::ok(!is_file($env->dir . "/files/$t/" . $a['storage_key']), 'Datei entfernt');
+        T::eq(404, $br->get("/t/alpha/files/{$a['id']}")->status, 'nicht mehr abrufbar');
+    },
 ];

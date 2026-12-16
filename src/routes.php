@@ -66,6 +66,9 @@ return static function (App $app): void {
         $app->route('GET', "$t/$path/{id}/edit", [$ctl, 'edit'], ['perm' => "$res.update"]);
         $app->route('POST', "$t/$path/{id}", [$ctl, 'update'], ['perm' => "$res.update"]);
     }
+    $app->route('POST', "$t/files", [\App\Web\AttachmentController::class, 'upload']);
+    $app->route('GET', "$t/files/{id}", [\App\Web\AttachmentController::class, 'download']);
+    $app->route('POST', "$t/files/{id}/delete", [\App\Web\AttachmentController::class, 'delete']);
     $app->route('GET', "$t/duplicates", [\App\Crm\DuplicateController::class, 'index']);
     $app->route('POST', "$t/duplicates/merge", [\App\Crm\DuplicateController::class, 'merge']);
     $app->route('POST', "$t/leads/{id}/status", [LeadController::class, 'status'], ['perm' => 'lead.update']);
@@ -80,6 +83,8 @@ return static function (App $app): void {
     $app->route('GET', "$t/quotes/{id}", [QuoteController::class, 'show'], ['perm' => 'quote.read']);
     $app->route('POST', "$t/quotes/{id}/versions", [QuoteController::class, 'addVersion'], ['perm' => 'quote.update']);
     $app->route('POST', "$t/quotes/{id}/status", [QuoteController::class, 'status'], ['perm' => 'quote.update']);
+    $app->route('GET', "$t/quotes/{id}/document", [QuoteController::class, 'document'], ['perm' => 'quote.read']);
+    $app->route('POST', "$t/quotes/{id}/send", [QuoteController::class, 'send'], ['perm' => 'quote.update']);
     $app->route('POST', "$t/opportunities/{id}/order", [OrderController::class, 'fromOpportunity'], ['perm' => 'order.create']);
     $app->route('GET', "$t/orders", [OrderController::class, 'index'], ['perm' => 'order.read']);
     $app->route('GET', "$t/orders/{id}", [OrderController::class, 'show'], ['perm' => 'order.read']);
@@ -162,6 +167,7 @@ return static function (App $app): void {
 
     // ---------- Öffentliche Seiten (tokenbasiert) ----------
     $app->route('GET', '/datenschutz', [PublicController::class, 'privacy'], $pub);
+    $app->route('GET', '/q/{token}', [PublicController::class, 'quote'], $pub);
     $app->route('GET', '/f/confirm/{token}', [PublicController::class, 'formConfirmShow'], $pub);
     $app->route('POST', '/f/confirm/{token}', [PublicController::class, 'formConfirm'], $pub);
     $app->route('GET', '/f/{token}', [PublicController::class, 'formShow'], $pub);

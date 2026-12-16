@@ -51,6 +51,13 @@
     <label class="visually-hidden" for="tg-a">Ziel (€)</label><input id="tg-a" name="amount" inputmode="decimal" placeholder="Ziel in €" required>
     <button class="btn btn-sm" type="submit">Ziel speichern</button></form>
 </section>
+<section class="card" id="documents" aria-labelledby="h-doc"><h2 id="h-doc">Angebotsdokumente</h2>
+  <form method="post" action="<?= e($c->t('/settings')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="section" value="documents">
+    <div class="field"><label for="d-s">Absender (Anschrift, Telefon, E-Mail)</label><textarea id="d-s" name="doc_sender" rows="4" maxlength="1000"><?= e($settings['doc_sender']) ?></textarea></div>
+    <div class="field"><label for="d-t">Bedingungen (Zahlungsziel, Leistungszeitraum, Annahme)</label><textarea id="d-t" name="quote_terms" rows="4" maxlength="4000"><?= e($settings['quote_terms']) ?></textarea></div>
+    <div class="field"><label for="d-f">Fußzeile (Bankverbindung, USt-IdNr., Registergericht)</label><textarea id="d-f" name="doc_footer" rows="3" maxlength="1000"><?= e($settings['doc_footer']) ?></textarea></div>
+    <button class="btn btn-sm" type="submit">Speichern</button></form>
+</section>
 <section class="card" id="general" aria-labelledby="h-g"><h2 id="h-g">Allgemein &amp; E-Mail-Eingang</h2>
   <form method="post" action="<?= e($c->t('/settings')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="section" value="general">
     <label class="check"><input type="checkbox" name="click_tracking" value="1"<?= $settings['click_tracking'] === '1' ? ' checked' : '' ?>> Klicks in Werbe-Mails zählen (kein Öffnungs-Pixel)</label>

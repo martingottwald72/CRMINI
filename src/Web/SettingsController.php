@@ -113,6 +113,12 @@ final class SettingsController
                         Settings::set($db, $tid, 'inbound_secret', bin2hex(random_bytes(20)));
                     }
                     break;
+                case 'documents':
+                    $c->authz()->require('tenant.admin');
+                    foreach (['doc_sender' => 1000, 'doc_footer' => 1000, 'quote_terms' => 4000] as $k => $max) {
+                        Settings::set($db, $tid, $k, mb_substr(trim((string)($c->req->post[$k] ?? '')), 0, $max));
+                    }
+                    break;
                 default:
                     throw new HttpException(422, 'Unbekannter Bereich.');
             }

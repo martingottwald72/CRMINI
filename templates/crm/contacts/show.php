@@ -13,3 +13,4 @@
     <?= $view->partial('partials/customer360', ['c' => $c, 'kind' => 'contact', 'row' => $row, 'canEdit' => $canEdit]) ?>
   </aside>
 </div>
+<?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'contact', 'id' => (int)$row['id'], 'row' => $row]) ?>

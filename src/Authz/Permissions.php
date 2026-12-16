@@ -70,13 +70,14 @@ final class Permissions
                 'read' => 'tenant', 'create' => 'tenant', 'update' => 'tenant', 'assign' => 'tenant',
                 'merge' => 'tenant', 'delete' => 'tenant', 'export' => 'tenant',
             ]) + $all],
-            'teamlead' => ['Teamleitung', $crm([
+            // Katalogdaten (Produkte, Wissensartikel) sind mandantenweit lesbar: die Angaben links haben Vorrang
+            'teamlead' => ['Teamleitung', ['product.read' => 'tenant', 'kb.read' => 'tenant', 'reports.read' => 'tenant', 'marketing.send' => 'tenant'] + $crm([
                 'read' => 'team', 'create' => 'tenant', 'update' => 'team', 'assign' => 'team',
                 'merge' => 'team', 'delete' => 'own', 'export' => 'team',
-            ]) + ['product.read' => 'tenant', 'kb.read' => 'tenant', 'reports.read' => 'tenant', 'marketing.send' => 'tenant']],
-            'consultant' => ['Beratung/Vertrieb', $crm([
+            ])],
+            'consultant' => ['Beratung/Vertrieb', ['product.read' => 'tenant', 'kb.read' => 'tenant', 'reports.read' => 'tenant'] + $crm([
                 'read' => 'team', 'create' => 'tenant', 'update' => 'own', 'assign' => 'own',
-            ]) + ['product.read' => 'tenant', 'kb.read' => 'tenant', 'reports.read' => 'tenant']],
+            ])],
             'marketing' => ['Marketing', $only(['campaign', 'contact', 'lead', 'company'], [
                 'read' => 'tenant', 'create' => 'tenant', 'update' => 'tenant', 'assign' => 'tenant', 'merge' => 'tenant', 'export' => 'tenant',
             ]) + $only(['opportunity', 'product', 'kb', 'activity'], ['read' => 'tenant']) + ['activity.create' => 'tenant', 'activity.update' => 'own',

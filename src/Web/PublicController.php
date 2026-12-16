@@ -31,6 +31,20 @@ final class PublicController
         return $this->page($c, 'public/privacy', ['title' => 'Datenschutz', 'controller' => (string)($p['controller'] ?? ''), 'contact' => (string)($p['contact'] ?? '')]);
     }
 
+    /** Angebot online ansehen (Link aus der Versandmail). Nur aktuelle Version, nur bis zum Ablauf, nur aktive Mandanten. */
+    public function quote(Ctx $c): Response
+    {
+        $this->limit($c, 'quote');
+        $db = $c->db();
+        $q = $db->one("SELECT q.* FROM quotes q JOIN tenants t ON t.id = q.tenant_id AND t.status IN ('active','trial')
+                       WHERE q.public_token_hash = ? AND q.deleted_at IS NULL AND q.public_until >= ? AND q.status IN ('sent','accepted')",
+            [hash('sha256', (string)($c->params['token'] ?? '')), utc_now()]);
+        if (!$q) {
+            return $this->page($c, 'public/message', ['title' => 'Link ungültig', 'text' => 'Dieser Angebotslink ist ungültig oder abgelaufen. Bitte wenden Sie sich an Ihre Ansprechperson.'], 404);
+        }
+        return $c->render('crm/quotes/document', \App\Crm\QuoteController::documentData($db, (int)$q['tenant_id'], $q) + ['public' => true], 200, 'layout-document');
+    }
+
     private function page(Ctx $c, string $tpl, array $vars, int $status = 200): Response
     {
         return $c->render($tpl, $vars, $status, 'layout-plain');

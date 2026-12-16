@@ -94,8 +94,11 @@ return [
     "ALTER TABLE outbound_messages ADD COLUMN variant CHAR(1) NULL",
     "ALTER TABLE outbound_messages ADD COLUMN step_position INTEGER NULL",
 
-    // Recht „Datenschutzanfragen bearbeiten“ für bestehende Administrationsrollen
+    // Recht „Datenschutzanfragen bearbeiten“ für bestehende Administrationsrollen;
+    // Produktkatalog und Wissensartikel für Beratung/Teamleitung mandantenweit lesbar (Korrektur der Rollenvorlage)
     static function (Db $db): void {
+        $db->run("UPDATE role_permissions SET scope = 'tenant' WHERE permission IN ('product.read','kb.read')
+                  AND role_id IN (SELECT id FROM roles WHERE role_key IN ('consultant','teamlead') AND is_system = 1)");
         foreach ($db->all("SELECT r.id, r.tenant_id FROM roles r WHERE r.role_key = 'admin' AND r.is_system = 1") as $r) {
             if (!$db->value('SELECT 1 FROM role_permissions WHERE tenant_id = ? AND role_id = ? AND permission = ?', [$r['tenant_id'], $r['id'], 'privacy.admin'])) {
                 $db->insert('role_permissions', ['tenant_id' => (int)$r['tenant_id'], 'role_id' => (int)$r['id'], 'permission' => 'privacy.admin', 'scope' => 'tenant']);

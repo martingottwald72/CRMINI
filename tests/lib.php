@@ -182,6 +182,16 @@ final class Browser
         return $this->app->handle(new Request('POST', $path, [], $data), $this->session);
     }
 
+    /** Datei-Upload (Testumgebung: Markierung _test statt is_uploaded_file). */
+    public function upload(string $path, array $data, string $field, string $name, string $content): Response
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'up');
+        file_put_contents($tmp, $content);
+        $data['_csrf'] = $this->session->csrfToken();
+        $files = [$field => ['name' => $name, 'tmp_name' => $tmp, 'size' => strlen($content), 'error' => UPLOAD_ERR_OK, '_test' => true]];
+        return $this->app->handle(new Request('POST', $path, [], $data, '127.0.0.1', false, [], '', $files), $this->session);
+    }
+
     public function login(string $email, string $password = 'ein-langes-passwort'): Response
     {
         $this->get('/login');
