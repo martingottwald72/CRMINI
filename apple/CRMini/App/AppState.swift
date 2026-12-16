@@ -38,7 +38,40 @@ final class AppState {
         self.container = container
         self.repository = Repository(context: container.mainContext)
         restoreSession()
+        #if DEBUG
+        startUITestSessionIfRequested()
+        #endif
     }
+
+    #if DEBUG
+    /// Nur Entwicklungs-Builds: automatische Anmeldung für den Ende-zu-Ende-Test in der CI (App ↔ echter PHP-Server).
+    /// Steuerung über Umgebungsvariablen CRMINI_UITEST_SERVER/_EMAIL/_PASSWORD/_TENANT/_STATUS.
+    private func startUITestSessionIfRequested() {
+        let env = ProcessInfo.processInfo.environment
+        guard let server = env["CRMINI_UITEST_SERVER"], let email = env["CRMINI_UITEST_EMAIL"], let password = env["CRMINI_UITEST_PASSWORD"] else { return }
+        Task {
+            var result: [String: String] = [:]
+            do {
+                try await signIn(server: server, email: email, password: password, tenantSlug: env["CRMINI_UITEST_TENANT"])
+                // Offline-Änderung anlegen und übertragen (echter Push gegen die API)
+                let rec = repository.create("company", data: ["name": .string("App-Testfirma \(Int(Date().timeIntervalSince1970))"), "city": .string("Kiel")])
+                await syncNow()
+                result["created_synced"] = repository.record("company", rec.uuid)?.isLocalOnly == false ? "yes" : "no"
+            } catch {
+                result["error"] = error.localizedDescription
+            }
+            let all = (try? container.mainContext.fetch(FetchDescriptor<CRMRecord>())) ?? []
+            result["records"] = String(all.count)
+            result["resources"] = Set(all.map(\.resource)).sorted().joined(separator: ",")
+            result["pending"] = String(repository.pendingCount)
+            result["status"] = "\(status)"
+            result["stages"] = String(meta.allStages.count)
+            let path = env["CRMINI_UITEST_STATUS"].map { URL(fileURLWithPath: $0) }
+                ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("uitest-status.json")
+            try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]).write(to: path)
+        }
+    }
+    #endif
 
     // MARK: - Anmeldung
 
@@ -73,7 +106,11 @@ final class AppState {
         }
         let client = APIClient(baseURL: url)
         let r = try await client.login(email: email, password: password, tenant: tenantSlug, deviceName: Self.deviceName, platform: Self.platform)
-        try Keychain.set(r.token, account: url.absoluteString)
+        do {
+            try Keychain.set(r.token, account: url.absoluteString)
+        } catch {
+            // Schlüsselbund nicht verfügbar: Sitzung gilt nur bis zum Beenden der App (kein unsicherer Ersatzspeicher)
+        }
         if serverURL != url || tenant?.slug != r.tenant.slug {
             repository.wipe()   // anderer Server oder Mandant: lokale Daten nie vermischen
         }
