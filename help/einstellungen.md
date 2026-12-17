@@ -5,7 +5,7 @@ reihenfolge: 510
 zielgruppe: admin
 vorlagen: admin/settings
 ---
-Unter *Einstellungen* legt die Administration fest, wie CRMini in deinem Mandanten arbeitet: Bereiche und E-Mail-Eingang, Service-Level, Textbausteine, Lead-Scoring, Vertriebsziele, Angebotsdokumente und Mail-Messung. Welche Abschnitte du siehst, hängt von deinen Rechten ab (`tenant.admin`, `service.admin`, `marketing.admin`).
+Unter *Einstellungen* legt die Administration fest, wie CRMini in deinem Mandanten arbeitet: Bereiche und E-Mail-Eingang, Service-Level, Textbausteine, Lead-Scoring, Vertriebsziele, Angebotsdokumente, Farbset und Mail-Messung. Welche Abschnitte du siehst, hängt von deinen Rechten ab (`tenant.admin`, `service.admin`, `marketing.admin`).
 
 ## Bereiche (Anfragekategorien) {#bereiche}
 
@@ -52,6 +52,10 @@ Punkte aus Regeln plus Interaktion: Klick +5, Anmeldung +15, Webformular +15, Re
 - `doc_sender` **Absender** – Anschrift, Telefon, E-Mail oben im Angebot.
 - `quote_terms` **Bedingungen** – Zahlungsziel, Leistungszeitraum, Annahme.
 - `doc_footer` **Fußzeile** – Bankverbindung, USt-IdNr., Registergericht.
+
+## Farbset der Oberfläche {#farbset}
+
+- `color_set` **Farbset** – eines von 15 Farbsets für Seitenleiste, Buttons, Links und Hervorhebungen, z. B. *Hafenblau* (Standard), *Petrol*, *Leuchtturm* oder *Graphit*. Gilt sofort für alle Personen im Mandanten. Alle Sets erfüllen die Kontrastanforderungen. Details im Kapitel [Design und CSS-Style-Guide](/anleitung/design-css#farbsets).
 
 ## Allgemein & E-Mail-Eingang {#allgemein}
 
