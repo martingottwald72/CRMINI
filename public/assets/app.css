@@ -513,3 +513,6 @@ main.plain .brand-logo img { max-height: 72px; padding: 0; }
 .rte-file-list:empty { display: none; }
 .mail-files { margin: var(--sp-1) 0 0; }
 .timeline .body.rich, .thread .rich { white-space: normal; }
+.rich ul { list-style: disc; } .rich ol { list-style: decimal; }
+.timeline .rich li, .thread .rich li { display: list-item; padding: 0; border: 0; border-radius: 0; background: none; margin: 0 0 2px; }
+.rte-area:focus-visible { box-shadow: none; }

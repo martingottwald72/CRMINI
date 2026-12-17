@@ -40,6 +40,7 @@ final class RichText
         libxml_use_internal_errors($prev);
         $body = $doc->getElementsByTagName('body')->item(0);
         $out = $body ? self::children($body, $images) : '';
+        $out = str_replace('<p></p>', '', $out);   // völlig leere Absätze (Browser erzeugen sie z. B. vor Listen)
         // leere Absätze am Ende entfernen
         return trim((string)preg_replace('#(<p>(<br>|\s|&nbsp;)*</p>\s*)+$#', '', $out));
     }
