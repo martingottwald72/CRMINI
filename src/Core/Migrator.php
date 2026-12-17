@@ -13,6 +13,16 @@ final class Migrator
     {
     }
 
+    /** @return string[] noch nicht ausgeführte Versionen */
+    public function pending(): array
+    {
+        $this->db->run('CREATE TABLE IF NOT EXISTS schema_migrations (version VARCHAR(100) NOT NULL PRIMARY KEY, applied_at DATETIME NOT NULL)');
+        $done = array_column($this->db->all('SELECT version FROM schema_migrations'), 'version');
+        $all = array_map(fn($f) => basename($f, '.php'), glob($this->dir . '/*.php') ?: []);
+        sort($all);
+        return array_values(array_diff($all, $done));
+    }
+
     /** @return string[] ausgeführte Versionen */
     public function migrate(): array
     {

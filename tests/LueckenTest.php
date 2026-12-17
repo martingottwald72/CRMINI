@@ -1077,4 +1077,44 @@ return [
         $br->login('chef@alpha.de');
         T::contains('Öffnungsrate', $br->get("/t/alpha/campaigns/$camp")->body, 'auf der Kampagnenseite');
     },
+    'Betriebsaufrufe (E-027): ohne Schlüssel abgeschaltet, Cron per Schlüssel, Migration mit Schlüssel + CSRF, HTTPS hinter Proxy' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        // Standard: kein Schlüssel → 404 (fail closed)
+        T::eq(404, $env->browser()->get('/_ops/tick?key=irgendwas')->status, 'ohne Schlüssel abgeschaltet');
+        T::eq(404, $env->browser()->get('/_ops/migrate')->status, 'Migrationsseite abgeschaltet');
+        $kurz = new App\Core\App(array_replace_recursive($env->cfg, ['ops' => ['key' => 'zu-kurz']]), $db);
+        T::eq(404, (new Browser($kurz))->get('/_ops/tick?key=zu-kurz')->status, 'zu kurzer Schlüssel gilt als abgeschaltet');
+        $key = str_repeat('Ab3_', 10);
+        $env->app = new App\Core\App(array_replace_recursive($env->cfg, ['ops' => ['key' => $key]]), $db);
+        $br = $env->browser();
+        T::eq(403, $br->get('/_ops/tick?key=falsch')->status, 'falscher Schlüssel');
+        T::eq(403, $br->get('/_ops/tick')->status, 'ohne Schlüssel');
+        $r = $br->get('/_ops/tick?key=' . $key);
+        T::eq(200, $r->status, 'Cron-Aufruf mit Schlüssel');
+        T::contains('"status":"ok"', $r->body, 'Ergebnis als JSON');
+        T::ok(is_file($env->cfg['storage'] . '/ops-heartbeat.txt'), 'Tick ist gelaufen');
+        // Migration: Formular, POST nur mit CSRF und Schlüssel
+        T::contains('Keine ausstehenden', $br->get('/_ops/migrate')->body, 'Schema aktuell');
+        T::eq(419, $br->post('/_ops/migrate', ['key' => $key], false)->status, 'ohne CSRF abgelehnt');
+        T::eq(403, $br->post('/_ops/migrate', ['key' => 'falsch'])->status, 'falscher Schlüssel abgelehnt');
+        $m = $br->post('/_ops/migrate', ['key' => $key]);
+        T::eq(200, $m->status, 'Migration ausgeführt');
+        T::contains('bereits aktuell', $m->body, 'nichts ausstehend');
+        // Wartungsmodus sperrt Betriebsaufrufe nicht
+        @mkdir($env->cfg['storage'] . '/ops', 0700, true);
+        touch($env->cfg['storage'] . '/ops/maintenance');
+        T::eq(503, $br->get('/login')->status, 'Wartung aktiv');
+        T::eq(200, $br->get('/_ops/tick?key=' . $key)->status, 'Cron läuft trotz Wartung');
+        unlink($env->cfg['storage'] . '/ops/maintenance');
+        // HTTPS-Erkennung hinter TLS-Proxy
+        $save = $_SERVER;
+        $_SERVER = ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/health', 'HTTP_X_FORWARDED_PROTO' => 'https'];
+        T::ok(App\Core\Request::fromGlobals()->https, 'X-Forwarded-Proto https');
+        $_SERVER = ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/health', 'SERVER_PORT' => '443'];
+        T::ok(App\Core\Request::fromGlobals()->https, 'Port 443');
+        $_SERVER = ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/health', 'SERVER_PORT' => '80'];
+        T::ok(!App\Core\Request::fromGlobals()->https, 'Port 80 ohne Header');
+        $_SERVER = $save;
+    },
 ];
