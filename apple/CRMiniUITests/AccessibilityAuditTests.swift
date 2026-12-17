@@ -135,6 +135,11 @@ final class AccessibilityAuditTests: XCTestCase {
 
     /// Eintrag der Seitenleiste: über die Kennung, sonst (iOS-Listenzellen geben die Kennung nicht immer weiter) über den Titel in einer Zelle.
     private func sidebar(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        #if os(iOS)
+        // Die Kennung landet auf dem Symbol der Zeile – getippt wird die ganze Zelle
+        let row = app.cells.containing(.any, identifier: "sidebar.\(id)").firstMatch
+        if row.exists { return row }
+        #endif
         let byId = app.descendants(matching: .any)["sidebar.\(id)"].firstMatch
         if byId.exists { return byId }
         guard let title = Self.titles[id] else { return byId }
