@@ -10,28 +10,28 @@ struct SettingsView: View {
         Form {
             if app.isSignedIn {
                 Section("Konto") {
-                    LabeledContent("Name", value: app.user?.name ?? "–")
-                    LabeledContent("E-Mail", value: app.user?.email ?? "–")
-                    LabeledContent("Mandant", value: app.tenant.map { $0.isDemo ? "\($0.name) (Testmandant)" : $0.name } ?? "–")
-                    LabeledContent("Server", value: app.serverURL?.host ?? "–")
+                    InfoRow("Name", app.user?.name ?? "–")
+                    InfoRow("E-Mail", app.user?.email ?? "–")
+                    InfoRow("Mandant", app.tenant.map { $0.isDemo ? "\($0.name) (Testmandant)" : $0.name } ?? "–")
+                    InfoRow("Server", app.serverURL?.host ?? "–")
                 }
                 Section("Abgleich") {
-                    LabeledContent("Zuletzt", value: app.lastSync?.formatted(date: .abbreviated, time: .shortened) ?? "noch nie")
-                    LabeledContent("Ausstehend") { Text("^[\(app.repository.pendingCount) Änderung](inflect: true)") }
+                    InfoRow("Zuletzt", app.lastSync?.formatted(date: .abbreviated, time: .shortened) ?? "noch nie")
+                    InfoRow("Ausstehend") { Text("^[\(app.repository.pendingCount) Änderung](inflect: true)") }
                     if let r = app.lastReport {
-                        LabeledContent("Letzter Lauf", value: "\(r.pushed) gesendet · \(r.pulled) empfangen · \(r.conflicts) Konflikte")
+                        InfoRow("Letzter Lauf", "\(r.pushed) gesendet · \(r.pulled) empfangen · \(r.conflicts) Konflikte")
                     }
                     Button("Jetzt synchronisieren") { Task { await app.syncNow() } }
                 }
                 if let warning = app.keychainWarning {
                     Section {
-                        Label(warning, systemImage: "key.slash").foregroundStyle(.secondary)
+                        Label(warning, systemImage: "key.slash").foregroundStyle(Color.subdued)
                     }
                 }
                 Section {
                     Button("Abmelden", role: .destructive) { confirmSignOut = true }
-                } footer: {
                     Text("Beim Abmelden werden die lokalen Daten dieses Geräts gelöscht und der Gerätezugang auf dem Server widerrufen.")
+                        .font(.footnote).foregroundStyle(Color.subdued)
                 }
             } else {
                 Text("Nicht angemeldet.")

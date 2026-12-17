@@ -95,6 +95,7 @@ final class AccessibilityAuditTests: XCTestCase {
     // MARK: - Hilfen
 
     private func audit(_ app: XCUIApplication, screen: String, skipDisabled: Bool = false) {
+        sleep(2)   // Übergänge abwarten – während einer Animation misst das Audit falsche Kontraste
         #if os(macOS)
         app.activate()   // inaktive Fenster stellt macOS absichtlich abgeblendet dar – geprüft wird das aktive Fenster
         sleep(1)

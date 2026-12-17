@@ -131,7 +131,7 @@ struct ReportsView: View {
     }
 
     private func row(_ label: String, _ value: String) -> some View {
-        LabeledContent(label, value: value)
+        InfoRow(label, value)
     }
 
     private func pct(_ v: JSONValue?) -> String {

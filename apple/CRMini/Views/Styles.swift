@@ -5,3 +5,28 @@ extension Color {
     /// Ersetzt `.secondary` dort, wo Apples Barrierefreiheits-Audit „Kontrast knapp verfehlt“ meldet.
     static let subdued = Color.primary.opacity(0.78)
 }
+
+/// Bezeichnung über Wert statt nebeneinander: bricht bei großer Schrift sauber um (Dynamic Type, nichts abgeschnitten).
+struct InfoRow<Value: View>: View {
+    let label: String
+    let value: Value
+
+    init(_ label: String, @ViewBuilder value: () -> Value) {
+        self.label = label
+        self.value = value()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.subheadline).foregroundStyle(Color.subdued)
+            value.fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension InfoRow where Value == Text {
+    init(_ label: String, _ value: String) {
+        self.init(label) { Text(value) }
+    }
+}

@@ -125,7 +125,11 @@ struct MainView: View {
                 RecordDetailView(resource: parts.0, uuid: parts.1)
                     .id(selection)
             } else {
-                ContentUnavailableView("Kein Eintrag ausgewählt", systemImage: "sidebar.right", description: Text("Wählen Sie links einen Eintrag."))
+                ContentUnavailableView {
+                    Label("Kein Eintrag ausgewählt", systemImage: "sidebar.right")
+                } description: {
+                    Text("Wählen Sie links einen Eintrag.").foregroundStyle(Color.subdued)
+                }
             }
         }
         .onChange(of: section) { _, _ in selection = nil }

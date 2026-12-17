@@ -45,7 +45,7 @@ struct RecordDetailView: View {
             Section(schema.singular) {
                 ForEach(schema.fields) { f in
                     if let text = display(rec, f), !text.isEmpty {
-                        LabeledContent(f.label) {
+                        InfoRow(f.label) {
                             fieldValue(f, text: text, rec: rec)
                         }
                     }
@@ -343,11 +343,11 @@ struct CampaignStatsSection: View {
     var body: some View {
         Section("Erfolg") {
             if let s = stats {
-                LabeledContent("Teilnehmer", value: "\(s["members"]?.intValue ?? 0)")
-                LabeledContent("Reaktionsquote", value: pct(s["response_rate"]))
-                LabeledContent("Leads / Chancen", value: "\(s["leads"]?.intValue ?? 0) / \(s["opportunities"]?.intValue ?? 0)")
-                LabeledContent("Gewonnener Umsatz", value: Fmt.money(s["won_cents"]?.intValue))
-                LabeledContent("ROI", value: pct(s["roi"]))
+                InfoRow("Teilnehmer", "\(s["members"]?.intValue ?? 0)")
+                InfoRow("Reaktionsquote", pct(s["response_rate"]))
+                InfoRow("Leads / Chancen", "\(s["leads"]?.intValue ?? 0) / \(s["opportunities"]?.intValue ?? 0)")
+                InfoRow("Gewonnener Umsatz", Fmt.money(s["won_cents"]?.intValue))
+                InfoRow("ROI", pct(s["roi"]))
                 let steps = s["steps"]?.arrayValue ?? []
                 if !steps.isEmpty {
                     DisclosureGroup("Ablauf (\(steps.count) Schritte)") {
