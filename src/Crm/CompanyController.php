@@ -132,7 +132,28 @@ final class CompanyController
             'city' => Support::str($c, 'city'), 'notes' => Support::str($c, 'notes', 5000),
             'customer_status' => in_array($c->req->input('customer_status'), \App\Sync\Registry::ENUMS['company.customer_status'], true) ? $c->req->input('customer_status') : 'prospect',
             'employees' => $c->req->input('employees') === '' ? null : max(0, (int)$c->req->input('employees')),
-            'parent_company_id' => $this->parentInput($c)];
+            'parent_company_id' => $this->parentInput($c)] + $this->billingInput($c);
+    }
+
+    /** Rechnungsanschrift und E-Rechnung (E-039). Fehlen die Felder im Formular (z. B. Schnellanlage), bleiben sie unverändert. */
+    private function billingInput(Ctx $c): array
+    {
+        if (!isset($c->req->post['street'])) {
+            return [];
+        }
+        $country = strtoupper($c->req->input('country_code') ?: 'DE');
+        if (!preg_match('/^[A-Z]{2}$/', $country)) {
+            throw new \App\Core\HttpException(422, 'Land bitte als zweistelligen Code angeben, z. B. DE.');
+        }
+        $vat = strtoupper(str_replace(' ', '', $c->req->input('vat_id')));
+        if ($vat !== '' && !preg_match('/^[A-Z]{2}[A-Z0-9]{2,13}$/', $vat)) {
+            throw new \App\Core\HttpException(422, 'Die USt-IdNr. ist ungültig, z. B. DE123456789.');
+        }
+        $format = $c->req->input('einvoice_format');
+        return ['street' => Support::str($c, 'street'), 'postal_code' => Support::str($c, 'postal_code', 20), 'country_code' => $country,
+            'vat_id' => $vat ?: null, 'invoice_email' => Support::optionalEmail($c->req->input('invoice_email')),
+            'einvoice_format' => isset(\App\Billing\Invoices::FORMATS[$format]) ? $format : null,
+            'buyer_reference' => Support::str($c, 'buyer_reference', 100)];
     }
 
     /** Mögliche Muttergesellschaften im Sichtbereich (ohne sich selbst und eigene Töchter). */

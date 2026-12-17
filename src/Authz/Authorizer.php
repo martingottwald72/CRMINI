@@ -141,7 +141,7 @@ final class Authorizer
             'company' => 'companies', 'contact' => 'contacts', 'lead' => 'leads',
             'opportunity' => 'opportunities', 'activity' => 'activities',
             'quote' => 'quotes', 'order' => 'orders', 'project' => 'projects',
-            'campaign' => 'campaigns', 'case' => 'cases', 'contract' => 'contracts', 'product' => 'products', 'kb' => 'kb_articles',
+            'campaign' => 'campaigns', 'case' => 'cases', 'contract' => 'contracts', 'product' => 'products', 'kb' => 'kb_articles', 'invoice' => 'invoices',
             default => throw new \InvalidArgumentException('Unbekannte Ressource'),
         };
     }

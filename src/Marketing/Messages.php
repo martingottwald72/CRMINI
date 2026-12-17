@@ -75,7 +75,7 @@ final class Messages
             'case_id' => $m['case_id'] ?? null, 'contact_id' => $m['contact_id'] ?? null, 'lead_id' => $m['lead_id'] ?? null,
             'to_email' => mb_substr($email, 0, 190), 'subject' => mb_substr((string)$m['subject'], 0, 190), 'body' => $body,
             'links' => $links ? json_encode($links) : null, 'is_marketing' => (int)$marketing, 'status' => $reason ? 'suppressed' : 'queued', 'reason' => $reason,
-            'variant' => $m['variant'] ?? null, 'step_position' => $m['step_position'] ?? null,
+            'variant' => $m['variant'] ?? null, 'step_position' => $m['step_position'] ?? null, 'invoice_id' => $m['invoice_id'] ?? null,
             'track_open' => (int)!empty($trackOpen), 'token' => $token, 'created_at' => utc_now(),
         ]);
         return $reason ? 'unterdrückt: ' . $reason : 'in Warteschlange';
@@ -113,7 +113,25 @@ final class Messages
             }
             $body = str_replace('{{base}}', rtrim($baseUrl, '/'), $m['body']);
             try {
-                $res = $mailer->send($m['to_email'], $m['subject'], $body, (int)$m['track_open'] === 1 ? self::html($body, rtrim($baseUrl, '/') . '/o/' . $m['token'] . '.gif') : null);
+                // Rechnungsversand (E-039): Anhang aus der festgeschriebenen Rechnung (Prüfsumme geprüft) als temporäre Datei
+                $tmp = [];
+                if ($m['invoice_id']) {
+                    foreach (\App\Billing\Invoices::attachments($db, (int)$m['tenant_id'], (int)$m['invoice_id']) as $f) {
+                        $path = (string)tempnam(sys_get_temp_dir(), 'inv');
+                        file_put_contents($path, $f['data']);
+                        $tmp[] = [$f['name'], $f['mime'], $path];
+                    }
+                    if (!$tmp) {
+                        throw new \RuntimeException('Rechnung nicht gefunden');
+                    }
+                }
+                try {
+                    $res = $mailer->send($m['to_email'], $m['subject'], $body, (int)$m['track_open'] === 1 ? self::html($body, rtrim($baseUrl, '/') . '/o/' . $m['token'] . '.gif') : null, $tmp ? ['attachments' => $tmp] : []);
+                } finally {
+                    foreach ($tmp as $t) {
+                        @unlink($t[2]);
+                    }
+                }
                 if (!$res['accepted']) {
                     throw new \RuntimeException($res['info']);
                 }

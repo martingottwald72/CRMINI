@@ -24,6 +24,25 @@ final class Settings
         'color_set' => 'hafenblau',       // Farbset der Oberfläche (E-029)
         'care_days' => '90',              // Kundenpflege: Hinweis, wenn so viele Tage kein Kontakt
         'logo' => '',                     // eigenes Logo oben links: Schlüssel unter storage/logos (E-033)
+        // Rechnungssteller (E-039): strukturierte Angaben für Rechnungen und E-Rechnung (ZUGFeRD/XRechnung)
+        'inv_name' => '',                 // Firmenname laut Register (leer = Mandantenname)
+        'inv_street' => '',
+        'inv_postcode' => '',
+        'inv_city' => '',
+        'inv_country' => 'DE',
+        'inv_vat_id' => '',               // USt-IdNr.
+        'inv_tax_number' => '',           // Steuernummer (wenn keine USt-IdNr.)
+        'inv_contact' => '',              // Ansprechperson für Rechnungsfragen
+        'inv_phone' => '',
+        'inv_email' => '',                // Rechnungs-Mailadresse des Absenders (auch elektronische Adresse BT-34)
+        'inv_iban' => '',
+        'inv_bic' => '',
+        'inv_bank' => '',
+        'inv_due_days' => '14',           // Zahlungsziel in Tagen
+        'inv_format' => 'zugferd',        // Standardformat für Kunden ohne eigene Einstellung: zugferd | xrechnung
+        'inv_exempt_reason' => '',        // Begründung bei 0 % USt, z. B. „Steuerfrei nach § 4 Nr. 21 UStG“ oder Kleinunternehmer
+        'inv_footer' => '',               // Fußzeile der Rechnung (Registergericht, Geschäftsführung)
+        'inv_mail_text' => '',            // Begleittext der Rechnungsmail
     ];
 
     public static function get(Db $db, int $tid, string $name): string

@@ -7,7 +7,7 @@ namespace App\Authz;
 final class Permissions
 {
     public const RESOURCES = ['company', 'contact', 'lead', 'opportunity', 'activity', 'quote', 'order', 'project',
-        'campaign', 'case', 'contract', 'product', 'kb'];
+        'campaign', 'case', 'contract', 'product', 'kb', 'invoice'];
     public const ACTIONS = ['read', 'create', 'update', 'assign', 'merge', 'delete', 'export'];
     public const ADMIN = ['users.admin', 'tenant.admin', 'marketing.admin', 'marketing.send', 'import.run', 'service.admin', 'workflow.admin', 'reports.read', 'privacy.admin'];
     public const SCOPES = ['own' => 1, 'team' => 2, 'tenant' => 3];
@@ -17,6 +17,7 @@ final class Permissions
         'opportunity' => 'Verkaufschancen', 'activity' => 'Aktivitäten',
         'quote' => 'Angebote', 'order' => 'Aufträge', 'project' => 'Beratungsprojekte',
         'campaign' => 'Kampagnen', 'case' => 'Tickets', 'contract' => 'Verträge', 'product' => 'Produkte', 'kb' => 'Wissensartikel',
+        'invoice' => 'Rechnungen',
     ];
 
     public const ADMIN_LABELS = [
@@ -65,6 +66,9 @@ final class Permissions
             return $out;
         };
         $all = array_fill_keys(self::ADMIN, 'tenant');
+        // Rechnungen (E-039): Beratung/Vertrieb sieht Rechnungen im Team, erstellt und storniert sie aber nicht
+        $consultant = $crm(['read' => 'team', 'create' => 'tenant', 'update' => 'own', 'assign' => 'own']);
+        unset($consultant['invoice.create'], $consultant['invoice.update'], $consultant['invoice.assign']);
         return [
             'admin' => ['Mandantenadministration', $crm([
                 'read' => 'tenant', 'create' => 'tenant', 'update' => 'tenant', 'assign' => 'tenant',
@@ -75,9 +79,7 @@ final class Permissions
                 'read' => 'team', 'create' => 'tenant', 'update' => 'team', 'assign' => 'team',
                 'merge' => 'team', 'delete' => 'own', 'export' => 'team',
             ])],
-            'consultant' => ['Beratung/Vertrieb', ['product.read' => 'tenant', 'kb.read' => 'tenant', 'reports.read' => 'tenant'] + $crm([
-                'read' => 'team', 'create' => 'tenant', 'update' => 'own', 'assign' => 'own',
-            ])],
+            'consultant' => ['Beratung/Vertrieb', ['product.read' => 'tenant', 'kb.read' => 'tenant', 'reports.read' => 'tenant'] + $consultant],
             'marketing' => ['Marketing', $only(['campaign', 'contact', 'lead', 'company'], [
                 'read' => 'tenant', 'create' => 'tenant', 'update' => 'tenant', 'assign' => 'tenant', 'merge' => 'tenant', 'export' => 'tenant',
             ]) + $only(['opportunity', 'product', 'kb', 'activity'], ['read' => 'tenant']) + ['activity.create' => 'tenant', 'activity.update' => 'own',

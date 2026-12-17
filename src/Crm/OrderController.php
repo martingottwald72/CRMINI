@@ -42,7 +42,21 @@ final class OrderController
             'quote' => $o['quote_id'] ? $db->one('SELECT q.id, q.number, v.version_no FROM quotes q LEFT JOIN quote_versions v ON v.tenant_id = q.tenant_id AND v.id = ? WHERE q.tenant_id = ? AND q.id = ?', [$o['quote_version_id'], $c->tenantId(), $o['quote_id']]) : null,
             'company' => $o['company_id'] ? $db->value("SELECT x.name FROM companies x WHERE $wco AND x.id = ?", [...$pco, $o['company_id']]) : null,
             'canEdit' => $c->authz()->can('order', 'update', $o),
-        ]);
+        ] + self::invoiceData($c, $o));
+    }
+
+    /** Rechnungen zum Auftrag im Sichtbereich (E-039); null = kein Leserecht für Rechnungen. */
+    private static function invoiceData(Ctx $c, array $o): array
+    {
+        if (!$c->authz()->scope('invoice', 'read')) {
+            return ['invoices' => null, 'invoicedNet' => 0, 'canInvoice' => false];
+        }
+        [$w, $p] = $c->authz()->scopeSql('invoice', 'read', 'x');
+        return [
+            'invoices' => $c->db()->all("SELECT x.id, x.number, x.type_code, x.status, x.due_date, x.gross_cents, x.currency FROM invoices x WHERE $w AND x.order_id = ? ORDER BY x.id", [...$p, $o['id']]),
+            'invoicedNet' => \App\Billing\Invoices::invoicedNet($c->db(), $c->tenantId(), (int)$o['id']),
+            'canInvoice' => $c->authz()->has('invoice.create'),
+        ];
     }
 
     /** Auftrag + Projekt aus gewonnener Chance. Wiederholung öffnet den vorhandenen Auftrag. */

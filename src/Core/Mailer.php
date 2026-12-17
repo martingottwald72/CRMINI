@@ -18,7 +18,8 @@ final class Mailer
     }
 
     /** @return array{accepted:bool, info:string} — "accepted" heißt: vom Server angenommen, nicht zugestellt. */
-    public function send(string $to, string $subject, string $text, ?string $html = null): array
+    /** @param array $opts attachments: [[name, mime, path], …] (z. B. Rechnungen, E-039) */
+    public function send(string $to, string $subject, string $text, ?string $html = null, array $opts = []): array
     {
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
             return ['accepted' => false, 'info' => 'ungültige Adresse'];
@@ -27,14 +28,14 @@ final class Mailer
             return ['accepted' => false, 'info' => 'reservierte Beispieladresse – Versand unterbunden'];
         }
         $mail = $this->cfg['mail'];
-        $msg = $this->build($mail['from'], $mail['from_name'], $to, $subject, $text, $html);
+        $msg = $this->build($mail['from'], $mail['from_name'], $to, $subject, $text, $html, $opts);
         return match ($mail['transport']) {
             'smtp' => $this->smtp($mail['smtp'], $mail['from'], $to, $msg),
             default => $this->log($to, $msg),
         };
     }
 
-    private function build(string $from, string $fromName, string $to, string $subject, string $text, ?string $html = null): string
+    private function build(string $from, string $fromName, string $to, string $subject, string $text, ?string $html = null, array $opts = []): string
     {
         $enc = static fn(string $s) => '=?UTF-8?B?' . base64_encode($s) . '?=';
         $host = substr(strrchr($from, '@') ?: '@localhost', 1);
@@ -48,6 +49,20 @@ final class Mailer
             'Auto-Submitted: auto-generated',
         ];
         $b64 = static fn(string $s) => chunk_split(base64_encode($s), 76, "\r\n");
+        $files = array_values(array_filter($opts['attachments'] ?? [], fn($a) => is_file((string)($a[2] ?? ''))));
+        if ($files) {
+            // Text mit Anhängen (multipart/mixed)
+            $mixed = 'crmini-mix-' . bin2hex(random_bytes(12));
+            $headers[] = "Content-Type: multipart/mixed; boundary=\"$mixed\"";
+            $out = implode("\r\n", $headers) . "\r\n\r\n--$mixed\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($text);
+            foreach ($files as [$name, $mime, $path]) {
+                $safe = preg_replace('/[^A-Za-z0-9._-]+/', '_', (string)$name);
+                $mime = preg_match('#^[a-z]+/[a-z0-9.+-]+$#', (string)$mime) ? $mime : 'application/octet-stream';
+                $out .= "--$mixed\r\nContent-Type: $mime; name=\"$safe\"\r\nContent-Transfer-Encoding: base64\r\n"
+                    . "Content-Disposition: attachment; filename=\"$safe\"\r\n\r\n" . $b64((string)file_get_contents($path));
+            }
+            return $out . "--$mixed--\r\n";
+        }
         if ($html === null) {
             array_push($headers, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64');
             return implode("\r\n", $headers) . "\r\n\r\n" . $b64($text);

@@ -22,6 +22,16 @@ Unternehmen bündeln Kontakte, Verkaufschancen, Aufträge, Verträge und Tickets
 - `website` **Website** – mit oder ohne https://.
 - `notes` **Notizen** – Hintergrund zum Kunden.
 
+## Rechnungsanschrift und E-Rechnung {#rechnung}
+
+- `street` **Straße und Hausnummer** – Rechnungsanschrift; mit PLZ und Ort Pflicht für jede Rechnung.
+- `postal_code` **PLZ**
+- `country_code` **Land** – zweistellig, z. B. DE, AT, CH.
+- `vat_id` **USt-IdNr.** des Kunden – erscheint auf der Rechnung; bei Kunden im EU-Ausland mit USt-IdNr. werden 0-%-Positionen als Reverse Charge ausgewiesen.
+- `einvoice_format` **Rechnungsformat** – *ZUGFeRD* (PDF mit Rechnungsdaten) oder *XRechnung* (XML); leer: Standard aus *Einstellungen → Rechnungen*.
+- `invoice_email` **E-Mail für Rechnungen** – Rechnungen gehen an diese Adresse, sonst an die Kontaktperson des Auftrags.
+- `buyer_reference` **Käuferreferenz / Leitweg-ID** – bei öffentlichen Auftraggebern Pflicht (XRechnung). Leer: Bestellnummer bzw. Auftragsnummer. Siehe [Rechnungen](/anleitung/rechnungen).
+
 ## Unternehmensseite {#detail}
 
 - **Geschäft mit diesem Kunden** – gewonnene Chancen, Aufträge, laufende Verträge (MRR) und Umsatz bisher, ohne Doppelzählung.

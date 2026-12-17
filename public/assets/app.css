@@ -445,6 +445,7 @@ body { background: var(--page-bg); }
 /* Farbset-Auswahl in den Einstellungen */
 .theme-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); border: 0; padding: 0; margin: 0 0 var(--sp-4); }
 .theme-picker legend { font-weight: 600; margin-bottom: var(--sp-2); }
+fieldset.group legend { font-weight: 600; margin: var(--sp-3) 0 var(--sp-2); }
 .theme-option { position: relative; display: block; border: 2px solid var(--border); border-radius: var(--radius-md); padding: var(--sp-2); cursor: pointer; background: var(--surface); }
 .theme-option input { position: absolute; opacity: 0; }
 .theme-option:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }

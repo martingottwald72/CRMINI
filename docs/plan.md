@@ -8,6 +8,7 @@
 | 4 Ausbau | Angebote, Aufträge, Projekte, Kundenpflege | ✅ 30.11.2026 (PR #1); offen: freie Felder, Mandanten-CSS, Dateien |
 | V Vollausbau (`crm-vollausbau`) | Kampagnen inkl. Ablauf-Designer, Zielgruppen, Import, Webformulare (Double-Opt-In), Einwilligungen, Scoring; Produkte, Verträge, Verlängerungen, Ziele; Tickets, SLA, E-Mail-Eingang, Wissensdatenbank, CSAT/NPS; Workflow-Engine + Editor; Auswertungen + CSV; JSON-API + Synchronisation; native Apple-App (macOS/iOS/iPadOS) | ✅ 16.12.2026 – Tests grün auf SQLite **und MariaDB 10.11**; Nachweis: `docs/fragenkatalog.md` |
 | A Agenten-API | Agenten-Schlüssel, Leads/Unternehmen/Kontakte, Notizen/Aufgaben, OpenAPI (E-030, `docs/synchronisation.md`) | ✅ 17.12.2026 lokal (SQLite) |
+| R Rechnungen | Rechnung aus Auftrag, ZUGFeRD/XRechnung, Festschreiben (GoBD), Storno, Versand, Zahlungsstatus (E-039) | ✅ 18.12.2026 lokal (SQLite), E-Rechnungen mit Mustang/veraPDF geprüft |
 | 5 Abnahme & Betrieb | ~~MariaDB-Testlauf~~ (✅ lokal + CI), Trigger-Recht im KAS prüfen, Cronjob `tick`, MFA, Ops-Endpunkte, `release:deploy`, Backups, App-Signierung (Apple-Entwicklerkonto), erstes freigegebenes Deployment | ⏳ |
 
 ## Nächste Schritte nach dem Vollausbau
@@ -40,7 +41,7 @@
 
 - Erste Version läuft ohne externe Dienste; Mails lokal als Datei.
 - Mandantenanlage nur durch Betreiber; Self-Service-Onboarding und öffentliche Produktseite sind getrennte spätere Ausbaustufe.
-- Buchhaltung/Zahlung außerhalb des Umfangs. Tarife sind als Feld vorbereitet, Limits werden später unabhängig von Rollen geprüft.
+- Rechnungen mit E-Rechnung (ZUGFeRD/XRechnung) und Zahlungsstatus im CRM (E-039); Buchhaltung (Mahnwesen, DATEV-Export) außerhalb des Umfangs. Tarife sind als Feld vorbereitet, Limits werden später unabhängig von Rollen geprüft.
 
 ## Ausbauoptionen (Schnittstellen)
 

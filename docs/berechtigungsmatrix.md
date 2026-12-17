@@ -26,6 +26,8 @@ Zusätzlich: `users.admin` (Konten, Einladungen, Rollen, Teams), `tenant.admin` 
 
 **Explizit freigegebene Datensätze** (`record_shares`): Lesen und – falls die Rolle `update` mit irgendeinem Scope hat – Ändern.
 
+Rechnungen (`invoice`, E-039): Admin alles, Teamleitung wie CRM-Ressourcen, Beratung/Vertrieb nur `read` (team), Lesen `read` (tenant), Service/Marketing nichts. Rechnung aus Auftrag braucht `invoice.create` und Lesezugriff auf den Auftrag; Festschreiben, Senden, Bezahlt, Storno über `invoice.update`; *Einstellungen → Rechnungen* nur `tenant.admin`. Festgeschriebene Rechnungen sind für niemanden änderbar oder löschbar.
+
 Sonderfälle: Auftrag anlegen braucht `order.create` **und** `project.create` sowie Lesezugriff auf die Chance. Folgechance braucht `opportunity.create` und Lesezugriff aufs Projekt. Meilensteine und Feedback laufen über `project.update`.
 
 ## Zusammenspiel

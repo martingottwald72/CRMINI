@@ -133,6 +133,17 @@ final class Logo
         ]);
     }
 
+    /** Rasterlogo des Mandanten als Bytes für Rechnungs-PDFs (E-039); SVG kann der PDF-Schreiber nicht einbetten → null. */
+    public static function bytes(array $cfg, Db $db, int $tenantId): ?string
+    {
+        $key = Settings::get($db, $tenantId, 'logo');
+        $file = rtrim($cfg['storage'], '/') . '/logos/' . $key;
+        if (!self::validKey($key) || str_ends_with($key, '.svg') || !is_file($file)) {
+            return null;
+        }
+        return (string)file_get_contents($file);
+    }
+
     private static function validKey(string $key): bool
     {
         return (bool)preg_match('/^[a-f0-9]{40}\.(svg|png|jpg|gif|webp)$/', $key);
