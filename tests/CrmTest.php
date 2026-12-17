@@ -169,6 +169,6 @@ return [
         }
         T::contains('Erfassen Sie Ihren ersten Lead', $br->get('/t/alpha/leads')->body, 'Leerzustand Leads');
         T::eq(404, $br->get('/t/alpha/gibtsnicht')->status, 'unbekannte Seite');
-        T::contains('<html lang="de">', $br->get('/t/alpha')->body, 'Sprache Deutsch');
+        T::contains('<html lang="de"', $br->get('/t/alpha')->body, 'Sprache Deutsch');
     },
 ];

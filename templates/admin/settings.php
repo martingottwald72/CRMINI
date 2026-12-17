@@ -82,6 +82,18 @@ Mit freundlichen Grüßen
     <div class="field"><label for="d-f">Fußzeile (Bankverbindung, USt-IdNr., Registergericht)</label><textarea id="d-f" name="doc_footer" rows="3" maxlength="1000"><?= e($settings['doc_footer']) ?></textarea></div>
     <button class="btn btn-sm" type="submit">Speichern</button></form>
 </section>
+<section class="card" id="design" aria-labelledby="h-design"><h2 id="h-design">Farbset der Oberfläche</h2>
+  <p class="muted small">Gilt für alle Personen in diesem Mandanten, im Browser. Alle Farbsets erfüllen die Kontrastanforderungen (WCAG 2.2 AA).</p>
+  <form method="post" action="<?= e($c->t('/settings')) ?>"><?= $c->csrf() ?><input type="hidden" name="section" value="design">
+  <fieldset class="theme-picker"><legend class="visually-hidden">Farbset wählen</legend>
+  <?php $cur = \App\Support\Themes::valid($settings['color_set'] ?? null); foreach (\App\Support\Themes::SETS as $k => [$label, $acc, $soft, $acc2, $side]): ?>
+    <label class="theme-option"><input type="radio" name="color_set" value="<?= e($k) ?>"<?= $cur === $k ? ' checked' : '' ?>>
+      <span class="theme-swatch" data-swatch="<?= e($k) ?>" aria-hidden="true"><span class="sw-side"></span><span class="sw-acc"></span><span class="sw-soft"></span><span class="sw-acc2"></span></span>
+      <span class="theme-name"><?= e($label) ?></span></label>
+  <?php endforeach ?>
+  </fieldset>
+  <button class="btn btn-sm btn-primary" type="submit">Farbset übernehmen</button></form>
+</section>
 <section class="card" id="general" aria-labelledby="h-g"><h2 id="h-g">Allgemein &amp; E-Mail-Eingang</h2>
   <form method="post" action="<?= e($c->t('/settings')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="section" value="general">
     <label class="check"><input type="checkbox" name="click_tracking" value="1"<?= $settings['click_tracking'] === '1' ? ' checked' : '' ?>> Klicks in Werbe-Mails zählen</label>

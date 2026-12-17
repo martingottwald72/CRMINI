@@ -7,7 +7,7 @@ $nav = static function (string $href, string $label, bool $exact = false) use ($
     return '<li><a href="' . e($href) . '"' . ($active ? ' aria-current="page"' : '') . '>' . e($label) . '</a></li>';
 };
 ?><!doctype html>
-<html lang="de">
+<html lang="de" data-theme="<?= e(\App\Support\Themes::valid($t ? \App\Support\Settings::get($c->db(), (int)$t['id'], 'color_set') : null)) ?>">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

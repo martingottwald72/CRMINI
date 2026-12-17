@@ -113,6 +113,10 @@ final class SettingsController
                     $db->run('DELETE FROM sales_targets WHERE tenant_id = ? AND period = ? AND ' . ($uid ? 'user_id = ?' : 'user_id IS NULL'), $uid ? [$tid, $period, $uid] : [$tid, $period]);
                     $db->insert('sales_targets', ['tenant_id' => $tid, 'user_id' => $uid, 'period' => $period, 'amount_cents' => $amount, 'created_at' => $now, 'updated_at' => $now]);
                     break;
+                case 'design':
+                    $c->authz()->require('tenant.admin');
+                    Settings::set($db, $tid, 'color_set', \App\Support\Themes::valid($c->req->input('color_set')));
+                    break;
                 case 'general':
                     $c->authz()->require('tenant.admin');
                     Settings::set($db, $tid, 'click_tracking', $c->req->input('click_tracking') === '1' ? '1' : '0');
