@@ -109,6 +109,7 @@ struct RecordListView: View {
             }
         }
         .searchable(text: $search, prompt: "\(schema.plural) durchsuchen")
+        .contentListStyle()
         .navigationTitle(schema.plural)
         .refreshable { await app.syncNow() }
         .toolbar {

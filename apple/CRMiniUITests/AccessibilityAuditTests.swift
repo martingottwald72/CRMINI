@@ -158,6 +158,17 @@ final class AccessibilityAuditTests: XCTestCase {
         var backs = 0
         while !sidebar(app, id).exists && backs < 3 { back(app); backs += 1 }
         #endif
+        // weiter unten liegende Einträge entstehen erst beim Scrollen (Liste lädt verzögert)
+        var scrolls = 0
+        while !sidebar(app, id).exists && scrolls < 5 {
+            let list = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.outlines.firstMatch
+            #if os(macOS)
+            list.scroll(byDeltaX: 0, deltaY: -200)
+            #else
+            list.swipeUp()
+            #endif
+            scrolls += 1
+        }
         let target = sidebar(app, id)
         guard target.waitForExistence(timeout: 5) else { return false }
         return tapScrolling(app, target)

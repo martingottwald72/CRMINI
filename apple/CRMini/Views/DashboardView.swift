@@ -9,6 +9,7 @@ struct DashboardView: View {
     @Environment(AppState.self) private var app
     @Query private var all: [CRMRecord]
     @ScaledMetric(relativeTo: .body) private var tileWidth: CGFloat = 150
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private func of(_ r: String) -> [CRMRecord] { all.filter { $0.resource == r } }
 
@@ -31,7 +32,8 @@ struct DashboardView: View {
 
         List(selection: $selection) {
             Section {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth), spacing: 12)], spacing: 12) {
+                // bei Barrierefreiheits-Schriftgrößen eine Spalte, damit lange Wörter nicht abgeschnitten werden
+                LazyVGrid(columns: typeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: tileWidth), spacing: 12)], spacing: 12) {
                     kpi("Heute fällig", "\(due.count)", "checklist", .resource("activity"))
                     kpi("Neue Leads", "\(newLeads.count)", "person.badge.plus", .resource("lead"))
                     kpi("Pipeline gewichtet", Fmt.money(weighted), "chart.line.uptrend.xyaxis", .pipeline)
@@ -71,6 +73,7 @@ struct DashboardView: View {
                 }
             }
         }
+        .contentListStyle()
         .headerProminence(.increased)   // Abschnittstitel in Primärfarbe und Textgröße (Kontrast, Dynamic Type)
         .navigationTitle("Übersicht")
         .refreshable { await app.syncNow() }

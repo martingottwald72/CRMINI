@@ -58,6 +58,7 @@ struct ConflictsView: View {
                 ContentUnavailableView("Keine Konflikte", systemImage: "checkmark.seal", description: Text("Alle Änderungen sind mit dem Server abgeglichen."))
             }
         }
+        .contentListStyle()
         .navigationTitle("Konflikte")
     }
 

@@ -6,6 +6,18 @@ extension Color {
     static let subdued = Color.primary.opacity(0.78)
 }
 
+extension View {
+    /// Inhaltslisten auf iPhone/iPad im Stil „insetGrouped“: die Seitenleisten-Darstellung, die SwiftUI in der
+    /// Inhaltsspalte sonst übernimmt, begrenzt die Schriftgröße (Dynamic Type) – auf dem Mac bleibt der Systemstil.
+    @ViewBuilder func contentListStyle() -> some View {
+        #if os(iOS)
+        self.listStyle(.insetGrouped)
+        #else
+        self
+        #endif
+    }
+}
+
 /// Bezeichnung über Wert statt nebeneinander: bricht bei großer Schrift sauber um (Dynamic Type, nichts abgeschnitten).
 struct InfoRow<Value: View>: View {
     let label: String
