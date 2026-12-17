@@ -120,6 +120,38 @@ jobs:
           echo "::notice::iPhone-App Status: $(cat "$C/Documents/uitest-status.json" 2>/dev/null || echo fehlt)"
           xcrun simctl spawn "$DEV" launchctl list | grep -q crmini && echo "::notice::iPhone-App läuft nach 30 s stabil"
           grep -q '"created_synced":"yes"' "$C/Documents/uitest-status.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: |
+            /tmp/iphone.png
+            /tmp/mac.png
+            /tmp/appicon.png
+            apple/a11y-*.log
+            /tmp/server.log
+
+  a11y:
+    # eigener Job auf Apple-Silicon: die Barrierefreiheits-Abfragen laufen auf den Intel-Simulatoren in Zeitüberschreitungen
+    name: Barrierefreiheit · iPhone, iPad, Mac
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode wählen
+        # App-Store-Uploads verlangen seit 28.04.2026 Xcode 26 / SDK 26 (developer.apple.com/news/upcoming-requirements)
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version && xcodebuild -version | grep -q "Xcode 26"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, mbstring
+          coverage: none
+      - name: PHP-Server mit Demo-Daten starten
+        run: |
+          php bin/console seed
+          CRMINI_PASSWORD='ci-ein-langes-passwort' php bin/console dev:member ci@example.com tom-kyle-demo admin
+          nohup php -S 127.0.0.1:8080 -t public public/index.php > /tmp/server.log 2>&1 &
+          sleep 2 && curl -sf http://127.0.0.1:8080/health
       - name: Barrierefreiheits-Audit (Apple performAccessibilityAudit) – iPhone, iPad, Mac
         working-directory: apple
         env:
@@ -150,6 +182,7 @@ jobs:
               -resultBundlePath "build/a11y-${NAME// /-}.xcresult" "${SIGN[@]}" > "a11y-${NAME// /-}.log" 2>&1
             code=$?
             echo "--- $NAME: xcodebuild test beendet mit $code"
+            awk '/A11Y-BAUM:/{f=1;n=0} f&&n<150{print;n++}' "a11y-${NAME// /-}.log"
             grep -E "A11Y(-OK)?:|Test Case .*(passed|failed|skipped)|error:|XCTAssert|Testing failed|\*\* TEST" "a11y-${NAME// /-}.log" | grep -v "^ *$" | head -120
             [ $code -ne 0 ] && tail -40 "a11y-${NAME// /-}.log"
             grep -E "A11Y(-OK)?:" "a11y-${NAME// /-}.log" | sort -u > /tmp/a11y.txt
@@ -168,10 +201,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots
-          path: |
-            /tmp/iphone.png
-            /tmp/mac.png
-            /tmp/appicon.png
-            apple/a11y-*.log
-            /tmp/server.log
+          name: a11y-logs
+          path: apple/a11y-*.log
