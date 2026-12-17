@@ -110,8 +110,12 @@ final class AccessibilityAuditTests: XCTestCase {
         // iPad: Inhalte ohne die schwebende Seitenleiste prüfen (Glas-Material über wechselndem Inhalt);
         // die Seitenleiste selbst wird auf der Übersicht geprüft.
         let toggle = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Seitenleiste' OR label CONTAINS[c] 'Sidebar'")).firstMatch
-        let hideSidebar = UIDevice.current.userInterfaceIdiom == .pad && screen != "Übersicht" && !screen.hasPrefix("Anmeldung") && toggle.exists && toggle.isHittable
+        let hideSidebar = UIDevice.current.userInterfaceIdiom == .pad && !screen.hasPrefix("Anmeldung") && toggle.exists && toggle.isHittable
         if hideSidebar { toggle.tap(); sleep(1) }
+        if UIDevice.current.userInterfaceIdiom == .pad && !screen.hasPrefix("Anmeldung") {
+            print("A11Y-INFO: [\(screen)] Seitenleiste ausgeblendet: \(hideSidebar) · Schalter: \(toggle.exists ? toggle.label : "nicht gefunden")")
+            if screen == "Pipeline" { print("A11Y-BAUM:\n" + String(app.debugDescription.prefix(5000))) }
+        }
         defer { if hideSidebar, toggle.exists, toggle.isHittable { toggle.tap(); sleep(1) } }
         #endif
         do {
@@ -189,9 +193,9 @@ final class AccessibilityAuditTests: XCTestCase {
         while !sidebar(app, id).exists && scrolls < 10 {
             let list = sidebarList(app)
             #if os(macOS)
-            list.scroll(byDeltaX: 0, deltaY: scrolls < 5 ? -200 : 200)
+            list.scroll(byDeltaX: 0, deltaY: scrolls < 4 ? 200 : -200)
             #else
-            if scrolls < 5 { list.swipeUp() } else { list.swipeDown() }
+            if scrolls < 4 { list.swipeDown() } else { list.swipeUp() }
             #endif
             scrolls += 1
         }

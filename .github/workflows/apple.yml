@@ -178,11 +178,13 @@ jobs:
               sleep 15
             fi
             [ "$NAME" = "macOS" ] && SIGN=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=)
-            xcodebuild test -project CRMini.xcodeproj -scheme CRMini -destination "$DEST" -derivedDataPath build/dd-ui \
+            xcodebuild test -project CRMini.xcodeproj -scheme CRMini -destination "$DEST" -derivedDataPath "build/dd-ui-${NAME// /-}" \
               -resultBundlePath "build/a11y-${NAME// /-}.xcresult" "${SIGN[@]}" > "a11y-${NAME// /-}.log" 2>&1
             code=$?
             echo "--- $NAME: xcodebuild test beendet mit $code"
             awk '/A11Y-BAUM:/{f=1;n=0} f&&n<150{print;n++}' "a11y-${NAME// /-}.log"
+            grep "A11Y-INFO:" "a11y-${NAME// /-}.log" | sort -u | head -20
+            grep -B3 -A12 "CompileAssetCatalog.*failed\|error: .*icon\|ictool\|actool.*error" "a11y-${NAME// /-}.log" | head -60
             grep -E "A11Y(-OK)?:|Test Case .*(passed|failed|skipped)|error:|XCTAssert|Testing failed|\*\* TEST" "a11y-${NAME// /-}.log" | grep -v "^ *$" | head -120
             [ $code -ne 0 ] && tail -40 "a11y-${NAME// /-}.log"
             grep -E "A11Y(-OK)?:" "a11y-${NAME// /-}.log" | sort -u > /tmp/a11y.txt
