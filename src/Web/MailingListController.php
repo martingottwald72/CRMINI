@@ -12,7 +12,7 @@ use App\Marketing\Newsletters;
 use App\Marketing\Segments;
 
 /**
- * Verteiler (Kontaktpool für Newsletter, E-035). Kontakte werden nur aus dem eigenen Sichtbereich aufgenommen und angezeigt;
+ * Verteiler (Kontaktpool für Newsletter, E-037). Kontakte werden nur aus dem eigenen Sichtbereich aufgenommen und angezeigt;
  * Kontakte außerhalb des Sichtbereichs zählen nur als Zahl.
  */
 final class MailingListController

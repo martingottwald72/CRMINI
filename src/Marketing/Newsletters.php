@@ -9,7 +9,7 @@ use App\Support\Attachments;
 use App\Support\Notifications;
 
 /**
- * Newsletter (E-035): Verteiler (Kontaktpool), Empfängerermittlung, geplanter Versand über „tick“, Abmeldung je Verteiler.
+ * Newsletter (E-037): Verteiler (Kontaktpool), Empfängerermittlung, geplanter Versand über „tick“, Abmeldung je Verteiler.
  * Versand immer über die Warteschlange (Messages::queue): Einwilligung, Sperrliste, Testmandant und Abmeldelink gelten unverändert.
  */
 final class Newsletters

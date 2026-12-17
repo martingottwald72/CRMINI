@@ -5,7 +5,7 @@ use App\Core\Mailer;
 use App\Marketing\NewsletterHtml;
 use App\Ops\Tick;
 
-/** Newsletter (E-035): Verteiler, Editor-HTML, Anhänge, Planung, Versand, Abmeldung, Isolation. */
+/** Newsletter (E-037): Verteiler, Editor-HTML, Anhänge, Planung, Versand, Abmeldung, Isolation. */
 
 function nl_setup(): array
 {

@@ -170,7 +170,7 @@ return static function (App $app): void {
     }
     $app->route('GET', "$t/forms/{id}/embed", [WebFormController::class, 'embed'], $mk);
     $app->route('GET', "$t/forms/{id}/embed/preview", [WebFormController::class, 'embedPreview'], $mk);
-    // Newsletter und Verteiler (E-035)
+    // Newsletter und Verteiler (E-037)
     $nl = \App\Web\NewsletterController::class;
     $ml = \App\Web\MailingListController::class;
     $send = ['perm' => 'marketing.send'];
@@ -241,7 +241,7 @@ return static function (App $app): void {
     $app->route('GET', '/o/{token}.gif', [PublicController::class, 'open'], $pub);
     $app->route('GET', '/u/{token}', [PublicController::class, 'unsubscribeShow'], $pub);
     $app->route('POST', '/u/{token}', [PublicController::class, 'unsubscribe'], $pub);
-    // Ein-Klick-Abmeldung aus dem Postfach (RFC 8058): der Mailanbieter sendet POST ohne Sitzung – Token ist der Nachweis (E-035)
+    // Ein-Klick-Abmeldung aus dem Postfach (RFC 8058): der Mailanbieter sendet POST ohne Sitzung – Token ist der Nachweis (E-037)
     $app->route('POST', '/u/{token}/1click', [PublicController::class, 'unsubscribeOneClick'], $pub + ['csrf' => false]);
     $app->route('GET', '/nl/bild/{key}', [PublicController::class, 'newsletterImage'], $pub);
     $app->route('GET', '/s/{token}', [PublicController::class, 'surveyShow'], $pub);

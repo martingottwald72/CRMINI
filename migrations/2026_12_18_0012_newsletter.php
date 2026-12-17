@@ -1,5 +1,5 @@
 <?php
-// E-035: Newsletter mit Verteilern (Kontaktpool), Abmeldung, Versandplanung, HTML-Editor und Anhängen.
+// E-037: Newsletter mit Verteilern (Kontaktpool), Abmeldung, Versandplanung, HTML-Editor und Anhängen.
 
 $newsletters = static fn(string $text): string => "CREATE TABLE newsletters (
         id {pk},

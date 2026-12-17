@@ -272,7 +272,7 @@ final class PublicController
         $this->limit($c, 'unsub');
         $token = (string)($c->params['token'] ?? '');
         if ($c->req->input('scope') === 'list') {
-            // Nur vom Verteiler dieses Newsletters abmelden (E-035)
+            // Nur vom Verteiler dieses Newsletters abmelden (E-037)
             $names = \App\Marketing\Newsletters::unsubscribeLists($c->db(), $token);
             if ($names !== null) {
                 return $this->page($c, 'public/unsubscribe', ['title' => 'Abgemeldet', 'done' => 'list', 'token' => '', 'lists' => $names]);

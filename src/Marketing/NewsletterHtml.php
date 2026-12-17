@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace App\Marketing;
 
 /**
- * HTML des Newsletter-Editors (E-035): Bereinigung über eine Allowlist, Textfassung, Platzhalter, E-Mail-Rahmen.
+ * HTML des Newsletter-Editors (E-037): Bereinigung über eine Allowlist, Textfassung, Platzhalter, E-Mail-Rahmen.
  * Die Ausgabe wird vollständig neu geschrieben (nie das Eingabe-HTML durchgereicht): nur erlaubte Elemente und Attribute,
  * alle Texte und Attributwerte escaped. Keine Skripte, Styles, Formulare, Ereignis-Attribute oder fremden Protokolle.
  */

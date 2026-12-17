@@ -13,7 +13,7 @@ use App\Marketing\Newsletters;
 use App\Support\Attachments;
 
 /**
- * Newsletter (E-035): Inhalt im HTML-Editor, Verteiler, Anhänge, Vorschau, Testversand, Versandplanung, Auswertung.
+ * Newsletter (E-037): Inhalt im HTML-Editor, Verteiler, Anhänge, Vorschau, Testversand, Versandplanung, Auswertung.
  * Bearbeiten: marketing.admin (Route). Testversand, Planen, Abbrechen: zusätzlich marketing.send.
  */
 final class NewsletterController
