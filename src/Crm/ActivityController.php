@@ -112,7 +112,7 @@ final class ActivityController
         $row = $c->authz()->find($kind, $c->id());
         $back = $c->t('/' . $kind . 's/' . $row['id']);
         $subject = trim($c->req->input('subject'));
-        // Editor (E-036): bereinigtes HTML + Textfassung; ohne JavaScript kommt reiner Text an
+        // Editor (E-038): bereinigtes HTML + Textfassung; ohne JavaScript kommt reiner Text an
         ['html' => $html, 'text' => $body] = \App\Support\RichText::fromInput($c->req->input('body'));
         if ($subject === '' || $body === '' || mb_strlen($subject) > 190 || mb_strlen($body) > 20000 || strlen($html) > 200000) {
             $c->flash('error', 'Bitte Betreff und Text angeben.');

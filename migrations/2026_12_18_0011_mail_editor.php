@@ -1,5 +1,5 @@
 <?php
-// E-036: Gemeinsamer Mail-Editor (formatierter Text) mit Dateianhängen für alle Stellen, an denen Mails geschrieben werden.
+// E-038: Gemeinsamer Mail-Editor (formatierter Text) mit Dateianhängen für alle Stellen, an denen Mails geschrieben werden.
 // HTML wird nur bereinigt gespeichert (App\Support\RichText); die Textfassung bleibt in "body" (Suche, Verlauf, Datenauskunft).
 // Anhänge liegen als normale Dateien am Datensatz (Tabelle attachments) und werden je Nachricht verknüpft.
 

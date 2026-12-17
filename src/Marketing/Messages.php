@@ -81,7 +81,7 @@ final class Messages
             'is_human' => (int)!empty($m['is_human']),
             'body_html' => $reason ? null : ($m['body_html'] ?? null),
         ]);
-        // Dateianhänge (E-036): nur Dateien desselben Mandanten; der Aufrufer hat die Sichtbarkeit am Datensatz geprüft
+        // Dateianhänge (E-038): nur Dateien desselben Mandanten; der Aufrufer hat die Sichtbarkeit am Datensatz geprüft
         foreach (array_unique(array_map('intval', $m['attachment_ids'] ?? [])) as $aid) {
             if ($aid > 0 && $db->value('SELECT 1 FROM attachments WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$tid, $aid])) {
                 $db->insert('outbound_attachments', ['tenant_id' => $tid, 'message_id' => $id, 'attachment_id' => $aid]);
@@ -129,7 +129,7 @@ final class Messages
                 $opts['attachments'] = self::files($db, $mailer, $m);
                 $pixel = rtrim($baseUrl, '/') . '/o/' . $m['token'] . '.gif';
                 if (($m['body_html'] ?? null) !== null && $m['body_html'] !== '') {
-                    // Editor-Inhalt (E-036): bereinigtes HTML; ein Ausschnitt bekommt den schlichten Mailrahmen
+                    // Editor-Inhalt (E-038): bereinigtes HTML; ein Ausschnitt bekommt den schlichten Mailrahmen
                     $html = str_replace('{{base}}', rtrim($baseUrl, '/'), (string)$m['body_html']);
                     $html = str_starts_with($html, '<!DOCTYPE') ? $html : \App\Support\RichText::simpleDocument($html);
                     if ((int)$m['track_open'] === 1) {

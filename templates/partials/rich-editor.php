@@ -1,6 +1,6 @@
 <?php
 /**
- * Gemeinsamer Mail-Editor (E-036): formatierter Text, optional mit Dateianhängen.
+ * Gemeinsamer Mail-Editor (E-038): formatierter Text, optional mit Dateianhängen.
  * Ohne JavaScript bleibt ein normales Textfeld; der Server setzt reinen Text dann in einfache Absätze um (RichText::fromInput).
  * Das umgebende Formular braucht enctype="multipart/form-data", wenn $attach gesetzt ist.
  *

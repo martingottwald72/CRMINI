@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace App\Support;
 
 /**
- * HTML des gemeinsamen Mail-Editors (E-036; Einzelmails, Ticketantworten, Angebotsversand, Newsletter):
+ * HTML des gemeinsamen Mail-Editors (E-038; Einzelmails, Ticketantworten, Angebotsversand, Newsletter):
  * Bereinigung über eine Allowlist, Textfassung, Platzhalter, E-Mail-Rahmen.
  * Die Ausgabe wird vollständig neu geschrieben (nie das Eingabe-HTML durchgereicht): nur erlaubte Elemente und Attribute,
  * alle Texte und Attributwerte escaped. Keine Skripte, Styles, Formulare, Ereignis-Attribute oder fremden Protokolle.

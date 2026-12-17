@@ -7,7 +7,7 @@ use App\Core\Ctx;
 use App\Core\HttpException;
 
 /**
- * Anhänge beim Schreiben einer Mail (E-036). Neue Dateien werden als Datei am Datensatz abgelegt (gleiche Prüfungen wie beim
+ * Anhänge beim Schreiben einer Mail (E-038). Neue Dateien werden als Datei am Datensatz abgelegt (gleiche Prüfungen wie beim
  * Hochladen: Typ, Signatur, Größe) – so bleibt nachvollziehbar, was versendet wurde. Vorhandene Dateien sind nur wählbar,
  * wenn sie zu genau diesem Datensatz gehören; den Datensatz hat der Aufrufer über den Authorizer geladen.
  */

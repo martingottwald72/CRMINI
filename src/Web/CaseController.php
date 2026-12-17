@@ -123,7 +123,7 @@ final class CaseController
                 $body = trim($body . "\n\n" . self::fillSnippet($c, $case, (string)$sn));
             }
         }
-        // Editor (E-036): bereinigtes HTML + Textfassung; ohne JavaScript kommt reiner Text an
+        // Editor (E-038): bereinigtes HTML + Textfassung; ohne JavaScript kommt reiner Text an
         ['html' => $html, 'text' => $body] = \App\Support\RichText::fromInput($body);
         if ($body === '') {
             return $this->show($c, 'Bitte einen Text eingeben.');
