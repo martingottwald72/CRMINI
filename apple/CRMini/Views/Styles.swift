@@ -1,9 +1,9 @@
 import SwiftUI
 
-extension Color {
-    /// Nachrangiger Text mit sicherem Kontrast (≥ 7:1 auf hellem und dunklem Grund, auch in kleinen Schriftgrößen).
-    /// Ersetzt `.secondary` dort, wo Apples Barrierefreiheits-Audit „Kontrast knapp verfehlt“ meldet.
-    static let subdued = Color.primary.opacity(0.78)
+extension ShapeStyle where Self == AnyShapeStyle {
+    /// Nachrangiger Text mit sicherem Kontrast (≥ 7:1 auf hellem und dunklem Grund). Abgeleitet von `.primary`, folgt damit
+    /// auch der Auswahlhervorhebung (weiß auf Akzentfarbe) – ersetzt `.secondary`, wo Apples Audit „Kontrast knapp“ meldet.
+    static var subdued: AnyShapeStyle { AnyShapeStyle(HierarchicalShapeStyle.primary.opacity(0.8)) }
 }
 
 extension View {
@@ -41,7 +41,7 @@ struct InfoRow<Value: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.subheadline).foregroundStyle(Color.subdued)
+            Text(label).font(.subheadline).foregroundStyle(.subdued)
             value.fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)

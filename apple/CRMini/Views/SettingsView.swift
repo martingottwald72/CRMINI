@@ -25,20 +25,20 @@ struct SettingsView: View {
                 }
                 if let warning = app.keychainWarning {
                     Section {
-                        Label(warning, systemImage: "key.slash").foregroundStyle(Color.subdued)
+                        Label(warning, systemImage: "key.slash").foregroundStyle(.subdued)
                     }
                 }
                 Section {
                     Button("Abmelden", role: .destructive) { confirmSignOut = true }
                     Text("Beim Abmelden werden die lokalen Daten dieses Geräts gelöscht und der Gerätezugang auf dem Server widerrufen.")
-                        .font(.footnote).foregroundStyle(Color.subdued)
+                        .font(.footnote).foregroundStyle(.subdued)
                 }
             } else {
                 Text("Nicht angemeldet.")
             }
             Section("Datenschutz") {
                 Text("CRMini speichert Daten nur auf diesem Gerät und auf dem Server Ihres Unternehmens. Es gibt kein Tracking und keine Weitergabe an Dritte.")
-                    .font(.footnote).foregroundStyle(Color.subdued)
+                    .font(.footnote).foregroundStyle(.subdued)
                 if let url = app.privacyURL {
                     Link(destination: url) { Label("Datenschutzerklärung", systemImage: "hand.raised") }
                 }

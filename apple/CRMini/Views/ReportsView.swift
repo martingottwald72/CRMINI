@@ -24,7 +24,7 @@ struct ReportsView: View {
                 ContentUnavailableView {
                     Label("Auswertung nicht verfügbar", systemImage: "wifi.slash")
                 } description: {
-                    Text(error).foregroundStyle(Color.subdued)
+                    Text(error).foregroundStyle(.subdued)
                 }
             } else if let d = data {
                 content(d)
@@ -123,7 +123,7 @@ struct ReportsView: View {
             }
             Section("Gefährdete Kunden") {
                 let risk = d["at_risk"]?.arrayValue ?? []
-                if risk.isEmpty { Text("Keine Auffälligkeiten.").foregroundStyle(Color.subdued) }
+                if risk.isEmpty { Text("Keine Auffälligkeiten.").foregroundStyle(.subdued) }
                 ForEach(risk, id: \.self) { r in Text(r["name"]?.stringValue ?? "") }
             }
             Section("Verlängerungen in 90 Tagen") {

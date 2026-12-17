@@ -144,7 +144,7 @@ struct MainView: View {
                 ContentUnavailableView {
                     Label("Kein Eintrag ausgewählt", systemImage: "sidebar.right")
                 } description: {
-                    Text("Wählen Sie links einen Eintrag.").foregroundStyle(Color.subdued)
+                    Text("Wählen Sie links einen Eintrag.").foregroundStyle(.subdued)
                 }
             }
         }

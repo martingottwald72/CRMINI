@@ -46,7 +46,7 @@ struct DashboardView: View {
             }
             Section("Meine Aufgaben") {
                 if tasks.isEmpty {
-                    Text("Keine offenen Aufgaben.").foregroundStyle(Color.subdued)
+                    Text("Keine offenen Aufgaben.").foregroundStyle(.subdued)
                 }
                 ForEach(tasks.prefix(15)) { t in
                     RecordRow(record: t).tag(t.key)
@@ -83,7 +83,7 @@ struct DashboardView: View {
     private func kpi(_ title: String, _ value: String, _ symbol: String, _ target: SidebarItem) -> some View {
         Button { section = target } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Label(title, systemImage: symbol).font(.subheadline).foregroundStyle(Color.subdued)
+                Label(title, systemImage: symbol).font(.subheadline).foregroundStyle(.subdued)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(value).font(.title2.weight(.semibold)).monospacedDigit()
                     .fixedSize(horizontal: false, vertical: true)

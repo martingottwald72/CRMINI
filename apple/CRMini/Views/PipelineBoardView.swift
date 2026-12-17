@@ -53,7 +53,7 @@ struct PipelineBoardView: View {
         return VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(stage.name).font(.headline)
-                Text("\(items.count) · \(Fmt.money(sum)) · \(stage.probability) %").font(.caption).foregroundStyle(Color.subdued)
+                Text("\(items.count) · \(Fmt.money(sum)) · \(stage.probability) %").font(.caption).foregroundStyle(.subdued)
             }
             .accessibilityElement(children: .combine)
             ForEach(items) { rec in
@@ -62,7 +62,7 @@ struct PipelineBoardView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(rec.title).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
-                        Text(Fmt.money(rec.amountCents)).font(.caption).foregroundStyle(Color.subdued).monospacedDigit()
+                        Text(Fmt.money(rec.amountCents)).font(.caption).foregroundStyle(.subdued).monospacedDigit()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
