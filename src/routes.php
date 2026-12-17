@@ -182,6 +182,10 @@ return static function (App $app): void {
     $app->route('GET', '/datenschutz', [PublicController::class, 'privacy'], $pub);
     $app->route('GET', '/q/{token}', [PublicController::class, 'quote'], $pub);
     $app->route('POST', '/q/{token}/accept', [PublicController::class, 'quoteAccept'], $pub);
+    $app->route('GET', '/ticket/{token}', [PublicController::class, 'ticket'], $pub);
+    $app->route('POST', '/ticket/{token}', [PublicController::class, 'ticketReply'], $pub);
+    $app->route('GET', '/cal/{token}.ics', [PublicController::class, 'calendar'], $pub);
+    $app->route('POST', "$t/devices/calendar", [DeviceController::class, 'calendar']);
     $app->route('GET', '/hilfe/{slug}', [PublicController::class, 'help'], $pub);
     $app->route('GET', '/hilfe/{slug}/{id}', [PublicController::class, 'help'], $pub);
     $app->route('GET', '/f/confirm/{token}', [PublicController::class, 'formConfirmShow'], $pub);

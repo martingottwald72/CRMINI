@@ -921,4 +921,45 @@ return [
         })();
         T::ok(preg_match('#<div class="value">12\.000,00 €</div><div class="label">Kundenwert bisher#u', $biz) === 1, 'Kundenwert = Auftrag, Vertrag in erster Laufzeit nicht zusätzlich');
     },
+    'Grenzen geschlossen: Ticketstatus für Kunden über persönlichen Link, Kalender-Abo (ICS)' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $now = utc_now();
+        // Kundenportal
+        $case = App\Service\Cases::create($db, $t, $admin, ['subject' => 'Segel reißt', 'requester_email' => 'kapitaen@kunde-p2.de', 'requester_name' => 'Kapitän', 'owner_user_id' => $admin, 'assignee_user_id' => $admin]);
+        App\Service\Cases::reply($db, $t, $db->one('SELECT * FROM cases WHERE id = ?', [$case]), $admin, 'Wir schicken morgen jemanden vorbei.');
+        $body = (string)$db->value("SELECT body FROM outbound_messages WHERE to_email = 'kapitaen@kunde-p2.de' ORDER BY id DESC");
+        T::ok(preg_match('#/ticket/([A-Za-z0-9_-]+)#', $body, $m) === 1, 'Link in der Antwortmail');
+        T::notContains('/ticket/', (string)$db->value('SELECT body FROM case_messages WHERE case_id = ? ORDER BY id DESC', [$case]), 'Link nicht im gespeicherten Verlauf');
+        $pub = $env->browser();
+        $page = $pub->get('/ticket/' . $m[1]);
+        T::eq(200, $page->status, 'Status ohne Anmeldung');
+        T::contains('Wartet auf Kunde', $page->body, 'Status sichtbar');
+        T::contains('morgen jemanden', $page->body, 'Verlauf sichtbar');
+        $db->insert('case_messages', ['tenant_id' => $t, 'case_id' => $case, 'direction' => 'note', 'body' => 'INTERNE NOTIZ', 'created_at' => $now, 'updated_at' => $now]);
+        T::notContains('INTERNE NOTIZ', $pub->get('/ticket/' . $m[1])->body, 'keine internen Notizen');
+        T::eq(419, $pub->post('/ticket/' . $m[1], ['body' => 'x'], false)->status, 'CSRF');
+        T::eq(303, $pub->post('/ticket/' . $m[1], ['body' => 'Danke, passt um 10 Uhr.'])->status, 'Antwort online');
+        T::eq('open', $db->value('SELECT status FROM cases WHERE id = ?', [$case]), 'wieder in Bearbeitung');
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM notifications WHERE tenant_id = ? AND user_id = ? AND text LIKE 'Neue Kundennachricht%'", [$t, $admin]), 'Zuständige benachrichtigt');
+        T::eq(404, $pub->get('/ticket/falsch' . $m[1])->status, 'falscher Link');
+        $db->run('UPDATE cases SET portal_until = ? WHERE id = ?', [gmdate('Y-m-d H:i:s', time() - 60), $case]);
+        T::eq(404, $pub->get('/ticket/' . $m[1])->status, 'abgelaufen');
+        // Kalender-Abo
+        $db->insert('activities', ['tenant_id' => $t, 'type' => 'meeting', 'subject' => 'Werftbesuch; Abnahme', 'due_at' => gmdate('Y-m-d H:i:s', time() + 86400), 'assignee_user_id' => $admin, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        $db->insert('activities', ['tenant_id' => $t, 'type' => 'call', 'subject' => 'Fremder Anruf', 'due_at' => gmdate('Y-m-d H:i:s', time() + 86400), 'assignee_user_id' => $cons, 'owner_user_id' => $cons, 'created_at' => $now, 'updated_at' => $now]);
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        T::eq(303, $br->post('/t/alpha/devices/calendar')->status, 'Link erstellt');
+        $dev = $br->get('/t/alpha/devices')->body;
+        T::ok(preg_match('#/cal/([A-Za-z0-9_-]+)\.ics#', $dev, $cm) === 1, 'Link einmal angezeigt');
+        T::notContains('/cal/', $br->get('/t/alpha/devices')->body, 'danach nicht mehr');
+        $ics = $pub->get('/cal/' . $cm[1] . '.ics');
+        T::eq(200, $ics->status, 'Abo abrufbar');
+        T::contains('BEGIN:VCALENDAR', $ics->body, 'ICS-Format');
+        T::contains('Termin: Werftbesuch\; Abnahme', $ics->body, 'eigener Termin, korrekt maskiert');
+        T::notContains('Fremder Anruf', $ics->body, 'keine Termine anderer');
+        $br->post('/t/alpha/devices/calendar', ['action' => 'stop']);
+        T::eq(404, $pub->get('/cal/' . $cm[1] . '.ics')->status, 'nach Beenden ungültig');
+    },
 ];

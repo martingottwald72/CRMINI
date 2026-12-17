@@ -120,6 +120,6 @@ Eine unabhängige Prüfung hat einen eigenen Katalog mit 80 typischen CRM-Fragen
 - **Öffnungsraten**: bewusst kein Tracking-Pixel (Datenschutz, E-017); gemessen werden Klicks und Reaktionen.
 - **Bounces**: Unzustellbare Adressen werden derzeit von Hand markiert; automatische Bounce-Verarbeitung über den E-Mail-Eingang ist der nächste Schritt.
 - **E-Mail-Eingang**: Webhook (JSON) statt IMAP-Abruf.
-- **Kalender**: Termine und Anrufe werden in CRMini geplant (Aufgaben, Startseite); ein Abgleich mit Outlook/Google-Kalender ist nicht enthalten.
-- **Kundenportal mit Anmeldung** für eigene Tickets: nicht enthalten. Öffentlich ist nur die Hilfe (FAQ).
+- **Kalender**: Termine, Anrufe und Aufgaben werden in CRMini geplant und lassen sich unter „Apps & Geräte“ als Kalender-Abo (ICS) in Outlook, Apple oder Google Kalender einbinden (nur lesend). Ein Zwei-Wege-Abgleich (Termine im Kalender anlegen → CRM) ist nicht enthalten.
+- **Kundenportal**: Kundinnen und Kunden sehen Status und Verlauf ihres Tickets über den persönlichen Link aus jeder Antwortmail und können dort antworten (`/ticket/{token}`, 90 Tage gültig). Ein Portal mit eigenem Konto und Übersicht aller Tickets ist nicht enthalten. Öffentlich ist außerdem die Hilfe (FAQ).
 - **App**: Angebotspositionen, Dateien, eigene Felder und die neuen Verwaltungsseiten gibt es nur im Web. Die App zeigt Angebote mit Gesamtbetrag.

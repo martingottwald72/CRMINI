@@ -144,6 +144,11 @@ final class Cases
         if ($case['requester_email'] || $case['contact_id']) {
             $to = $case['requester_email'] ?: $db->value('SELECT email FROM contacts WHERE tenant_id = ? AND id = ?', [$tid, $case['contact_id']]);
             if ($to) {
+                // persönlicher Link zu Status und Verlauf (90 Tage, nur als SHA-256 gespeichert; jede Antwort erneuert ihn)
+                $token = random_token();
+                $db->run('UPDATE cases SET portal_token_hash = ?, portal_until = ? WHERE tenant_id = ? AND id = ?',
+                    [hash('sha256', $token), gmdate('Y-m-d H:i:s', time() + 90 * 86400), $tid, $case['id']]);
+                $body .= "\n\n--\nStatus und Verlauf Ihres Anliegens, Antwort auch online: {{base}}/ticket/$token";
                 Messages::queue($db, $tid, ['to_email' => $to, 'subject' => '[' . $case['number'] . '] ' . $case['subject'], 'body' => $body,
                     'case_id' => (int)$case['id'], 'contact_id' => $case['contact_id']], false);
             }

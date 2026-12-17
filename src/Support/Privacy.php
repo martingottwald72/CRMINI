@@ -159,7 +159,7 @@ final class Privacy
             $pe = Db::placeholders(count($emails));
             $caseIds = array_map('intval', array_column($db->all("SELECT id FROM cases WHERE tenant_id = ? AND (contact_id IN ($pc) OR LOWER(requester_email) IN ($pe))", [$tid, ...$c, ...$emails]), 'id')) ?: [0];
             $pk = Db::placeholders(count($caseIds));
-            $db->run("UPDATE cases SET subject = '(gelöscht – Datenschutz)', description = NULL, csat_comment = NULL, requester_email = NULL, requester_name = NULL, updated_at = ?
+            $db->run("UPDATE cases SET subject = '(gelöscht – Datenschutz)', description = NULL, csat_comment = NULL, requester_email = NULL, requester_name = NULL, portal_token_hash = NULL, updated_at = ?
                       WHERE tenant_id = ? AND id IN ($pk)", [$now, $tid, ...$caseIds]);
             $db->run("UPDATE case_messages SET body = '(gelöscht – Datenschutz)', from_email = NULL WHERE tenant_id = ? AND case_id IN ($pk)", [$tid, ...$caseIds]);
             foreach ($db->all("SELECT id, storage_key, deleted_at FROM attachments WHERE tenant_id = ? AND resource = 'case' AND record_id IN ($pk)", [$tid, ...$caseIds]) as $a) {
