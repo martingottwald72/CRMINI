@@ -77,6 +77,8 @@ final class Messages
             'links' => $links ? json_encode($links) : null, 'is_marketing' => (int)$marketing, 'status' => $reason ? 'suppressed' : 'queued', 'reason' => $reason,
             'variant' => $m['variant'] ?? null, 'step_position' => $m['step_position'] ?? null,
             'track_open' => (int)!empty($trackOpen), 'token' => $token, 'created_at' => utc_now(),
+            'mailbox_id' => $m['mailbox_id'] ?? null, 'message_id' => $m['message_id'] ?? null, 'in_reply_to' => $m['in_reply_to'] ?? null,
+            'is_human' => (int)!empty($m['is_human']),
         ]);
         return $reason ? 'unterdrückt: ' . $reason : 'in Warteschlange';
     }
@@ -113,7 +115,11 @@ final class Messages
             }
             $body = str_replace('{{base}}', rtrim($baseUrl, '/'), $m['body']);
             try {
-                $res = $mailer->send($m['to_email'], $m['subject'], $body, (int)$m['track_open'] === 1 ? self::html($body, rtrim($baseUrl, '/') . '/o/' . $m['token'] . '.gif') : null);
+                $opts = ['message_id' => $m['message_id'], 'in_reply_to' => $m['in_reply_to'], 'auto' => (int)$m['is_human'] !== 1];
+                if ($m['mailbox_id']) {
+                    $opts = \App\Service\Mailboxes::senderOptions($db, $mailer, (int)$m['tenant_id'], (int)$m['mailbox_id']) + $opts;
+                }
+                $res = $mailer->send($m['to_email'], $m['subject'], $body, (int)$m['track_open'] === 1 ? self::html($body, rtrim($baseUrl, '/') . '/o/' . $m['token'] . '.gif') : null, $opts);
                 if (!$res['accepted']) {
                     throw new \RuntimeException($res['info']);
                 }

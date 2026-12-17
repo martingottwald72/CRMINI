@@ -156,15 +156,17 @@ final class Privacy
             if ($s['email']) {
                 $db->run("UPDATE form_submissions SET data = '{}', email = NULL WHERE tenant_id = ? AND LOWER(email) = ?", [$tid, $s['email']]);
                 $db->run('UPDATE case_messages SET from_email = NULL WHERE tenant_id = ? AND LOWER(from_email) = ?', [$tid, $s['email']]);
+                $db->run("UPDATE inbound_emails SET from_email = NULL, subject = '(gelöscht)' WHERE tenant_id = ? AND LOWER(from_email) = ?", [$tid, $s['email']]);
             }
             // Tickets der Person: Inhalt, Nachrichten, Bewertungskommentar und Ticketdateien entfernen; Kennzahlen (Status, Zeiten) bleiben
             $emails = $s['emails'] ?: ['-'];
             $pe = Db::placeholders(count($emails));
             $caseIds = array_map('intval', array_column($db->all("SELECT id FROM cases WHERE tenant_id = ? AND (contact_id IN ($pc) OR LOWER(requester_email) IN ($pe))", [$tid, ...$c, ...$emails]), 'id')) ?: [0];
             $pk = Db::placeholders(count($caseIds));
-            $db->run("UPDATE cases SET subject = '(gelöscht – Datenschutz)', description = NULL, csat_comment = NULL, requester_email = NULL, requester_name = NULL, portal_token_hash = NULL, updated_at = ?
+            $db->run("UPDATE cases SET subject = '(gelöscht – Datenschutz)', description = NULL, resolution = NULL, csat_comment = NULL, requester_email = NULL, requester_name = NULL, portal_token_hash = NULL, updated_at = ?
                       WHERE tenant_id = ? AND id IN ($pk)", [$now, $tid, ...$caseIds]);
-            $db->run("UPDATE case_messages SET body = '(gelöscht – Datenschutz)', from_email = NULL WHERE tenant_id = ? AND case_id IN ($pk)", [$tid, ...$caseIds]);
+            $db->run("UPDATE case_messages SET body = '(gelöscht – Datenschutz)', subject = NULL, from_email = NULL WHERE tenant_id = ? AND case_id IN ($pk)", [$tid, ...$caseIds]);
+            $db->run("UPDATE inbound_emails SET from_email = NULL, subject = '(gelöscht)' WHERE tenant_id = ? AND case_id IN ($pk)", [$tid, ...$caseIds]);
             foreach ($db->all("SELECT id, storage_key, deleted_at FROM attachments WHERE tenant_id = ? AND resource = 'case' AND record_id IN ($pk)", [$tid, ...$caseIds]) as $a) {
                 @unlink(rtrim($storage, '/') . "/files/$tid/" . $a['storage_key']);
                 $db->run("UPDATE attachments SET deleted_at = COALESCE(deleted_at, ?), filename = '(gelöscht)' WHERE tenant_id = ? AND id = ?", [$now, $tid, $a['id']]);

@@ -1,8 +1,10 @@
 <?php
 use App\Service\Cases;
-$tabs = ['open' => 'Offen', 'mine' => 'Mir zugewiesen', 'unassigned' => 'Nicht zugewiesen', 'breached' => 'SLA verletzt', 'resolved' => 'Gelöst', 'all' => 'Alle'];
+$tabs = ['open' => 'Offen', 'mine' => 'Mir zugewiesen', 'unassigned' => 'Nicht zugewiesen', 'breached' => 'SLA verletzt', 'reopened' => 'Wieder geöffnet', 'resolved' => 'Gelöst', 'all' => 'Alle'];
 $pb = ['urgent' => 'badge-danger', 'high' => 'badge-warning', 'normal' => '', 'low' => ''];
 $actions = $c->authz()->has('case.create') ? '<a class="btn btn-primary" href="' . e($c->t('/cases/new')) . '">Neues Ticket</a>' : '';
+$actions .= $c->authz()->has('reports.read') ? '<a class="btn" href="' . e($c->t('/service/kennzahlen')) . '">Kennzahlen</a>' : '';
+$actions .= $c->authz()->has('service.admin') ? '<a class="btn" href="' . e($c->t('/service/mailboxes')) . '">Postfächer</a>' : '';
 ?>
 <?= $view->partial('partials/page-header', ['title' => 'Tickets', 'sub' => 'Kundenanliegen aus E-Mail, Telefon und Webformular – sortiert nach Dringlichkeit und Frist.', 'actions' => $actions . ($c->authz()->has('case.export') ? '<a class="btn" href="' . e($c->t('/export/cases')) . '">CSV-Export</a>' : '')]) ?>
 <form class="filters" method="get">

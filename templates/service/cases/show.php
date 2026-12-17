@@ -12,7 +12,8 @@ $closed = in_array($case['status'], ['resolved', 'closed'], true);
       <h2 id="h-thread">Verlauf</h2>
       <?php if ($case['description'] && !array_filter($messages, fn($m) => $m['direction'] === 'in')): ?><p class="body"><?= nl2br(e($case['description'])) ?></p><?php endif ?>
       <?php if ($messages): ?><ol class="thread"><?php foreach ($messages as $m): ?>
-        <li class="<?= e($m['direction']) ?>"><div class="meta"><?= ['in' => 'Kunde', 'out' => 'Antwort', 'note' => 'Interne Notiz'][$m['direction']] ?> · <?= e($m['author'] ?? $m['from_email'] ?? '') ?> · <?= e(fmt_dt($m['created_at'], $c->tz())) ?></div><?= nl2br(e($m['body'])) ?></li>
+        <li class="<?= e($m['direction']) ?>"><div class="meta"><?= ['in' => 'Kunde', 'out' => 'Antwort', 'note' => 'Interne Notiz'][$m['direction']] ?><?= (int)($m['is_question'] ?? 0) === 1 ? ' · <span class="badge">Rückfrage</span>' : '' ?> · <?= e($m['author'] ?? $m['from_email'] ?? '') ?> · <?= e(fmt_dt($m['created_at'], $c->tz())) ?><?php
+          if ($m['direction'] === 'out' && !empty($m['mail_status'])): ?> · <span class="badge<?= $m['mail_status'] === 'failed' ? ' badge-danger' : '' ?>" title="<?= e((string)$m['mail_reason']) ?>"><?= e(['queued' => 'Versand geplant', 'sending' => 'wird versendet', 'sent' => 'versendet', 'suppressed' => 'nicht versendet', 'failed' => 'Versand fehlgeschlagen'][$m['mail_status']] ?? $m['mail_status']) ?></span><?php endif ?></div><?= nl2br(e($m['body'])) ?></li>
       <?php endforeach ?></ol><?php endif ?>
       <?php if ($canEdit): ?>
       <form method="post" action="<?= e($c->t('/cases/' . $case['id'] . '/messages')) ?>" class="form">
@@ -23,7 +24,12 @@ $closed = in_array($case['status'], ['resolved', 'closed'], true);
         <fieldset class="field"><legend class="visually-hidden">Art</legend><div class="checks">
           <label><input type="radio" name="kind" value="reply" checked> Antwort an Kunden<?= $case['requester_email'] || $contact ? '' : ' (keine E-Mail hinterlegt – wird nur dokumentiert)' ?></label>
           <label><input type="radio" name="kind" value="note"> Interne Notiz</label></div></fieldset>
-        <label class="check small"><input type="checkbox" name="wait" value="1" checked> Danach auf Rückmeldung des Kunden warten</label>
+        <fieldset class="field"><legend>Danach (bei Antwort)</legend><div class="checks">
+          <label><input type="radio" name="then" value="wait" checked> Antwort – wartet auf Rückmeldung des Kunden</label>
+          <label><input type="radio" name="then" value="question"> Rückfrage – wir brauchen Angaben vom Kunden</label>
+          <label><input type="radio" name="then" value="open"> Zwischenstand – Ticket bleibt in Bearbeitung</label>
+          <label><input type="radio" name="then" value="resolved"> Lösung – Ticket als gelöst markieren</label></div>
+          <div class="hint">Rückfragen fließen in die Qualitätskennzahlen ein. Bei „Lösung“ wird der Text als Lösung gespeichert (KI-Export).<?= $mailbox ? ' Absender: ' . e($mailbox['name'] . ' <' . $mailbox['email'] . '>') . '.' : '' ?></div></fieldset>
         <div class="form-actions"><button class="btn btn-primary" type="submit">Speichern</button></div>
       </form>
       <?php endif ?>
@@ -31,14 +37,21 @@ $closed = in_array($case['status'], ['resolved', 'closed'], true);
   </div>
   <aside>
     <section class="card" aria-labelledby="h-st"><h2 id="h-st">Status</h2>
-      <?php if ($canEdit): ?><div class="filters"><?php foreach (Cases::TRANSITIONS[$case['status']] as $to): ?>
-        <form method="post" action="<?= e($c->t('/cases/' . $case['id'] . '/status')) ?>"><?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$case['version'] ?>"><input type="hidden" name="status" value="<?= e($to) ?>"><button class="btn btn-sm<?= $to === 'resolved' ? ' btn-primary' : '' ?>" type="submit"><?= e(['open' => 'In Bearbeitung', 'pending' => 'Wartet auf Kunde', 'resolved' => 'Gelöst', 'closed' => 'Schließen'][$to] ?? $to) ?></button></form>
-      <?php endforeach ?></div><?php endif ?>
+      <?php if ($canEdit): ?><div class="filters"><?php foreach (Cases::TRANSITIONS[$case['status']] as $to): if ($to === 'resolved') continue; ?>
+        <form method="post" action="<?= e($c->t('/cases/' . $case['id'] . '/status')) ?>"><?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$case['version'] ?>"><input type="hidden" name="status" value="<?= e($to) ?>"><button class="btn btn-sm" type="submit"><?= e(['open' => 'In Bearbeitung', 'pending' => 'Wartet auf Kunde', 'closed' => 'Schließen'][$to] ?? $to) ?></button></form>
+      <?php endforeach ?></div>
+      <?php if (in_array('resolved', Cases::TRANSITIONS[$case['status']], true)): ?>
+      <form method="post" action="<?= e($c->t('/cases/' . $case['id'] . '/status')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$case['version'] ?>"><input type="hidden" name="status" value="resolved">
+        <div class="field"><label for="resolution">Lösung</label><textarea id="resolution" name="resolution" rows="3"><?= e((string)$case['resolution']) ?></textarea><div class="hint">Was hat geholfen? Grundlage für Wissensartikel und KI-Export.</div></div>
+        <button class="btn btn-sm btn-primary" type="submit">Als gelöst markieren</button></form>
+      <?php endif ?><?php endif ?>
       <dl class="props small">
         <dt>Eingang</dt><dd><?= e(fmt_dt($case['created_at'], $c->tz())) ?> · <?= e(Cases::CHANNEL[$case['channel']]) ?></dd>
         <dt>Erstreaktion</dt><dd><?= $case['first_responded_at'] ? e(fmt_dt($case['first_responded_at'], $c->tz())) : 'fällig ' . e(fmt_dt($case['first_response_due_at'], $c->tz())) ?></dd>
         <dt>Lösung fällig</dt><dd><?= e(fmt_dt($case['resolution_due_at'], $c->tz())) ?: '–' ?></dd>
         <?php if ($case['resolved_at']): ?><dt>Gelöst</dt><dd><?= e(fmt_dt($case['resolved_at'], $c->tz())) ?></dd><?php endif ?>
+        <?php if ($case['resolution'] && !in_array('resolved', Cases::TRANSITIONS[$case['status']], true)): ?><dt>Lösung</dt><dd><?= nl2br(e($case['resolution'])) ?></dd><?php endif ?>
+        <?php if ((int)$case['reopen_count'] > 0): ?><dt>Wieder geöffnet</dt><dd><?= (int)$case['reopen_count'] ?>× · zuletzt <?= e(fmt_dt($case['last_reopened_at'], $c->tz())) ?></dd><?php endif ?>
         <dt>Zufriedenheit</dt><dd><?= $case['csat_score'] !== null ? (int)$case['csat_score'] . ' von 5' . ($case['csat_comment'] ? ' – „' . e($case['csat_comment']) . '“' : '') : ($surveys ? 'Umfrage versendet' : '–') ?></dd>
       </dl>
     </section>
