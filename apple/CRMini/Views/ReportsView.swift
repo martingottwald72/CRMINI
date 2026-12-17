@@ -21,7 +21,11 @@ struct ReportsView: View {
             if loading {
                 ProgressView().frame(maxWidth: .infinity)
             } else if let error {
-                ContentUnavailableView("Auswertung nicht verfügbar", systemImage: "wifi.slash", description: Text(error))
+                ContentUnavailableView {
+                    Label("Auswertung nicht verfügbar", systemImage: "wifi.slash")
+                } description: {
+                    Text(error).foregroundStyle(Color.subdued)
+                }
             } else if let d = data {
                 content(d)
             }

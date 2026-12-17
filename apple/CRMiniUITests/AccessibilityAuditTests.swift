@@ -106,6 +106,14 @@ final class AccessibilityAuditTests: XCTestCase {
         app.activate()   // inaktive Fenster stellt macOS absichtlich abgeblendet dar – geprüft wird das aktive Fenster
         sleep(1)
         #endif
+        #if os(iOS)
+        // iPad: Inhalte ohne die schwebende Seitenleiste prüfen (Glas-Material über wechselndem Inhalt);
+        // die Seitenleiste selbst wird auf der Übersicht geprüft.
+        let toggle = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Seitenleiste' OR label CONTAINS[c] 'Sidebar'")).firstMatch
+        let hideSidebar = UIDevice.current.userInterfaceIdiom == .pad && screen != "Übersicht" && !screen.hasPrefix("Anmeldung") && toggle.exists && toggle.isHittable
+        if hideSidebar { toggle.tap(); sleep(1) }
+        defer { if hideSidebar, toggle.exists, toggle.isHittable { toggle.tap(); sleep(1) } }
+        #endif
         do {
             try app.performAccessibilityAudit(for: .all) { issue in
                 // WCAG 1.4.3: Kontrast gilt nicht für inaktive Bedienelemente (z. B. „Anmelden“ vor dem Ausfüllen)
@@ -123,8 +131,9 @@ final class AccessibilityAuditTests: XCTestCase {
                 #if os(iOS)
                 // Hinweise statt Fehler: Apples Heuristik für Dynamic Type / abgeschnittenen Text meldet bei SwiftUI-Listen und
                 // Systemleisten auch dann, wenn der Text umbricht; ebenso Kontrastmeldungen ohne zuordenbares Element (Systemflächen).
+                // Meldungen ohne Element (z. B. Tastatur, Systemüberlagerungen) lassen sich der App nicht zuordnen.
                 // Sie erscheinen im Protokoll und werden von Hand geprüft (apple/APPLE-PRUEFUNG-UNABHAENGIG.md).
-                if issue.auditType == .dynamicType || issue.auditType == .textClipped || (issue.auditType == .contrast && issue.element == nil) {
+                if issue.auditType == .dynamicType || issue.auditType == .textClipped || issue.element == nil {
                     self.hints.append("[\(screen)] \(issue.auditType) · \(issue.compactDescription) · \(el)")
                     return true
                 }
@@ -175,13 +184,14 @@ final class AccessibilityAuditTests: XCTestCase {
         while !sidebar(app, id).exists && backs < 3 { back(app); backs += 1 }
         #endif
         // weiter unten liegende Einträge entstehen erst beim Scrollen (Liste lädt verzögert)
+        // erst nach unten, dann wieder nach oben suchen (die Liste kann von vorher noch gescrollt sein)
         var scrolls = 0
-        while !sidebar(app, id).exists && scrolls < 5 {
-            let list = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.outlines.firstMatch
+        while !sidebar(app, id).exists && scrolls < 10 {
+            let list = sidebarList(app)
             #if os(macOS)
-            list.scroll(byDeltaX: 0, deltaY: -200)
+            list.scroll(byDeltaX: 0, deltaY: scrolls < 5 ? -200 : 200)
             #else
-            list.swipeUp()
+            if scrolls < 5 { list.swipeUp() } else { list.swipeDown() }
             #endif
             scrolls += 1
         }
@@ -190,10 +200,20 @@ final class AccessibilityAuditTests: XCTestCase {
         return tapScrolling(app, target)
     }
 
+    /// Die Liste der Seitenleiste (nicht die Inhaltsliste daneben, z. B. auf dem iPad).
+    private func sidebarList(_ app: XCUIApplication) -> XCUIElement {
+        let marker = NSPredicate(format: "identifier BEGINSWITH 'sidebar.'")
+        let lists = app.collectionViews.containing(marker)
+        if lists.firstMatch.exists { return lists.firstMatch }
+        let outlines = app.outlines.containing(marker)
+        if outlines.firstMatch.exists { return outlines.firstMatch }
+        return app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.outlines.firstMatch
+    }
+
     private func tapScrolling(_ app: XCUIApplication, _ e: XCUIElement) -> Bool {
         var tries = 0
         while !e.isHittable && tries < 6 {
-            let list = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.outlines.firstMatch
+            let list = sidebarList(app)
             #if os(macOS)
             list.scroll(byDeltaX: 0, deltaY: -200)
             #else

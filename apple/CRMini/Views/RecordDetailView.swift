@@ -58,6 +58,7 @@ struct RecordDetailView: View {
             }
         }
         .formStyle(.grouped)
+        .headerProminence(.increased)
         .navigationTitle(rec.title)
         .toolbar {
             if schema.canEdit && app.can("\(resource).update") {
