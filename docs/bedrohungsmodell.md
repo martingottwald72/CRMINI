@@ -19,4 +19,6 @@
 | Betrieb | Offenliegende Konfiguration/Backups | alles außer `public/` außerhalb Webroot; `.htaccess`-Deny als zweite Linie | umgesetzt |
 | Betrieb | Kompromittierter FTP-Zugang | FTPS-Unterzugang nur für CRM-Verzeichnis, Zugangsdaten nicht im Repo | Vorgabe |
 | Betrieb | Fehlgeschlagener Upload | Release-Verzeichnisse + atomare Umschaltung | Konzept |
+| API | Gestohlener oder zu mächtiger Agenten-Schlüssel | 32 Byte Zufall, nur Hash, einmal angezeigt, Ablauf ≤ 365 Tage, widerrufbar; nur freigegebene Endpunkte und vier Ressourcen, Löschen standardmäßig aus, Rechte der Person je Anfrage neu; Ratenbegrenzung; jede Änderung im Änderungsprotokoll (E-030) | umgesetzt + Tests |
+| API | Prompt-Injection über CRM-Inhalte an Agenten | Agent sieht nur den Sichtbereich seiner Person und hat keine Versand-Endpunkte (keine Mail-, Kampagnen- oder Ticketantwort); vom Mandanten eingerichtete Workflows laufen wie bei Web-Eingaben; Doku empfiehlt Nur-lesen-Schlüssel für reine Auswertungen | umgesetzt |
 | Logs | Datenleck über Logs | keine Tokens, Passwörter oder Inhaltsdaten; nur IDs/Aktionen | umgesetzt |
