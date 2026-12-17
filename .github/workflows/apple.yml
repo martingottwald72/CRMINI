@@ -188,7 +188,8 @@ jobs:
             grep -E "A11Y(-OK)?:" "a11y-${NAME// /-}.log" | sort -u > /tmp/a11y.txt
             n=$(grep -c "^A11Y:" /tmp/a11y.txt || true)
             ok=$(grep -c "^A11Y-OK:" /tmp/a11y.txt || true)
-            grep "^A11Y:" /tmp/a11y.txt | head -40 | while IFS= read -r l; do echo "::warning title=Barrierefreiheit $NAME::${l#A11Y: }"; done
+            grep "^A11Y:" /tmp/a11y.txt | head -40 | while IFS= read -r l; do echo "::error title=Barrierefreiheit $NAME::${l#A11Y: }"; done
+            grep "A11Y-HINWEIS:" "a11y-${NAME// /-}.log" | sort -u | sed 's/.*A11Y-HINWEIS: //' | head -60 | while IFS= read -r l; do echo "::warning title=Hinweis $NAME::$l"; done
             if [ $code -eq 0 ]; then
               echo "::notice::Barrierefreiheits-Audit $NAME: $ok Ansichten ohne Befund"
             else
