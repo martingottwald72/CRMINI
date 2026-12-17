@@ -480,7 +480,23 @@ main.embed { padding: var(--sp-3); max-width: none; }
 main.plain .brand-logo img { max-height: 72px; padding: 0; }
 .logo-preview { display: inline-block; padding: var(--sp-3); border: 1px dashed var(--border); border-radius: var(--radius-sm); background: #fff; margin-bottom: var(--sp-3); }
 .logo-preview img { display: block; max-height: 72px; max-width: 280px; }
-.doc .doc-logo { display: block; max-height: 22mm; max-width: 60mm; margin: 0 0 .5rem auto; }
+/* Dokumentvorlagen (E-035): Logo-Position, Rücksendezeile, Einleitung/Schluss, Fuß in Spalten, Editor mit Vorschau.
+   Farbe, Schrift und Logobreite setzt die Vorlage per Style-Block mit Nonce. */
+.doc .doc-logo { display: block; max-width: 100%; max-height: 40mm; height: auto; object-fit: contain; }
+.doc .doc-logo-row { display: flex; margin-bottom: 6mm; }
+.doc .doc-logo-left { justify-content: flex-start; } .doc .doc-logo-center { justify-content: center; } .doc .doc-logo-right { justify-content: flex-end; }
+.doc .return-line { font-size: 7.5pt; color: #444; border-bottom: 1px solid #999; padding-bottom: 1mm; margin-bottom: 2mm; display: inline-block; }
+.doc .intro, .doc .closing { white-space: pre-line; margin: 0 0 1rem; }
+.doc .closing { margin-top: 1.25rem; }
+.doc footer.doc-cols { display: grid; gap: 6mm; }
+.doc footer.doc-cols-2 { grid-template-columns: 1fr 1fr; } .doc footer.doc-cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+.doc-editor { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(360px, 1.1fr); gap: var(--sp-4); align-items: start; }
+.doc-editor .preview { position: sticky; top: var(--sp-3); }
+.doc-editor iframe { width: 100%; height: 80vh; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
+.doc-editor input[type="color"] { width: 4rem; height: 2.4rem; padding: 2px; }
+.doc-editor fieldset { margin: var(--sp-4) 0 0; padding-top: var(--sp-3); border-top: 1px solid var(--border); }
+.doc-editor legend { font-weight: 600; padding-right: var(--sp-2); }
+@media (max-width: 1100px) { .doc-editor { grid-template-columns: 1fr; } .doc-editor .preview { position: static; } }
 @media (max-width: 767px) { .brand.brand-logo { display: block; padding: var(--sp-2) var(--sp-3) 0; } .brand-logo img { max-height: 32px; } }
 
 /* Kachelabstände (Sichtprüfung 17.12.2026): Kacheln, Raster und Detailbereiche

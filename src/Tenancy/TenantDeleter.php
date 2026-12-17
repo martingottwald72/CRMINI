@@ -74,6 +74,8 @@ final class TenantDeleter
                 throw new \DomainException($why);
             }
             $logo = (string)($this->db->value("SELECT value FROM tenant_settings WHERE tenant_id = ? AND name = 'logo'", [$tid]) ?? '');
+            // eigene Dokumentlogos der Vorlagen (E-035)
+            $docLogos = array_column($this->db->all('SELECT logo_key FROM document_templates WHERE tenant_id = ? AND logo_key IS NOT NULL', [$tid]), 'logo_key');
             $base = $tenant['slug'] . '-' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(4));
             $file = $dir . '/' . $base . (function_exists('gzopen') ? '.json.gz' : '.json');
             $rows = $this->backup($file, $tenant, array_keys($schema));
@@ -103,7 +105,7 @@ final class TenantDeleter
             if ($this->db->run('DELETE FROM tenants WHERE id = ?', [$tid])->rowCount() !== 1) {
                 throw new \RuntimeException('Mandant nicht gefunden.');
             }
-            return ['backup' => $file, 'base' => $base, 'rows' => $rows, 'logo' => $logo];
+            return ['backup' => $file, 'base' => $base, 'rows' => $rows, 'logo' => $logo, 'doc_logos' => $docLogos];
         });
         // Nach erfolgreichem Löschen: Dateien und Logo zur Sicherung legen (nicht mehr erreichbar, Frist wie die Sicherung)
         $files = $this->fileCount($tid);
@@ -112,10 +114,12 @@ final class TenantDeleter
         if (is_dir($src)) {
             $moved = @rename($src, $dir . '/' . $result['base'] . '-files');
         }
-        if (preg_match('/^[a-f0-9]{40}\.[a-z]{3,4}$/', $result['logo'])) {
-            $lp = rtrim($this->storage, '/') . '/logos/' . $result['logo'];
-            if (is_file($lp)) {
-                $moved = @rename($lp, $dir . '/' . $result['base'] . '-logo.' . pathinfo($lp, PATHINFO_EXTENSION)) && $moved;
+        foreach (['logo' => $result['logo']] + array_combine(array_map(fn($i) => "doclogo$i", array_keys($result['doc_logos'])), $result['doc_logos']) as $suffix => $key) {
+            if (preg_match('/^[a-f0-9]{40}\.[a-z]{3,4}$/', (string)$key)) {
+                $lp = rtrim($this->storage, '/') . '/logos/' . $key;
+                if (is_file($lp)) {
+                    $moved = @rename($lp, $dir . '/' . $result['base'] . "-$suffix." . pathinfo($lp, PATHINFO_EXTENSION)) && $moved;
+                }
             }
         }
         $rows = array_filter($result['rows']);

@@ -9,7 +9,7 @@ Angebote entstehen immer aus einer Verkaufschance. Sie haben Positionen mit Steu
 ## Ablauf {#ablauf}
 
 1. In der Chance **Angebot erstellen** → Titel, Positionen, Gültigkeit, Leistungsbeschreibung → **Angebot anlegen** (Version 1, Status *Entwurf*).
-2. **Dokument drucken / PDF** zeigt das Angebot so, wie der Kunde es sieht – mit Absender, Bedingungen und Fußzeile aus *Einstellungen → Angebotsdokumente*.
+2. **Dokument drucken / PDF** zeigt das Angebot so, wie der Kunde es sieht – mit Logo, Absender, Bedingungen und Fußzeile aus der [Dokumentvorlage](/anleitung/dokumentvorlagen) (ohne Vorlage aus *Einstellungen → Angebotsdokumente*).
 3. **An Kunden senden** – Mail mit persönlichem Link. Der Status wird *Versendet*, und der Wert der Chance wird auf den Angebotswert gesetzt (wenn sie noch offen ist und du sie ändern darfst).
 4. Der Kunde nimmt **online an** (Name eintippen, bestätigen). CRMini speichert den Nachweis (Prüfsumme des Dokuments, Zeitpunkt, gekürzte IP), setzt das Angebot auf *Angenommen* und die Chance auf *Gewonnen*. Alternativ erfasst du Annahme oder Ablehnung von Hand.
 5. Weiter mit **Auftrag & Projekt anlegen** in der Chance.
@@ -29,6 +29,7 @@ Angebote entstehen immer aus einer Verkaufschance. Sie haben Positionen mit Steu
 - `scope_text` **Leistungsbeschreibung** – was genau geliefert wird; erscheint im Dokument.
 - `to_email` **Empfänger** – an wen der Link geht.
 - `message` **Persönliche Nachricht (optional)** – kurzer Begleittext in der Mail.
+- `template_id` **Dokumentvorlage** – erscheint, wenn es mehrere [Dokumentvorlagen](/anleitung/dokumentvorlagen) gibt; leer heißt Standardvorlage.
 
 ## Versionen und Status {#status}
 

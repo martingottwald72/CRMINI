@@ -9,7 +9,7 @@
 <script src="/assets/app.js" defer></script>
 </head>
 <body class="doc-body">
-<div class="doc-toolbar"><button class="btn btn-primary" type="button" data-print>Drucken / als PDF sichern</button></div>
+<?php if (empty($preview)): ?><div class="doc-toolbar"><button class="btn btn-primary" type="button" data-print>Drucken / als PDF sichern</button></div><?php endif ?>
 <main id="main"><?= $content ?></main>
 </body>
 </html>

@@ -63,6 +63,12 @@ $editable = $canEdit && in_array($q['status'], ['draft', 'sent'], true);
       </dl>
       <?php if ($q['status'] === 'accepted' && $opp): ?><p><a class="btn btn-sm" href="<?= e($c->t('/opportunities/' . $opp['id'])) ?>#h-order">Zur Chance: Auftrag &amp; Projekt anlegen</a></p><?php endif ?>
       <p><a class="btn btn-sm" href="<?= e($c->t('/quotes/' . $q['id'] . '/document')) ?>" target="_blank" rel="noopener">Dokument drucken / PDF</a></p>
+      <?php if (count($templates) > 1 && $editable): ?>
+      <form method="post" action="<?= e($c->t('/quotes/' . $q['id'] . '/template')) ?>" class="filters"><?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$q['version'] ?>">
+        <label for="q-tpl">Dokumentvorlage</label>
+        <select id="q-tpl" name="template_id"><option value="">Standardvorlage</option><?php foreach ($templates as $tid => $tname): ?><option value="<?= (int)$tid ?>"<?= (int)($q['template_id'] ?? 0) === $tid ? ' selected' : '' ?>><?= e($tname) ?></option><?php endforeach ?></select>
+        <button class="btn btn-sm" type="submit">Übernehmen</button></form>
+      <?php elseif (!empty($q['template_id']) && isset($templates[(int)$q['template_id']])): ?><p class="small muted">Dokumentvorlage: <?= e($templates[(int)$q['template_id']]) ?></p><?php endif ?>
     </section>
     <?php if ($editable): ?>
     <section class="card" aria-labelledby="h-send">

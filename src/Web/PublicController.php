@@ -42,7 +42,7 @@ final class PublicController
         if (!$q) {
             return $this->page($c, 'public/message', ['title' => 'Link ungültig', 'text' => 'Dieser Angebotslink ist ungültig oder abgelaufen. Bitte wenden Sie sich an Ihre Ansprechperson.'], 404);
         }
-        return $c->render('crm/quotes/document', \App\Crm\QuoteController::documentData($db, (int)$q['tenant_id'], $q) + ['public' => true, 'token' => (string)$c->params['token']], 200, 'layout-document');
+        return \App\Crm\QuoteController::renderDocument($c, \App\Crm\QuoteController::documentData($db, (int)$q['tenant_id'], $q) + ['public' => true, 'token' => (string)$c->params['token']]);
     }
 
     /** Online-Annahme: nur offen versendete, gültige Angebote; Name als Unterschrift, Bestätigung per Checkbox. */

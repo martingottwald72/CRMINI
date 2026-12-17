@@ -7,6 +7,7 @@ use App\Core\Ctx;
 use App\Core\Db;
 use App\Core\HttpException;
 use App\Core\Response;
+use App\Sales\DocTemplates;
 use App\Sales\QuoteItems;
 
 /** Angebote mit unveränderlichen Versionen (docs/anforderungen/angebote-auftraege-projekte.md). */
@@ -96,7 +97,7 @@ final class QuoteController
             'opp' => $opp, 'company' => $company, 'error' => $error,
             'canEdit' => $c->authz()->can('quote', 'update', $q),
             'items' => QuoteItems::forVersion($db, $c->tenantId(), (int)$versions[0]['id']), 'products' => $this->products($c),
-            'recipient' => $this->recipient($c, $q), 'attachments' => \App\Support\Attachments::list($c, 'quote', (int)$q['id']),
+            'recipient' => $this->recipient($c, $q), 'templates' => DocTemplates::options($db, $c->tenantId(), 'quote'), 'attachments' => \App\Support\Attachments::list($c, 'quote', (int)$q['id']),
         ], $error ? 422 : 200);
     }
 
@@ -339,11 +340,19 @@ final class QuoteController
     public function document(Ctx $c): Response
     {
         $q = $c->authz()->find('quote', $c->id());
-        return $c->render('crm/quotes/document', self::documentData($c->db(), $c->tenantId(), $q, (int)$c->req->q('v', '0')) + ['public' => false], 200, 'layout-document');
+        return self::renderDocument($c, self::documentData($c->db(), $c->tenantId(), $q, (int)$c->req->q('v', '0')) + ['public' => false]);
+    }
+
+    /** Dokument mit Vorlagen-Stil ausgeben (Style-Block nur mit CSP-Nonce, E-035). */
+    public static function renderDocument(Ctx $c, array $data, bool $preview = false): Response
+    {
+        $nonce = DocTemplates::nonce();
+        $r = $c->render('crm/quotes/document', $data + ['styleNonce' => $nonce, 'preview' => $preview], 200, 'layout-document');
+        return DocTemplates::secure($r, $nonce, $preview);
     }
 
     /** Daten für Dokument (intern und öffentlich): nur Angebotsinhalt, Empfänger, Absender – keine internen Notizen. */
-    public static function documentData(Db $db, int $tid, array $q, int $versionNo = 0): array
+    public static function documentData(Db $db, int $tid, array $q, int $versionNo = 0, ?int $templateId = null): array
     {
         $versionNo = $versionNo ?: (int)$q['current_version'];
         $v = $db->one('SELECT * FROM quote_versions WHERE tenant_id = ? AND quote_id = ? AND version_no = ?', [$tid, $q['id'], $versionNo])
@@ -353,9 +362,44 @@ final class QuoteController
         $company = $q['company_id'] ? $db->one('SELECT name, city FROM companies WHERE tenant_id = ? AND id = ?', [$tid, $q['company_id']]) : null;
         $contact = !empty($opp['contact_id']) ? $db->one('SELECT first_name, last_name FROM contacts WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$tid, $opp['contact_id']]) : null;
         $tenant = $db->one('SELECT name FROM tenants WHERE id = ?', [$tid]);
-        $set = fn($k) => \App\Support\Settings::get($db, $tid, $k);
-        return ['title' => 'Angebot ' . $q['number'], 'q' => $q, 'v' => $v, 'items' => $items, 'totals' => $items ? QuoteItems::totals($items) : null,
-            'company' => $company, 'contact' => $contact, 'tenant' => $tenant, 'tenantId' => $tid, 'sender' => $set('doc_sender'), 'footer' => $set('doc_footer'), 'terms' => $set('quote_terms')];
+        $tpl = DocTemplates::resolve($db, $tid, 'quote', $templateId ?? (isset($q['template_id']) ? (int)$q['template_id'] : null));
+        return self::documentVars(['q' => $q, 'v' => $v, 'items' => $items, 'company' => $company, 'contact' => $contact, 'tenant' => $tenant, 'tenantId' => $tid, 'tpl' => $tpl]);
+    }
+
+    /** Ergänzt Summen und Platzhalterwerte (auch für die Vorschau im Vorlagen-Editor mit Beispieldaten). */
+    public static function documentVars(array $d): array
+    {
+        $totals = $d['items'] ? QuoteItems::totals($d['items']) : null;
+        $cur = (string)$d['v']['currency'];
+        $d['ph'] = [
+            'firma' => (string)($d['company']['name'] ?? ''),
+            'ansprechpartner' => $d['contact'] ? trim($d['contact']['first_name'] . ' ' . $d['contact']['last_name']) : '',
+            'nummer' => (string)$d['q']['number'], 'titel' => (string)$d['q']['title'], 'version' => (string)$d['v']['version_no'],
+            'datum' => fmt_date(substr((string)$d['v']['created_at'], 0, 10)), 'gueltig_bis' => $d['v']['valid_until'] ? fmt_date($d['v']['valid_until']) : '',
+            'summe_netto' => fmt_money($totals['net'] ?? (int)$d['v']['amount_cents'], $cur), 'summe_brutto' => $totals ? fmt_money($totals['gross'], $cur) : '',
+            'mandant' => (string)($d['tenant']['name'] ?? ''),
+        ];
+        return $d + ['title' => $d['tpl']['config']['heading'] . ' ' . $d['q']['number'], 'totals' => $totals];
+    }
+
+    /** Dokumentvorlage eines Angebots wählen (leer = Standardvorlage). */
+    public function template(Ctx $c): Response
+    {
+        $q = $c->authz()->find('quote', $c->id(), 'update');
+        $raw = $c->req->input('template_id');
+        $tid = $c->tenantId();
+        $id = $raw === '' ? null : (int)$raw;
+        if ($id !== null && !$c->db()->value("SELECT 1 FROM document_templates WHERE tenant_id = ? AND kind = 'quote' AND id = ?", [$tid, $id])) {
+            throw new HttpException(422, 'Vorlage nicht gefunden.');
+        }
+        $n = $c->db()->run('UPDATE quotes SET template_id = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND version = ?',
+            [$id, utc_now(), $tid, $q['id'], (int)$c->req->input('version')])->rowCount();
+        if ($n !== 1) {
+            throw new HttpException(409, 'Das Angebot wurde zwischenzeitlich geändert. Bitte neu laden.');
+        }
+        Support::audit($c, 'quote.template', 'quote', (int)$q['id'], ['template' => $id]);
+        $c->flash('success', 'Dokumentvorlage gespeichert.');
+        return $c->redirect($c->t('/quotes/' . $q['id']));
     }
 
     /** Angebot per E-Mail mit Link zur Online-Ansicht senden (Transaktionsmail, keine Werbung). */

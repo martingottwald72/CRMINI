@@ -72,6 +72,7 @@ $nav = static function (string $href, string $label, bool $exact = false) use ($
         <li class="sep" aria-hidden="true">Verwaltung</li>
         <?php if ($a->has('workflow.admin')) echo $nav("$b/workflows", 'Workflows') ?>
         <?php if ($a->has('tenant.admin') || $a->has('service.admin') || $a->has('marketing.admin')) echo $nav("$b/settings", 'Einstellungen') ?>
+        <?php if ($a->has('tenant.admin')) echo $nav("$b/document-templates", 'Dokumentvorlagen') ?>
         <?php if ($a->has('users.admin')) { echo $nav("$b/admin/members", 'Nutzer & Rollen'); echo $nav("$b/admin/audit", 'Änderungsprotokoll'); } ?>
         <?= $nav("$b/devices", 'Apps & Geräte') ?>
       <?php endif ?>

@@ -76,6 +76,7 @@ Mit freundlichen Grüßen
     <button class="btn btn-sm" type="submit">Ziel speichern</button></form>
 </section>
 <section class="card" id="documents" aria-labelledby="h-doc"><h2 id="h-doc">Angebotsdokumente</h2>
+  <p class="muted small">Grundwerte für Angebote ohne Dokumentvorlage und für neue Vorlagen. Logo-Position, Farbe, Schrift, Einleitung, Schlusstext und eine dreispaltige Fußzeile gestaltest du unter <a href="<?= e($c->t('/document-templates')) ?>">Dokumentvorlagen</a>.</p>
   <form method="post" action="<?= e($c->t('/settings')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="section" value="documents">
     <div class="field"><label for="d-s">Absender (Anschrift, Telefon, E-Mail)</label><textarea id="d-s" name="doc_sender" rows="4" maxlength="1000"><?= e($settings['doc_sender']) ?></textarea></div>
     <div class="field"><label for="d-t">Bedingungen (Zahlungsziel, Leistungszeitraum, Annahme)</label><textarea id="d-t" name="quote_terms" rows="4" maxlength="4000"><?= e($settings['quote_terms']) ?></textarea></div>
