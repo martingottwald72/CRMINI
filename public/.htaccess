@@ -1,3 +1,5 @@
+# Gilt auch, wenn ein übergeordnetes .htaccess (z. B. /crm/.htaccess) alles sperrt – sonst 403 auf allen Seiten außer /index.php
+Require all granted
 Options -Indexes
 RewriteEngine On
 # Authorization-Header an PHP durchreichen (API-Token der App; CGI/FPM verwirft ihn sonst)
