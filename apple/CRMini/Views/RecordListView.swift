@@ -75,6 +75,7 @@ struct RecordListView: View {
             }
             ForEach(visible) { rec in
                 RecordRow(record: rec)
+                    .accessibilityIdentifier("record.row")
                     .tag(rec.key)
                     .swipeActions(edge: .trailing) {
                         if schema.canEdit && app.can("\(schema.resource).delete") {

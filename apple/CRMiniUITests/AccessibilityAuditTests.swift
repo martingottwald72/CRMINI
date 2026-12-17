@@ -29,6 +29,7 @@ final class AccessibilityAuditTests: XCTestCase {
         if pw.waitForExistence(timeout: 3) { pw.tap(); pw.typeText("ein-langes-passwort") }
         #if os(iOS)
         // Tastatur ausblenden, damit sie keinen Text verdeckt (sonst meldet das Audit Kontrastfehler unter der Tastatur)
+        if app.keyboards.buttons["Hide keyboard"].exists { app.keyboards.buttons["Hide keyboard"].tap(); sleep(1) }   // iPad
         if app.keyboards.count > 0 { app.swipeDown(); sleep(1) }
         if app.keyboards.count > 0 { app.navigationBars.element(boundBy: 0).tap(); sleep(1) }
         #endif
@@ -52,7 +53,12 @@ final class AccessibilityAuditTests: XCTestCase {
         app.launch()
 
         // angemeldet: auf dem iPhone zeigt die App zuerst die Übersicht, die Seitenleiste liegt eine Ebene darüber
+        #if os(iOS)
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 60), "angemeldet")
+        #else
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 60), "angemeldet")
+        #endif
+        print("A11Y-BAUM:\n" + String(app.debugDescription.prefix(6000)))   // Diagnose der Navigation
         sleep(8)   // erster Abgleich
 
         let areas = [("dashboard", "Übersicht"), ("contact", "Kontakte"), ("pipeline", "Pipeline"), ("case", "Tickets"),
@@ -62,7 +68,8 @@ final class AccessibilityAuditTests: XCTestCase {
             sleep(2)
             audit(app, screen: title)
             if title == "Kontakte" || title == "Tickets" {
-                let cell = app.cells.element(boundBy: 0)
+                let row = app.descendants(matching: .any)["record.row"].firstMatch
+                let cell = row.exists ? row : app.cells.element(boundBy: 0)
                 if cell.waitForExistence(timeout: 5) {
                     cell.tap()
                     sleep(2)
@@ -96,6 +103,11 @@ final class AccessibilityAuditTests: XCTestCase {
             try app.performAccessibilityAudit(for: .all) { issue in
                 // WCAG 1.4.3: Kontrast gilt nicht für inaktive Bedienelemente (z. B. „Anmelden“ vor dem Ausfüllen)
                 if issue.auditType == .contrast, issue.element?.isEnabled == false || (skipDisabled && issue.element == nil) { return true }
+                #if os(macOS)
+                // Touch Bar und ihre Gruppe gehören zum System, nicht zur App
+                if let el = issue.element, el.elementType == .touchBar || (el.elementType == .group && el.label.isEmpty && el.identifier.isEmpty
+                    && (issue.auditType == .sufficientElementDescription || issue.auditType == .parentChild)) { return true }
+                #endif
                 #if os(iOS)
                 // Passwortfelder sind bewusst einzeilig (keine Umbrüche in Geheimnissen) – „Text abgeschnitten“ ist dort hinzunehmen
                 if issue.auditType == .textClipped, issue.element?.elementType == .secureTextField { return true }
