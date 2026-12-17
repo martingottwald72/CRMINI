@@ -74,6 +74,7 @@ struct DashboardView: View {
             }
         }
         .contentListStyle()
+        .crispScrollEdges()
         .headerProminence(.increased)   // Abschnittstitel in Primärfarbe und Textgröße (Kontrast, Dynamic Type)
         .navigationTitle("Übersicht")
         .refreshable { await app.syncNow() }

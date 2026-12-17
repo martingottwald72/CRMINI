@@ -79,6 +79,7 @@ struct LoginView: View {
             .formStyle(.grouped)
             .headerProminence(.increased)
             .scrollDismissesKeyboard(.interactively)
+            .crispScrollEdges()
             .navigationTitle("CRMini")
             #if os(macOS)
             .frame(minWidth: 420, idealWidth: 460, minHeight: 420)

@@ -21,6 +21,7 @@ struct PipelineBoardView: View {
             }
             .padding()
         }
+        .crispScrollEdges()
         .overlay {
             if stages.isEmpty {
                 ContentUnavailableView("Noch keine Pipeline", systemImage: "rectangle.split.3x1", description: Text("Bitte einmal mit dem Server synchronisieren."))

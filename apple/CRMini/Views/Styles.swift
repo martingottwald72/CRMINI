@@ -18,6 +18,17 @@ extension View {
     }
 }
 
+extension View {
+    /// Harte statt weich ausgeblendete Kante unter Leisten (ab iOS/macOS 26): Text am Rand bleibt kontraststark lesbar.
+    @ViewBuilder func crispScrollEdges() -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            self.scrollEdgeEffectStyle(.hard, for: .all)
+        } else {
+            self
+        }
+    }
+}
+
 /// Bezeichnung über Wert statt nebeneinander: bricht bei großer Schrift sauber um (Dynamic Type, nichts abgeschnitten).
 struct InfoRow<Value: View>: View {
     let label: String
