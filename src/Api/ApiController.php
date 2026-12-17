@@ -136,6 +136,14 @@ final class ApiController
             }
             return $r;
         }, $rows);
+        if (self::isAgent($c)) {
+            // Datenminimierung: nur, was für Leads, Unternehmen, Kontakte, Notizen und Aufgaben nötig ist
+            return Response::json([
+                'members' => $int($db->all("SELECT u.id, u.name FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = ? AND m.status = 'active' AND u.status = 'active' ORDER BY u.name", [$tid]), ['id']),
+                'areas' => $int($db->all('SELECT id, name, kind FROM areas WHERE tenant_id = ? ORDER BY position, name', [$tid]), ['id']),
+                'enums' => array_filter(Registry::ENUMS, fn($k) => in_array(explode('.', $k)[0], self::AGENT_RESOURCES, true), ARRAY_FILTER_USE_KEY),
+            ]);
+        }
         $stages = $int($db->all('SELECT s.id, s.pipeline_id, s.name, s.position, s.probability, s.kind FROM pipeline_stages s WHERE s.tenant_id = ? ORDER BY s.pipeline_id, s.position', [$tid]),
             ['id', 'pipeline_id', 'position', 'probability']);
         $pipelines = $int($db->all('SELECT id, name, is_default FROM pipelines WHERE tenant_id = ? ORDER BY is_default DESC, name', [$tid]), ['id', 'is_default']);
@@ -182,6 +190,24 @@ final class ApiController
     private static function isAgent(Ctx $c): bool
     {
         return ($c->params['_token_kind'] ?? '') === 'agent';
+    }
+
+    /** Verweisfelder, deren Ziel für Agenten gesperrt ist (z. B. activity.case_id, lead.campaign_id). */
+    private static function blockedRefs(string $res): array
+    {
+        return array_keys(array_filter(Registry::spec($res)['refs'], fn($target) => !in_array($target, self::AGENT_RESOURCES, true)));
+    }
+
+    /** Für Agenten: Verweise auf gesperrte Ressourcen aus der Ausgabe entfernen. */
+    private static function redact(Ctx $c, string $res, ?array $rec): ?array
+    {
+        if ($rec === null || !self::isAgent($c) || !isset($rec['data']) || !is_array($rec['data'])) {
+            return $rec;
+        }
+        foreach (self::blockedRefs($res) as $f) {
+            unset($rec['data'][$f]);
+        }
+        return $rec;
     }
 
     private function resource(Ctx $c, ?string $segment = null): string
@@ -244,6 +270,9 @@ final class ApiController
             if ($v === '' || isset($fixed[$f])) {
                 continue;
             }
+            if (self::isAgent($c) && !in_array($refRes, self::AGENT_RESOURCES, true)) {
+                throw new HttpException(403, "Filter $f ist für Agenten-Schlüssel nicht freigegeben.");
+            }
             if (!is_uuid($v)) {
                 throw new HttpException(422, "Filter $f erwartet eine UUID.");
             }
@@ -270,16 +299,18 @@ final class ApiController
             $params[] = self::utc($since, 'updated_since');
         }
         $rows = $c->db()->all("SELECT x.* FROM {$spec['table']} x WHERE $where ORDER BY x.id DESC LIMIT $limit OFFSET $offset", $params);
-        return Response::json(['items' => $svc->serializeRows($res, $rows), 'limit' => $limit, 'offset' => $offset]);
+        $items = array_map(fn($r) => self::redact($c, $res, $r), $svc->serializeRows($res, $rows));
+        return Response::json(['items' => $items, 'limit' => $limit, 'offset' => $offset]);
     }
 
+    /** Zeitangabe ohne Offset gilt als UTC (Regel 6). */
     private static function utc(string $v, string $field): string
     {
-        $ts = strtotime($v);
-        if ($ts === false) {
+        try {
+            return (new \DateTimeImmutable($v, new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        } catch (\Exception) {
             throw new HttpException(422, "Filter $field: ungültiger Zeitpunkt.");
         }
-        return gmdate('Y-m-d H:i:s', $ts);
     }
 
     public function get(Ctx $c): Response
@@ -293,7 +324,7 @@ final class ApiController
         if (!$rec) {
             throw new HttpException(404, 'Datensatz nicht gefunden.');
         }
-        return Response::json($rec);
+        return Response::json(self::redact($c, $res, $rec));
     }
 
     public function write(Ctx $c): Response
@@ -337,6 +368,12 @@ final class ApiController
     /** POST /api/v1/tasks/{uuid}/complete bzw. /reopen – Aufgabe erledigen oder wieder öffnen. */
     public function taskComplete(Ctx $c): Response
     {
+        $row = $c->db()->one("SELECT id, done_at FROM activities WHERE tenant_id = ? AND uuid = ? AND type = 'task' AND deleted_at IS NULL",
+            [$c->tenantId(), strtolower($c->params['uuid'] ?? '')]);
+        $rec = $row ? (new SyncService($c->db(), $c->authz(), $c->tenantId(), $c->userId()))->serializeOne('activity', (int)$row['id']) : null;
+        if ($row && $row['done_at'] !== null && $rec) {
+            return Response::json(['status' => 'applied', 'unchanged' => true, 'record' => self::redact($c, 'activity', $rec)]);   // Erledigt-Zeitpunkt bleibt
+        }
         return $this->mutate($c, 'activity', 'task', 'update', $c->params['uuid'] ?? null,
             ['base_version' => $c->req->json()['base_version'] ?? null, 'data' => ['done_at' => utc_now()]]);
     }
@@ -362,6 +399,13 @@ final class ApiController
             }
         }
         $data = is_array($in['data'] ?? null) ? $in['data'] : $in;
+        if (self::isAgent($c)) {
+            foreach (self::blockedRefs($res) as $f) {
+                if (array_key_exists($f, $data) && $data[$f] !== null && $data[$f] !== '') {
+                    throw new HttpException(422, "Feld $f ist für Agenten-Schlüssel nicht freigegeben.");
+                }
+            }
+        }
         if ($type !== null) {
             if ($op === 'create') {
                 $data['type'] = $type;
@@ -395,6 +439,9 @@ final class ApiController
             $rid = $c->db()->value('SELECT id FROM ' . Registry::TABLES[$res] . ' WHERE tenant_id = ? AND uuid = ?', [$c->tenantId(), strtolower((string)$uuid)]);
             (new \App\Core\Audit($c->db()))->log($c->tenantId(), $c->userId(), "api.agent_$op", $res, $rid ? (int)$rid : null,
                 ['key' => (string)($c->params['_token_name'] ?? ''), 'token_id' => $tokenId] + ($type ? ['type' => $type] : []));
+        }
+        if (isset($r['record'])) {
+            $r['record'] = self::redact($c, $res, $r['record']);
         }
         $status = match ($r['status']) { 'applied' => $op === 'create' && empty($r['replayed']) ? 201 : 200, 'conflict' => 409, default => $r['code'] ?? 422 };
         return Response::json($r, $status);

@@ -77,7 +77,7 @@ final class OpenApi
         }
         $paths['/api/v1/me'] = ['get' => ['operationId' => 'me', 'summary' => 'Eigene Person, Mandant, Rechte und Schlüsselrechte',
             'responses' => ['200' => self::json(['type' => 'object'])]]];
-        $paths['/api/v1/meta'] = ['get' => ['operationId' => 'meta', 'summary' => 'Auswahllisten: Personen (assignee_user_id), Bereiche, Pipelines, Aufzählungen',
+        $paths['/api/v1/meta'] = ['get' => ['operationId' => 'meta', 'summary' => 'Auswahllisten: Personen (id, Name für assignee_user_id), Bereiche, Aufzählungen',
             'responses' => ['200' => self::json(['type' => 'object'])]]];
 
         return [
@@ -115,9 +115,12 @@ final class OpenApi
     {
         $out = [];
         foreach ($fields as $f) {
+            if (isset($spec['refs'][$f]) && !in_array($spec['refs'][$f], ApiController::AGENT_RESOURCES, true)) {
+                continue;   // Verweise auf Chancen, Tickets, Kampagnen … sind für Agenten gesperrt
+            }
             $p = match (true) {
                 isset($spec['refs'][$f]) => ['type' => ['string', 'null'], 'format' => 'uuid', 'description' => 'UUID eines ' . (self::TITLES[$spec['refs'][$f]] ?? $spec['refs'][$f]) . '-Datensatzes'],
-                in_array($f, Registry::DATETIME_FIELDS, true) => ['type' => ['string', 'null'], 'description' => 'Zeitpunkt (UTC), z. B. 2026-12-24 09:00:00'],
+                in_array($f, Registry::DATETIME_FIELDS, true) => ['type' => ['string', 'null'], 'description' => 'Zeitpunkt; ohne Zeitzonenangabe UTC, z. B. 2026-12-24 09:00:00 oder 2026-12-24T09:00:00+01:00'],
                 in_array($f, Registry::DATE_FIELDS, true) => ['type' => ['string', 'null'], 'format' => 'date'],
                 in_array($f, Registry::INT_FIELDS, true), in_array($f, ['owner_user_id', 'team_id', 'score'], true) => ['type' => ['integer', 'null']],
                 default => ['type' => ['string', 'null']],
@@ -146,7 +149,10 @@ final class OpenApi
                 $out[] = ['name' => $f, 'in' => 'query', 'schema' => ['type' => 'string'], 'description' => 'exakter Wert'];
             }
         }
-        foreach (array_keys($spec['refs']) as $f) {
+        foreach ($spec['refs'] as $f => $target) {
+            if (!in_array($target, ApiController::AGENT_RESOURCES, true)) {
+                continue;
+            }
             $out[] = ['name' => $f, 'in' => 'query', 'schema' => ['type' => 'string', 'format' => 'uuid']];
         }
         if ($res === 'activity') {

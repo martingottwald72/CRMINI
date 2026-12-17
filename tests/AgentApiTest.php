@@ -135,6 +135,17 @@ return [
         [$st] = $api->call('POST', "/api/v1/companies/$bu/notes", ['subject' => 'x']);
         T::eq(404, $st, 'keine Notiz an fremden Mandanten');
         T::eq('Beta Geheim', $env->db->value('SELECT name FROM companies WHERE id = ?', [$betaCo]), 'fremder Mandant unverändert');
+        // Verweise auf gesperrte Ressourcen (Tickets, Chancen, Kampagnen) weder schreibbar noch filterbar noch sichtbar
+        [$st] = $api->call('POST', '/api/v1/tasks', ['subject' => 'X', 'case_id' => uuid_v4()]);
+        T::eq(422, $st, 'case_id für Agenten gesperrt');
+        [$st] = $api->call('PATCH', '/api/v1/leads/' . $ld['record']['id'], ['campaign_id' => uuid_v4()]);
+        T::eq(422, $st, 'campaign_id für Agenten gesperrt');
+        [$st] = $api->call('GET', '/api/v1/activities?opportunity_id=' . uuid_v4());
+        T::eq(403, $st, 'Filter auf Chancen gesperrt');
+        [$st, $l] = $api->call('GET', '/api/v1/leads');
+        T::ok(!array_key_exists('campaign_id', $l['items'][0]['data']), 'Kampagnenverweis nicht ausgegeben');
+        [$st, $meta] = $api->call('GET', '/api/v1/meta');
+        T::ok(isset($meta['members'][0]['name']) && !isset($meta['members'][0]['email']) && !isset($meta['templates']), 'meta für Agenten reduziert');
         // Protokoll mit Schlüsselname
         $log = $env->db->all("SELECT action, meta FROM audit_log WHERE tenant_id = ? AND action LIKE 'api.agent_%' ORDER BY id", [$t]);
         T::ok(count($log) >= 5, 'Agenten-Änderungen im Änderungsprotokoll');
@@ -187,6 +198,10 @@ return [
         [$st, $d] = $api->call('POST', '/api/v1/tasks/' . $tk['record']['id'] . '/complete');
         T::eq(200, $st, 'erledigt');
         T::ok($d['record']['data']['done_at'] !== null, 'done_at gesetzt');
+        $doneAt = $d['record']['data']['done_at'];
+        $env->db->run("UPDATE activities SET done_at = '2026-01-01 00:00:00' WHERE uuid = ?", [$tk['record']['id']]);
+        [$st, $d] = $api->call('POST', '/api/v1/tasks/' . $tk['record']['id'] . '/complete');
+        T::eq('2026-01-01 00:00:00', $d['record']['data']['done_at'], 'erneutes Erledigen ändert den Zeitpunkt nicht');
         [$st, $d] = $api->call('POST', '/api/v1/tasks/' . $tk['record']['id'] . '/reopen');
         T::eq(null, $d['record']['data']['done_at'], 'wieder offen');
         [$st] = $api->call('POST', '/api/v1/tasks/' . $n['record']['id'] . '/complete');

@@ -10,7 +10,7 @@
 </tbody></table></div><?php endif ?></section>
 <section class="card" id="agenten" aria-labelledby="h-agent"><h2 id="h-agent">Agenten-Schlüssel (API)</h2>
   <p class="small">Damit können KI-Agenten und Automatisierungen über die <a href="<?= e($server) ?>/api/v1/openapi.json">JSON-API</a> Leads, Unternehmen und Kontakte anlegen und ändern sowie Notizen und Aufgaben dazu erfassen. Ein Schlüssel handelt mit <strong>Ihren</strong> Rechten und sieht nur, was Sie sehen – Angebote, Tickets, Kampagnen und Einstellungen bleiben gesperrt. Jede Änderung steht mit dem Schlüsselnamen im Änderungsprotokoll.</p>
-  <?php if ($agentKey): ?><div class="field"><label for="agent-key">Ihr neuer Schlüssel – wird nur jetzt angezeigt, bitte sicher im Agenten hinterlegen</label><input id="agent-key" type="text" readonly value="<?= e($agentKey) ?>"></div>
+  <?php if ($agentKey): ?><div class="field" role="status"><label for="agent-key">Ihr neuer Schlüssel – wird nur jetzt angezeigt, bitte sicher im Agenten hinterlegen</label><input id="agent-key" type="text" readonly autocomplete="off" spellcheck="false" autofocus value="<?= e($agentKey) ?>"></div>
   <p class="muted small">Verwendung: Kopfzeile <code>Authorization: Bearer …</code>, Serveradresse <code><?= e($server) ?></code>.</p><?php endif ?>
   <form method="post" action="<?= e($c->t('/devices/agent-key')) ?>"><?= $c->csrf() ?>
     <div class="field"><label for="ak-name">Name des Agenten</label><input id="ak-name" name="name" type="text" maxlength="120" required placeholder="z. B. Claude Vertriebsassistent"></div>
@@ -18,7 +18,8 @@
     <fieldset class="field"><legend>Rechte</legend>
       <label class="check"><input type="radio" name="access" value="write" checked> Lesen, anlegen und ändern</label>
       <label class="check"><input type="radio" name="access" value="read"> Nur lesen</label>
-      <label class="check"><input type="checkbox" name="can_delete" value="1"> Auch löschen erlauben (nur mit Schreibrecht)</label>
+      <label class="check"><input type="checkbox" name="can_delete" value="1" aria-describedby="ak-del-hint"> Auch löschen erlauben</label>
+      <p class="muted small" id="ak-del-hint">Wirkt nur zusammen mit „Lesen, anlegen und ändern“; bei „Nur lesen“ wird Löschen nie erlaubt.</p>
     </fieldset>
     <div><button class="btn btn-sm" type="submit">Schlüssel erstellen</button></div>
   </form>

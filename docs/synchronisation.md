@@ -78,7 +78,8 @@ Für KI-Agenten und Automatisierungen: Leads, Unternehmen, Kontakte anlegen und 
 | Personen für Zuweisung | `GET /api/v1/meta` → `members` |
 
 - Felder und Pflichtfelder wie in `App\Sync\Registry`; nicht schreibbare Felder (Zuständigkeit, Punkte, Nummern) werden ignoriert. Lead-Status nur über erlaubte Wechsel; Überführung in eine Chance bleibt im Web.
-- `Idempotency-Key: <8–128 Zeichen>` bei POST/PATCH: Wiederholung liefert das erste Ergebnis (`replayed: true`, 200) statt einer Dublette.
+- `Idempotency-Key: <8–128 Zeichen>` bei POST/PATCH: Wiederholung liefert das erste Ergebnis (`replayed: true`, 200) statt einer Dublette. Den Key nur für genau dieselbe Anfrage wiederverwenden – der Inhalt wird nicht verglichen.
+- Verweise auf gesperrte Ressourcen (`case_id`, `opportunity_id`, `campaign_id`, `project_id`) sind für Agenten weder schreibbar noch filterbar und fehlen in der Ausgabe; `meta` liefert nur Personen (ID, Name), Bereiche und Aufzählungen.
 - Ergebnis jeder Änderung: `{status: applied|conflict|rejected, record, error}`; HTTP 201/200, 409, 403, 422. Zu viele Anfragen: 429.
 - Gesperrt für Agenten-Schlüssel (403): Abgleich, Berichte, Chancen, Angebote, Aufträge, Projekte, Tickets, Kampagnen, Verträge, Produkte, Wissensdatenbank.
 - Tests: `tests/AgentApiTest.php`.

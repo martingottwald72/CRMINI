@@ -65,6 +65,6 @@ Alle neuen Mandantentabellen mit `tenant_id`, `UNIQUE(tenant_id,id)` und zusamme
 | Vertrieb | `products`, `quote_items`, `contracts` (Nummer `V-JJJJ-NNN`, Laufzeit, Kündigungsfrist, Auto-Verlängerung, Abrechnung, Wert, Verlängerungs-Chance), `sales_targets` |
 | Service | `sla_policies` (je Priorität), `cases` (Nummer `T-JJJJ-NNN`, Status, Priorität, Kanal, Bereich, Fristen, Erstreaktion, gelöst, SLA verletzt, CSAT), `case_messages` (in/out/note), `kb_articles`, `survey_responses` (NPS/CSAT, Token-Hash) |
 | Automatisierung | `workflow_rules`, `workflow_runs` (`UNIQUE(rule, event_key)`), `workflow_queue` (verzögerte Aktionen), `notifications` |
-| Client-Server | `api_tokens` (Hash, Gerät, Ablauf, Widerruf), `change_log` (per Trigger), `sync_mutations` (Idempotenz), `sync_state` |
+| Client-Server | `api_tokens` (Hash, Gerät, Ablauf, Widerruf; `kind` device/agent, `can_write`, `can_delete` für Agenten-Schlüssel, E-030), `change_log` (per Trigger), `sync_mutations` (Idempotenz), `sync_state` |
 
 Neue Spalten: `contacts` (`email_consent`, `consent_at`, `do_not_contact`, `lifecycle_stage`, `score`, `source`, `city`), `companies` (`customer_status`, `employees`), `leads` (`campaign_id`, `area_id`, `score`, `email_consent`), `opportunities.campaign_id`, `activities.case_id`, `activities.campaign_id` – FKs in MariaDB (E-009).
