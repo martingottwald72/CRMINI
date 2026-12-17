@@ -9,7 +9,8 @@ use App\Core\Db;
 final class Settings
 {
     public const DEFAULTS = [
-        'click_tracking' => '1',          // Klick-Zählung in Marketing-Mails (kein Öffnungs-Pixel, E-017)
+        'click_tracking' => '1',          // Klick-Zählung in Marketing-Mails
+        'open_tracking' => '0',           // Öffnungsmessung (Zählpixel) in Werbe-Mails – Standard aus (E-026)
         'mql_threshold' => '50',          // ab dieser Punktzahl wird ein Kontakt Marketing-qualifiziert
         'inbound_secret' => '',           // Geheimnis für den E-Mail-Eingang (Webhook)
         'inbound_default' => 'case',      // unklassifizierte Mails: case | lead

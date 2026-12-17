@@ -193,6 +193,7 @@ return static function (App $app): void {
     $app->route('GET', '/f/{token}', [PublicController::class, 'formShow'], $pub);
     $app->route('POST', '/f/{token}', [PublicController::class, 'formSubmit'], $pub);
     $app->route('GET', '/r/{token}/{n}', [PublicController::class, 'click'], $pub);
+    $app->route('GET', '/o/{token}.gif', [PublicController::class, 'open'], $pub);
     $app->route('GET', '/u/{token}', [PublicController::class, 'unsubscribeShow'], $pub);
     $app->route('POST', '/u/{token}', [PublicController::class, 'unsubscribe'], $pub);
     $app->route('GET', '/s/{token}', [PublicController::class, 'surveyShow'], $pub);

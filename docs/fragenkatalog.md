@@ -117,7 +117,7 @@ Eine unabhängige Prüfung hat einen eigenen Katalog mit 80 typischen CRM-Fragen
 - **Rechnungen und Zahlungsstatus**: gehören in die Buchhaltung (z. B. büro+/DATEV); Ausbaupfad: Schnittstelle, die den Zahlungsstatus am Vertrag anzeigt.
 - **Angebots-PDF auf dem Server**: Das Dokument wird über den Browser gedruckt bzw. als PDF gesichert (keine PDF-Bibliothek, E-002). Der Kunde nimmt online über den persönlichen Link an (E-023); keine qualifizierte elektronische Signatur.
 - **E-Mail-Versand im Massenumfang**: Warteschlange über SMTP des Mandanten; für sehr große Verteiler ein externer Versanddienst (Schnittstelle vorbereitet: `outbound_messages`).
-- **Öffnungsraten**: bewusst kein Tracking-Pixel (Datenschutz, E-017); gemessen werden Klicks und Reaktionen.
+- **Öffnungsraten**: abgedeckt seit E-026 – je Mandant einschaltbar (Standard aus), nur Werbe-Mails mit Einwilligung, Näherungswert wegen Bildsperren und Vorabladen.
 - **Bounces**: Unzustellbare Adressen werden derzeit von Hand markiert; automatische Bounce-Verarbeitung über den E-Mail-Eingang ist der nächste Schritt.
 - **E-Mail-Eingang**: Webhook (JSON) statt IMAP-Abruf.
 - **Kalender**: Termine, Anrufe und Aufgaben werden in CRMini geplant und lassen sich unter „Apps & Geräte“ als Kalender-Abo (ICS) in Outlook, Apple oder Google Kalender einbinden (nur lesend). Ein Zwei-Wege-Abgleich (Termine im Kalender anlegen → CRM) ist nicht enthalten.

@@ -18,7 +18,7 @@ final class Mailer
     }
 
     /** @return array{accepted:bool, info:string} — "accepted" heißt: vom Server angenommen, nicht zugestellt. */
-    public function send(string $to, string $subject, string $text): array
+    public function send(string $to, string $subject, string $text, ?string $html = null): array
     {
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
             return ['accepted' => false, 'info' => 'ungültige Adresse'];
@@ -27,14 +27,14 @@ final class Mailer
             return ['accepted' => false, 'info' => 'reservierte Beispieladresse – Versand unterbunden'];
         }
         $mail = $this->cfg['mail'];
-        $msg = $this->build($mail['from'], $mail['from_name'], $to, $subject, $text);
+        $msg = $this->build($mail['from'], $mail['from_name'], $to, $subject, $text, $html);
         return match ($mail['transport']) {
             'smtp' => $this->smtp($mail['smtp'], $mail['from'], $to, $msg),
             default => $this->log($to, $msg),
         };
     }
 
-    private function build(string $from, string $fromName, string $to, string $subject, string $text): string
+    private function build(string $from, string $fromName, string $to, string $subject, string $text, ?string $html = null): string
     {
         $enc = static fn(string $s) => '=?UTF-8?B?' . base64_encode($s) . '?=';
         $host = substr(strrchr($from, '@') ?: '@localhost', 1);
@@ -45,11 +45,20 @@ final class Mailer
             'Subject: ' . $enc($subject),
             'Message-ID: <' . bin2hex(random_bytes(12)) . "@$host>",
             'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8',
-            'Content-Transfer-Encoding: base64',
             'Auto-Submitted: auto-generated',
         ];
-        return implode("\r\n", $headers) . "\r\n\r\n" . chunk_split(base64_encode($text), 76, "\r\n");
+        $b64 = static fn(string $s) => chunk_split(base64_encode($s), 76, "\r\n");
+        if ($html === null) {
+            array_push($headers, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64');
+            return implode("\r\n", $headers) . "\r\n\r\n" . $b64($text);
+        }
+        // Text und HTML als Alternativen (HTML nur für Werbe-Mails mit eingeschalteter Öffnungsmessung)
+        $boundary = 'crmini-' . bin2hex(random_bytes(12));
+        $headers[] = "Content-Type: multipart/alternative; boundary=\"$boundary\"";
+        return implode("\r\n", $headers) . "\r\n\r\n"
+            . "--$boundary\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($text)
+            . "--$boundary\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($html)
+            . "--$boundary--\r\n";
     }
 
     private function log(string $to, string $msg): array

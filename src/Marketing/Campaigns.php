@@ -449,6 +449,9 @@ final class Campaigns
             'won_n' => (int)$opps['won_n'], 'won_cents' => $won, 'cost_cents' => $cost,
             'response_rate' => $members ? $responded / $members : null,
             'click_rate' => $sent ? $clicked / $sent : null,
+            // nur über Mails mit eingeschalteter Messung (sonst wäre die Rate verfälscht)
+            'open_rate' => ($tracked = (int)$db->value("SELECT COUNT(*) FROM outbound_messages WHERE tenant_id = ? AND campaign_id = ? AND status = 'sent' AND track_open = 1", [$tid, $cid]))
+                ? (int)$db->value("SELECT COUNT(*) FROM outbound_messages WHERE tenant_id = ? AND campaign_id = ? AND status = 'sent' AND track_open = 1 AND opened_at IS NOT NULL", [$tid, $cid]) / $tracked : null,
             'cost_per_lead_cents' => ($leads + $conv) > 0 && $cost > 0 ? intdiv($cost, $leads + $conv) : null,
             'roi' => $cost > 0 && ($won > 0 || in_array($camp['status'], ['completed', 'cancelled'], true)) ? ($won - $cost) / $cost : null,
         ];

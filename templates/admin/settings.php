@@ -84,7 +84,9 @@ Mit freundlichen Grüßen
 </section>
 <section class="card" id="general" aria-labelledby="h-g"><h2 id="h-g">Allgemein &amp; E-Mail-Eingang</h2>
   <form method="post" action="<?= e($c->t('/settings')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="section" value="general">
-    <label class="check"><input type="checkbox" name="click_tracking" value="1"<?= $settings['click_tracking'] === '1' ? ' checked' : '' ?>> Klicks in Werbe-Mails zählen (kein Öffnungs-Pixel)</label>
+    <label class="check"><input type="checkbox" name="click_tracking" value="1"<?= $settings['click_tracking'] === '1' ? ' checked' : '' ?>> Klicks in Werbe-Mails zählen</label>
+    <label class="check"><input type="checkbox" name="open_tracking" value="1"<?= $settings['open_tracking'] === '1' ? ' checked' : '' ?>> Öffnungen von Werbe-Mails messen (Zählpixel)</label>
+    <p class="hint">Nur einschalten, wenn Ihr Einwilligungstext die Messung von Öffnungen und Klicks nennt (Einwilligung nach § 25 TDDDG / Art. 6 DSGVO). Gilt für neu eingereihte Werbe-Mails; Service-Mails werden nie gemessen. Viele Mailprogramme laden Bilder vorab oder gar nicht – die Öffnungsrate ist ein Näherungswert.</p>
     <label class="check"><input type="checkbox" name="survey_after_resolve" value="1"<?= $settings['survey_after_resolve'] === '1' ? ' checked' : '' ?>> Nach gelöstem Ticket Zufriedenheitsumfrage senden</label>
     <div class="form-row">
       <div class="field"><label for="g-ib">Nicht zuordenbare E-Mails werden</label><select id="g-ib" name="inbound_default"><option value="case"<?= $settings['inbound_default'] === 'case' ? ' selected' : '' ?>>Tickets</option><option value="lead"<?= $settings['inbound_default'] === 'lead' ? ' selected' : '' ?>>Leads</option></select></div>

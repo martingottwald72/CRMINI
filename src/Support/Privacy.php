@@ -89,7 +89,7 @@ final class Privacy
             'werbewiderspruch' => $s['email'] ? (bool)$db->value('SELECT 1 FROM suppressions WHERE tenant_id = ? AND email_hash = ?', [$tid, hash('sha256', $s['email'])]) : false,
             'kampagnen' => $db->all("SELECT cp.name AS kampagne, m.status, m.created_at, m.responded_at FROM campaign_members m JOIN campaigns cp ON cp.tenant_id = m.tenant_id AND cp.id = m.campaign_id
                                      WHERE m.tenant_id = ? AND (m.contact_id IN ($c) OR m.lead_id IN ($l))", [$tid]),
-            'versandte_nachrichten' => $db->all("SELECT to_email, subject, body, status, sent_at, created_at FROM outbound_messages WHERE tenant_id = ? AND (contact_id IN ($c) OR lead_id IN ($l)"
+            'versandte_nachrichten' => $db->all("SELECT to_email, subject, body, status, sent_at, opened_at, created_at FROM outbound_messages WHERE tenant_id = ? AND (contact_id IN ($c) OR lead_id IN ($l)"
                 . ($s['email'] ? ' OR LOWER(to_email) = ?' : '') . ') ORDER BY id', $s['email'] ? [$tid, $s['email']] : [$tid]),
             'aktivitaeten' => $db->all("SELECT type, subject, body, due_at, done_at, created_at FROM activities WHERE tenant_id = ? AND deleted_at IS NULL AND (contact_id IN ($c) OR lead_id IN ($l)) ORDER BY id", [$tid]),
             'tickets' => array_map(function ($case) use ($db, $tid) {
