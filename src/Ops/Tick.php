@@ -44,6 +44,8 @@ final class Tick
                 $db->run("INSERT INTO sync_state (name, value) VALUES ('pruned_seq', ?)", [(string)$maxPruned]);
             }
             $db->run('DELETE FROM sync_mutations WHERE created_at < ?', [gmdate('Y-m-d H:i:s', $now - 30 * 86400)]);
+            $out['tenant_backups_pruned'] = \App\Tenancy\TenantDeleter::pruneBackups((string)$cfg['storage'],
+                (int)($cfg['ops']['tenant_backup_days'] ?? \App\Tenancy\TenantDeleter::BACKUP_DAYS));
             @file_put_contents(rtrim($cfg['storage'], '/') . '/ops-heartbeat.txt', gmdate('c'));
             return $out;
         } finally {

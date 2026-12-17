@@ -62,6 +62,8 @@ return static function (App $app): void {
     $app->route('GET', '/platform/tenants/new', [PlatformController::class, 'create'], $op);
     $app->route('POST', '/platform/tenants', [PlatformController::class, 'store'], $op);
     $app->route('POST', '/platform/tenants/{id}/status', [PlatformController::class, 'status'], $op);
+    $app->route('GET', '/platform/tenants/{id}/delete', [PlatformController::class, 'deleteForm'], $op);
+    $app->route('POST', '/platform/tenants/{id}/delete', [PlatformController::class, 'destroy'], $op);
     $app->route('POST', '/platform/logo', [PlatformController::class, 'logo'], $op);
 
     // Mandantenbereich
