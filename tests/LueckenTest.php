@@ -886,6 +886,9 @@ return [
         T::contains('Heimathafen', $csv, 'Spalte im Export');
         T::contains('Lübeck', $csv, 'Wert im Export');
         T::notContains('_id', $csv, 'keine interne Kennung');
+        $rep = $br->get("/t/alpha/reports/builder?run=1&source=contact&group=cf$fid&measure=count")->body;
+        T::contains('Heimathafen (eigenes Feld)', $rep, 'eigenes Feld als Gruppierung im Berichtsbaukasten');
+        T::contains('Lübeck', $rep, 'Gruppenwert');
         // Dubletten über den Namen
         $k3 = lk_contact($env, $t, ['first_name' => 'Hanna', 'last_name' => 'Hafen', 'email' => 'h.hafen@neue-firma-r2.de', 'owner_user_id' => $admin]);
         T::contains('Gleicher Name: Hanna Hafen', $br->get('/t/alpha/duplicates')->body, 'Namensdublette in der Liste');

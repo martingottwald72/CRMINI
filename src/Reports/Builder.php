@@ -17,6 +17,12 @@ final class Builder
     {
         $mon = $c->db()->driver === 'mysql' ? "DATE_FORMAT(x.created_at, '%Y-%m')" : "substr(x.created_at, 1, 7)";
         $owner = ['u.name', 'LEFT JOIN users u ON u.id = x.owner_user_id', 'Verantwortlich'];
+        // eigene Felder als Gruppierung (Feldkennung aus der Datenbank, als Ganzzahl eingesetzt – keine Eingabe im SQL)
+        $custom = [];
+        foreach ($c->db()->all("SELECT id, resource, label FROM custom_fields WHERE tenant_id = ? AND resource IN ('contact','lead') ORDER BY position, id", [$c->tenantId()]) as $f) {
+            $custom[$f['resource']]['cf' . (int)$f['id']] = ['cfv.value', 'LEFT JOIN custom_values cfv ON cfv.tenant_id = x.tenant_id AND cfv.record_id = x.id AND cfv.field_id = ' . (int)$f['id'],
+                $f['label'] . ' (eigenes Feld)'];
+        }
         return [
             'opportunity' => ['opportunity', 'opportunities', 'Verkaufschancen', [
                 'stage' => ['s.name', 'JOIN pipeline_stages s ON s.tenant_id = x.tenant_id AND s.id = x.stage_id', 'Phase'],
@@ -30,7 +36,7 @@ final class Builder
                 'status' => ['x.status', '', 'Status'], 'source' => ['x.source', '', 'Quelle'], 'owner' => $owner, 'month' => [$mon, '', 'Monat (angelegt)'],
                 'area' => ['ar.name', 'LEFT JOIN areas ar ON ar.tenant_id = x.tenant_id AND ar.id = x.area_id', 'Bereich'],
                 'campaign' => ['cp.name', 'LEFT JOIN campaigns cp ON cp.tenant_id = x.tenant_id AND cp.id = x.campaign_id', 'Kampagne'],
-            ], []],
+            ] + ($custom['lead'] ?? []), []],
             'case' => ['case', 'cases', 'Tickets', [
                 'status' => ['x.status', '', 'Status'], 'priority' => ['x.priority', '', 'Priorität'], 'channel' => ['x.channel', '', 'Kanal'],
                 'category' => ['x.category', '', 'Kategorie'], 'month' => [$mon, '', 'Monat (Eingang)'],
@@ -41,7 +47,7 @@ final class Builder
             'contact' => ['contact', 'contacts', 'Kontakte', [
                 'lifecycle' => ['x.lifecycle_stage', '', 'Lebenszyklus'], 'consent' => ['x.email_consent', '', 'Werbeeinwilligung'], 'source' => ['x.source', '', 'Quelle'],
                 'city' => ['x.city', '', 'Ort'], 'role' => ['x.contact_role', '', 'Rolle im Kaufprozess'], 'owner' => $owner, 'month' => [$mon, '', 'Monat (angelegt)'],
-            ], ['score' => 'Punkte']],
+            ] + ($custom['contact'] ?? []), ['score' => 'Punkte']],
             'contract' => ['contract', 'contracts', 'Verträge', [
                 'status' => ['x.status', '', 'Status'], 'interval' => ['x.billing_interval', '', 'Abrechnung'],
                 'product' => ['p.name', 'LEFT JOIN products p ON p.tenant_id = x.tenant_id AND p.id = x.product_id', 'Produkt'], 'owner' => $owner,
