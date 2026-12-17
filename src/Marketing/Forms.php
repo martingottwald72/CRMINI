@@ -16,8 +16,11 @@ final class Forms
 {
     public const FIELDS = ['name' => 'Name', 'email' => 'E-Mail', 'company' => 'Firma', 'phone' => 'Telefon', 'message' => 'Nachricht'];
 
-    /** @return string Ergebnis: confirm_sent | created | case_created */
-    public static function submit(Db $db, array $form, array $in): string
+    /**
+     * @param callable(int):void|null $sendNow versendet eine eingereihte Transaktionsmail sofort (Opt-In-Bestätigung), statt auf den Cronjob zu warten
+     * @return string Ergebnis: confirm_sent | created | case_created
+     */
+    public static function submit(Db $db, array $form, array $in, ?callable $sendNow = null): string
     {
         $tid = (int)$form['tenant_id'];
         $data = [];
@@ -46,7 +49,10 @@ final class Forms
         if ($form['double_opt_in']) {
             Messages::queue($db, $tid, ['to_email' => $data['email'], 'subject' => 'Bitte bestätigen Sie Ihre Anmeldung',
                 'body' => "Guten Tag {$data['name']},\n\nbitte bestätigen Sie Ihre Anfrage und Ihre Einwilligung mit einem Klick:\n{{base}}/f/confirm/$token\n\n"
-                    . "Wenn Sie diese Anfrage nicht gestellt haben, ignorieren Sie diese Nachricht einfach."], false);
+                    . "Wenn Sie diese Anfrage nicht gestellt haben, ignorieren Sie diese Nachricht einfach."], false, [], $msgId);
+            if ($sendNow !== null && $msgId) {
+                $sendNow($msgId);
+            }
             return 'confirm_sent';
         }
         self::createLead($db, $form, $subId, $data, $consent);

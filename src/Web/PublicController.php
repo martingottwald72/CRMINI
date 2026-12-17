@@ -195,7 +195,9 @@ final class PublicController
             return $this->page($c, 'public/form', ['title' => $f['name'], 'f' => $f, 'error' => null, 'old' => [], 'done' => 'created']);
         }
         try {
-            $done = Forms::submit($c->db(), $f, $c->req->post);
+            // Bestätigungsmail sofort versenden; misslingt das, bleibt sie in der Warteschlange bzw. wird als fehlgeschlagen vermerkt (Cronjob als Rückfall)
+            $sendNow = fn(int $id) => Messages::dispatch($c->db(), $c->app->mailer, (string)$c->app->cfg['url'], 1, $id);
+            $done = Forms::submit($c->db(), $f, $c->req->post, $sendNow);
         } catch (HttpException $e) {
             if ($e->status !== 422) {
                 throw $e;

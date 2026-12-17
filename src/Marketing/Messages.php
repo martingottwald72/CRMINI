@@ -38,7 +38,8 @@ final class Messages
         ], !empty($opts['marketing']), $person);
     }
 
-    public static function queue(Db $db, int $tid, array $m, bool $marketing, array $person = []): string
+    /** @param int|null $id erhält die Nummer der eingereihten Nachricht */
+    public static function queue(Db $db, int $tid, array $m, bool $marketing, array $person = [], ?int &$id = null): string
     {
         $email = mb_strtolower(trim((string)$m['to_email']));
         $reason = null;
@@ -69,7 +70,7 @@ final class Messages
             $body .= "\n\n--\nSie erhalten diese Nachricht, weil Sie zugestimmt haben. Abmelden: {{base}}/u/$token";
             $trackOpen = Settings::get($db, $tid, 'open_tracking') === '1';   // E-026: nur auf Wunsch des Mandanten
         }
-        $db->insert('outbound_messages', [
+        $id = $db->insert('outbound_messages', [
             'tenant_id' => $tid, 'campaign_id' => $m['campaign_id'] ?? null, 'member_id' => $m['member_id'] ?? null,
             'case_id' => $m['case_id'] ?? null, 'contact_id' => $m['contact_id'] ?? null, 'lead_id' => $m['lead_id'] ?? null,
             'to_email' => mb_substr($email, 0, 190), 'subject' => mb_substr((string)$m['subject'], 0, 190), 'body' => $body,
@@ -80,15 +81,19 @@ final class Messages
         return $reason ? 'unterdrückt: ' . $reason : 'in Warteschlange';
     }
 
-    /** Versand der Warteschlange (Konsole: tick / mail:dispatch). */
-    public static function dispatch(Db $db, Mailer $mailer, string $baseUrl, int $limit = 100): array
+    /**
+     * Versand der Warteschlange (Konsole: tick / mail:dispatch).
+     * Mit $onlyId wird genau diese Nachricht versendet (z. B. Opt-In-Bestätigung direkt beim Absenden, ohne auf den Cronjob zu warten).
+     */
+    public static function dispatch(Db $db, Mailer $mailer, string $baseUrl, int $limit = 100, ?int $onlyId = null): array
     {
         $stats = ['sent' => 0, 'failed' => 0];
         // Werbe-Mails pausierter Kampagnen bleiben in der Warteschlange und gehen erst nach dem Fortsetzen hinaus.
         foreach ($db->all("SELECT m.*, t.is_demo, t.status AS tenant_status, c.status AS campaign_status, c.deleted_at AS campaign_deleted FROM outbound_messages m
                            JOIN tenants t ON t.id = m.tenant_id
                            LEFT JOIN campaigns c ON c.tenant_id = m.tenant_id AND c.id = m.campaign_id
-                           WHERE m.status = 'queued' AND (m.is_marketing = 0 OR c.id IS NULL OR c.status <> 'paused' OR c.deleted_at IS NOT NULL) ORDER BY m.id LIMIT $limit") as $m) {
+                           WHERE m.status = 'queued' AND (m.is_marketing = 0 OR c.id IS NULL OR c.status <> 'paused' OR c.deleted_at IS NOT NULL)"
+                           . ($onlyId !== null ? ' AND m.id = ?' : '') . " ORDER BY m.id LIMIT $limit", $onlyId !== null ? [$onlyId] : []) as $m) {
             if ((int)$m['is_demo'] === 1 || !in_array($m['tenant_status'], ['active', 'trial'], true)) {
                 $db->run("UPDATE outbound_messages SET status = 'suppressed', reason = 'Mandant versendet nicht' WHERE id = ?", [$m['id']]);
                 continue;
