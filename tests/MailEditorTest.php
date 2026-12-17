@@ -6,7 +6,7 @@ use App\Core\Request;
 use App\Marketing\Messages;
 use App\Support\RichText;
 
-/** E-036: gemeinsamer Mail-Editor (formatierter Text) mit Dateianhängen. */
+/** E-038: gemeinsamer Mail-Editor (formatierter Text) mit Dateianhängen. */
 
 function me_setup(): array
 {
@@ -80,7 +80,7 @@ const ME_PDF = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF";
 const ME_PNG = "\x89PNG\r\n\x1a\n0000IHDR";
 
 return [
-    'Mail-Editor (E-036): Bereinigung entfernt aktive Inhalte, Textfassung und reiner Text' => function () {
+    'Mail-Editor (E-038): Bereinigung entfernt aktive Inhalte, Textfassung und reiner Text' => function () {
         $dirty = '<p onclick="x()">Hallo <b>Welt</b><script>alert(1)</script></p><a href="javascript:alert(1)">böse</a> <a href="https://ok.de/a?b=1&c=2" target="_blank">gut</a>'
             . '<img src="https://bild.de/x.png" onerror="x()"><div style="color:red">Absatz</div><iframe src="https://x.de"></iframe><table><tr><td>Zelle</td></tr></table>';
         $clean = RichText::sanitize($dirty);
@@ -106,7 +106,7 @@ return [
         T::contains('zwei (https://a.de)', $h['text'], 'Link in der Textfassung');
         T::eq(['html' => '', 'text' => ''], RichText::fromInput('<p><br></p>'), 'leerer Editor');
     },
-    'Mail-Editor (E-036): Mailer baut multipart/mixed mit Anhängen, verwirft Kopfzeilen-Injektion' => function () {
+    'Mail-Editor (E-038): Mailer baut multipart/mixed mit Anhängen, verwirft Kopfzeilen-Injektion' => function () {
         $env = new Env();
         $mailer = new Mailer($env->cfg);
         $p = $env->dir . '/a.pdf';
@@ -126,7 +126,7 @@ return [
         $mailer->send('kunde@kunde-m.de', 'Ohne', 'Nur Text', null, ['headers' => ['X-Fall: zwei']]);
         T::contains('Content-Type: text/plain', me_mail($env, 'X-Fall: zwei'), 'ohne HTML und Anhänge bleibt es einfacher Text');
     },
-    'Mail-Editor (E-036): Einzelmail an Kontakt mit Format, neuen und vorhandenen Dateien' => function () {
+    'Mail-Editor (E-038): Einzelmail an Kontakt mit Format, neuen und vorhandenen Dateien' => function () {
         extract(me_setup());
         $db = $env->db;
         $k = me_contact($env, $t, 'rita@kunde-r.de', $admin);
@@ -163,7 +163,7 @@ return [
         T::eq(303, $br->post("/t/alpha/mail/contact/$k", ['subject' => 'Kurz', 'body' => "Zeile eins\nZeile zwei"])->status, 'Text ohne Editor');
         T::eq('<p>Zeile eins<br>Zeile zwei</p>', $db->value("SELECT body_html FROM outbound_messages WHERE tenant_id = ? AND subject = 'Kurz'", [$t]), 'Text wird zu Absätzen');
     },
-    'Mail-Editor (E-036): Anhänge nur vom selben Datensatz und Mandanten, Typ und Menge geprüft' => function () {
+    'Mail-Editor (E-038): Anhänge nur vom selben Datensatz und Mandanten, Typ und Menge geprüft' => function () {
         extract(me_setup());
         $db = $env->db;
         $k = me_contact($env, $t, 'rita@kunde-r.de', $admin);
@@ -190,7 +190,7 @@ return [
         T::ok($br->post("/t/alpha/mail/contact/$k", ['subject' => 'a', 'body' => 'b'], false)->status >= 400, 'ohne CSRF-Token abgewiesen');
         T::eq(0, (int)$db->value('SELECT COUNT(*) FROM outbound_messages WHERE tenant_id = ?', [$t]), 'auch dann nichts versendet');
     },
-    'Mail-Editor (E-036): Ticketantwort und Angebotsversand mit Format und Anhang' => function () {
+    'Mail-Editor (E-038): Ticketantwort und Angebotsversand mit Format und Anhang' => function () {
         extract(me_setup());
         $db = $env->db;
         $k = me_contact($env, $t, 'rita@kunde-r.de', $admin);

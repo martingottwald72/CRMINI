@@ -93,7 +93,7 @@ final class Messages
             'mailbox_id' => $m['mailbox_id'] ?? null, 'message_id' => $m['message_id'] ?? null, 'in_reply_to' => $m['in_reply_to'] ?? null,
             'is_human' => (int)!empty($m['is_human']),
         ]);
-        // Dateianhänge (E-036): nur Dateien desselben Mandanten; der Aufrufer hat die Sichtbarkeit am Datensatz geprüft
+        // Dateianhänge (E-038): nur Dateien desselben Mandanten; der Aufrufer hat die Sichtbarkeit am Datensatz geprüft
         foreach (array_unique(array_map('intval', $m['attachment_ids'] ?? [])) as $aid) {
             if ($aid > 0 && $db->value('SELECT 1 FROM attachments WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$tid, $aid])) {
                 $db->insert('outbound_attachments', ['tenant_id' => $tid, 'message_id' => $id, 'attachment_id' => $aid]);
@@ -152,7 +152,7 @@ final class Messages
                         $files[(int)$m['newsletter_id']] ??= Newsletters::attachmentFiles($db, $storage, (int)$m['tenant_id'], (int)$m['newsletter_id']));
                 }
                 if (($m['body_html'] ?? null) !== null && $m['body_html'] !== '') {
-                    // Editor-Inhalt (E-036): bereinigtes HTML; ein Ausschnitt bekommt den schlichten Mailrahmen, ein Newsletter-Dokument geht unverändert
+                    // Editor-Inhalt (E-038): bereinigtes HTML; ein Ausschnitt bekommt den schlichten Mailrahmen, ein Newsletter-Dokument geht unverändert
                     $html = str_replace('{{base}}', $base, (string)$m['body_html']);
                     $html = str_starts_with($html, '<!DOCTYPE') ? $html : \App\Support\RichText::simpleDocument($html);
                     if ((int)$m['track_open'] === 1) {

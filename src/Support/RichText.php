@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace App\Support;
 
 /**
- * HTML des gemeinsamen Mail-Editors (E-036; Einzelmails, Ticketantworten, Angebotsversand, Newsletter):
+ * HTML des gemeinsamen Mail-Editors (E-038; Einzelmails, Ticketantworten, Angebotsversand, Newsletter):
  * Bereinigung über eine Allowlist, Textfassung, Platzhalter, E-Mail-Rahmen.
  * Die Ausgabe wird vollständig neu geschrieben (nie das Eingabe-HTML durchgereicht): nur erlaubte Elemente und Attribute,
  * alle Texte und Attributwerte escaped. Keine Skripte, Styles, Formulare, Ereignis-Attribute oder fremden Protokolle.
@@ -40,6 +40,7 @@ final class RichText
         libxml_use_internal_errors($prev);
         $body = $doc->getElementsByTagName('body')->item(0);
         $out = $body ? self::children($body, $images) : '';
+        $out = str_replace('<p></p>', '', $out);   // völlig leere Absätze (Browser erzeugen sie z. B. vor Listen)
         // leere Absätze am Ende entfernen
         return trim((string)preg_replace('#(<p>(<br>|\s|&nbsp;)*</p>\s*)+$#', '', $out));
     }

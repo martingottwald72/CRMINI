@@ -373,7 +373,7 @@ final class QuoteController
         if ($until < utc_now()) {
             $until = gmdate('Y-m-d H:i:s', time() + 14 * 86400);
         }
-        // Persönliche Nachricht aus dem Editor (E-036), dazu Dateien am Angebot als Anhang
+        // Persönliche Nachricht aus dem Editor (E-038), dazu Dateien am Angebot als Anhang
         ['html' => $noteHtml, 'text' => $note] = \App\Support\RichText::fromInput($c->req->input('message'));
         if (mb_strlen($note) > 20000 || strlen($noteHtml) > 200000) {
             throw new HttpException(422, 'Die Nachricht ist zu lang.');

@@ -27,7 +27,7 @@ final class Mailer
      * @param array $o from, from_name, reply_to, message_id, in_reply_to (ohne <>), auto (bool, Standard true: „Auto-Submitted“),
      *                 smtp (eigener Server des Servicepostfachs: host, port, encryption, user, pass),
      *                 headers (zusätzliche Kopfzeilen, z. B. List-Unsubscribe; geprüft gegen Zeilenumbrüche),
-     *                 attachments ([name, mime, path] oder ['name' => …, 'mime' => …, 'path'|'data' => …], E-036)
+     *                 attachments ([name, mime, path] oder ['name' => …, 'mime' => …, 'path'|'data' => …], E-038)
      * @return array{accepted:bool, info:string} — "accepted" heißt: vom Server angenommen, nicht zugestellt.
      */
     public function send(string $to, string $subject, string $text, ?string $html = null, array $o = []): array

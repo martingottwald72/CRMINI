@@ -145,7 +145,7 @@ final class Cases
      * $waitForCustomer: Ticket wartet danach auf den Kunden. $question: die Antwort ist eine Rückfrage (Kennzahl Qualität; wartet immer).
      * Absender ist das Servicepostfach des Tickets (bzw. das erste aktive), damit Antworten wieder im Eingang landen.
      * @param int|null $outboundId erhält die Nummer der eingeplanten Mail (für sofortigen Versand)
-     * @param array $mail body_html (bereinigtes HTML aus dem Editor), attachment_ids (Dateien am Ticket, E-036)
+     * @param array $mail body_html (bereinigtes HTML aus dem Editor), attachment_ids (Dateien am Ticket, E-038)
      */
     public static function reply(Db $db, int $tid, array $case, int $author, string $body, bool $waitForCustomer = true, ?string $uuid = null, ?int &$outboundId = null, bool $question = false, array $mail = []): int
     {

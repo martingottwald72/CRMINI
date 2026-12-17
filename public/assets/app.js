@@ -140,7 +140,7 @@
   });
 })();
 
-// Mail-Editor (E-036): formatierter Text über contenteditable. Das Textfeld bleibt das Formularfeld und erhält das HTML;
+// Mail-Editor (E-038): formatierter Text über contenteditable. Das Textfeld bleibt das Formularfeld und erhält das HTML;
 // der Server bereinigt es (Allowlist). Ohne JavaScript bleibt das Textfeld für reinen Text.
 (function () {
   'use strict';
