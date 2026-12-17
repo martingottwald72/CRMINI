@@ -35,4 +35,4 @@ Vorab zu klären: Anzeigename des Beratungshauses · Empfängeradresse · Absend
 
 ## Status
 
-Build- und Seed-Logik vorhanden. `release:deploy` und `/_ops/*` sind **noch nicht implementiert** (Etappe 5).
+Build- und Seed-Logik vorhanden. Seit 0.6.1 (E-027): Cron über `GET /_ops/tick?key=…`, Migration über `/_ops/migrate` (Formular mit Betriebsschlüssel). `release:deploy`, Backup/Restore über `/_ops/*` und automatische Umschaltung per `current.txt` sind **noch nicht implementiert**; die Erstinstallation auf ALL-INKL beschreibt die Installationsanleitung (SQL-Skript per phpMyAdmin).

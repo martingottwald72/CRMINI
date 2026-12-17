@@ -23,6 +23,9 @@ return [
         'smtp' => ['host' => '', 'port' => 587, 'user' => '', 'pass' => '', 'encryption' => 'starttls'],
     ],
     'invitation_ttl_hours' => 72,
+    // Betriebsaufrufe ohne Kommandozeile (Shared Hosting, E-027): Cronjob /_ops/tick und Migration /_ops/migrate.
+    // Leer = abgeschaltet (404). Mindestens 32 Zeichen, nur in app.local.php setzen.
+    'ops' => ['key' => ''],
     // Datenschutzerklärung (Pflicht für App-Store-Einreichung, Richtlinie 5.1.1(i)): eigene URL oder Angaben für /datenschutz
     'privacy' => [
         'url' => '',                      // gesetzt → /datenschutz leitet dorthin weiter

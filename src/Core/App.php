@@ -36,7 +36,7 @@ final class App
         $ctx = new Ctx($this, $req, $session);
         $isApi = str_starts_with($req->path, '/api/');
         try {
-            if (is_file($this->cfg['storage'] . '/ops/maintenance') && $req->path !== '/health') {
+            if (is_file($this->cfg['storage'] . '/ops/maintenance') && $req->path !== '/health' && !str_starts_with($req->path, '/_ops/')) {
                 throw new HttpException(503, 'Wartungsarbeiten – bitte in wenigen Minuten erneut versuchen.');
             }
             [$handler, $opts, $params] = $this->match($req);
