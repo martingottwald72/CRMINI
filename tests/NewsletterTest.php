@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 use App\Core\Mailer;
-use App\Marketing\NewsletterHtml;
+use App\Support\RichText;
 use App\Ops\Tick;
 
 /** Newsletter (E-037): Verteiler, Editor-HTML, Anhänge, Planung, Versand, Abmeldung, Isolation. */
@@ -50,7 +50,7 @@ return [
         $dirty = '<p onclick="x()">Hallo <b>{{first_name}}</b><script>alert(1)</script></p><div>Zeile</div><img src="javascript:alert(1)"><img src="/nl/bild/' . str_repeat('a', 40) . '" onerror="x" width="900">'
             . '<a href="javascript:alert(1)">böse</a> <a href="https://example.org/a?b=1&c=2" target="_blank">gut</a><a href="https://x.de/{{email}}">pl</a>'
             . '<style>p{}</style><iframe src="https://x"></iframe><span style="color:red">farbig</span><table><tr><td>Zelle</td></tr></table><h2>Titel</h2><ul><li>eins</li></ul>';
-        $h = NewsletterHtml::sanitize($dirty);
+        $h = RichText::sanitize($dirty, true);
         foreach (['onclick', 'script', 'alert', 'onerror', 'style', 'iframe', 'target', 'javascript', '<span', '<table', '<div'] as $bad) {
             T::notContains($bad, $h, "entfernt: $bad");
         }
@@ -62,10 +62,10 @@ return [
         T::notContains('href="https://x.de/', $h, 'Platzhalter im Linkziel verworfen');
         T::contains('farbig', $h, 'span ausgepackt');
         T::contains('<h2>Titel</h2><ul><li>eins</li></ul>', $h, 'Überschrift + Liste');
-        T::eq(['https://example.org/a?b=1&c=2'], NewsletterHtml::urls($h), 'Linkziele für Klickzählung');
-        $r = NewsletterHtml::render('<p>{{first_name}}</p>', ['first_name' => '<script>x</script>']);
+        T::eq(['https://example.org/a?b=1&c=2'], RichText::urls($h), 'Linkziele für Klickzählung');
+        $r = RichText::render('<p>{{first_name}}</p>', ['first_name' => '<script>x</script>']);
         T::eq('<p>&lt;script&gt;x&lt;/script&gt;</p>', $r, 'Platzhalterwerte escaped');
-        $txt = NewsletterHtml::toText('<h2>Neu</h2><p>Hallo <a href="https://a.de">hier</a></p><ul><li>eins</li><li>zwei</li></ul>');
+        $txt = RichText::toText('<h2>Neu</h2><p>Hallo <a href="https://a.de">hier</a></p><ul><li>eins</li><li>zwei</li></ul>');
         T::contains('NEU', $txt, 'Überschrift im Text');
         T::contains('hier (https://a.de)', $txt, 'Link im Text');
         T::contains('• zwei', $txt, 'Liste im Text');

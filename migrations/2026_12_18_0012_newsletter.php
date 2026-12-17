@@ -74,7 +74,6 @@ return [
 
     // Ausgehende Nachrichten: Bezug zum Newsletter und HTML-Fassung
     "ALTER TABLE outbound_messages ADD COLUMN newsletter_id {id} NULL",
-    ['mysql' => 'ALTER TABLE outbound_messages ADD COLUMN body_html MEDIUMTEXT NULL', 'sqlite' => 'ALTER TABLE outbound_messages ADD COLUMN body_html TEXT NULL'],
     ['mysql' => 'ALTER TABLE outbound_messages ADD CONSTRAINT fk_om_newsletter FOREIGN KEY (tenant_id, newsletter_id) REFERENCES newsletters(tenant_id, id)'],
     "ALTER TABLE outbound_messages ADD COLUMN clicked_at DATETIME NULL",
     "ALTER TABLE outbound_messages ADD COLUMN unsubscribed_at DATETIME NULL",

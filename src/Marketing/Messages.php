@@ -90,7 +90,15 @@ final class Messages
             'links' => $links ? json_encode($links) : null, 'is_marketing' => (int)$marketing, 'status' => $reason ? 'suppressed' : 'queued', 'reason' => $reason,
             'variant' => $m['variant'] ?? null, 'step_position' => $m['step_position'] ?? null,
             'track_open' => (int)!empty($trackOpen), 'token' => $token, 'created_at' => utc_now(),
+            'mailbox_id' => $m['mailbox_id'] ?? null, 'message_id' => $m['message_id'] ?? null, 'in_reply_to' => $m['in_reply_to'] ?? null,
+            'is_human' => (int)!empty($m['is_human']),
         ]);
+        // Dateianhänge (E-036): nur Dateien desselben Mandanten; der Aufrufer hat die Sichtbarkeit am Datensatz geprüft
+        foreach (array_unique(array_map('intval', $m['attachment_ids'] ?? [])) as $aid) {
+            if ($aid > 0 && $db->value('SELECT 1 FROM attachments WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$tid, $aid])) {
+                $db->insert('outbound_attachments', ['tenant_id' => $tid, 'message_id' => $id, 'attachment_id' => $aid]);
+            }
+        }
         return $reason ? 'unterdrückt: ' . $reason : 'in Warteschlange';
     }
 
@@ -102,6 +110,7 @@ final class Messages
     {
         $stats = ['sent' => 0, 'failed' => 0];
         $files = [];   // Anhänge je Newsletter (einmal je Durchlauf ermittelt)
+        $storage ??= $mailer->storage();
         // Werbe-Mails pausierter Kampagnen bleiben in der Warteschlange und gehen erst nach dem Fortsetzen hinaus.
         foreach ($db->all("SELECT m.*, t.is_demo, t.status AS tenant_status, c.status AS campaign_status, c.deleted_at AS campaign_deleted FROM outbound_messages m
                            JOIN tenants t ON t.id = m.tenant_id
@@ -128,24 +137,30 @@ final class Messages
             $base = rtrim($baseUrl, '/');
             $body = str_replace('{{base}}', $base, $m['body']);
             $pixel = $base . '/o/' . $m['token'] . '.gif';
-            $opts = [];
-            if ((int)$m['is_marketing'] === 1) {
-                // RFC 2369/8058: Abmelden direkt im Postfach (Ein-Klick)
-                $opts['headers'] = ['List-Unsubscribe: <' . $base . '/u/' . $m['token'] . '/1click>', 'List-Unsubscribe-Post: List-Unsubscribe=One-Click'];
-            }
-            if (($m['body_html'] ?? null) !== null) {
-                $html = str_replace('{{base}}', $base, (string)$m['body_html']);
-                if ((int)$m['track_open'] === 1) {
-                    $img = '<img src="' . htmlspecialchars($pixel, ENT_QUOTES, 'UTF-8') . '" width="1" height="1" alt="" style="display:block;border:0">';
-                    $html = str_contains($html, '</body>') ? str_replace('</body>', $img . '</body>', $html) : $html . $img;
-                }
-            } else {
-                $html = (int)$m['track_open'] === 1 ? self::html($body, $pixel) : null;
-            }
-            if ($m['newsletter_id'] && $storage !== null) {
-                $opts['attachments'] = $files[(int)$m['newsletter_id']] ??= Newsletters::attachmentFiles($db, $storage, (int)$m['tenant_id'], (int)$m['newsletter_id']);
-            }
             try {
+                $opts = ['message_id' => $m['message_id'], 'in_reply_to' => $m['in_reply_to'], 'auto' => (int)$m['is_human'] !== 1];
+                if ($m['mailbox_id']) {
+                    $opts = \App\Service\Mailboxes::senderOptions($db, $mailer, (int)$m['tenant_id'], (int)$m['mailbox_id']) + $opts;
+                }
+                if ((int)$m['is_marketing'] === 1) {
+                    // RFC 2369/8058: Abmelden direkt im Postfach (Ein-Klick, E-037)
+                    $opts['headers'] = ['List-Unsubscribe: <' . $base . '/u/' . $m['token'] . '/1click>', 'List-Unsubscribe-Post: List-Unsubscribe=One-Click'];
+                }
+                $opts['attachments'] = self::files($db, $mailer, $m);
+                if ($m['newsletter_id']) {
+                    $opts['attachments'] = array_merge($opts['attachments'],
+                        $files[(int)$m['newsletter_id']] ??= Newsletters::attachmentFiles($db, $storage, (int)$m['tenant_id'], (int)$m['newsletter_id']));
+                }
+                if (($m['body_html'] ?? null) !== null && $m['body_html'] !== '') {
+                    // Editor-Inhalt (E-036): bereinigtes HTML; ein Ausschnitt bekommt den schlichten Mailrahmen, ein Newsletter-Dokument geht unverändert
+                    $html = str_replace('{{base}}', $base, (string)$m['body_html']);
+                    $html = str_starts_with($html, '<!DOCTYPE') ? $html : \App\Support\RichText::simpleDocument($html);
+                    if ((int)$m['track_open'] === 1) {
+                        $html = str_replace('</body>', '<img src="' . htmlspecialchars($pixel, ENT_QUOTES, 'UTF-8') . '" width="1" height="1" alt="" style="display:block;border:0"></body>', $html);
+                    }
+                } else {
+                    $html = (int)$m['track_open'] === 1 ? self::html($body, $pixel) : null;
+                }
                 $res = $mailer->send($m['to_email'], $m['subject'], $body, $html, $opts);
                 if (!$res['accepted']) {
                     throw new \RuntimeException($res['info']);
@@ -162,6 +177,17 @@ final class Messages
             }
         }
         return $stats;
+    }
+
+    /** Anhänge einer Nachricht aus der Dateiablage (storage/files/<Mandant>/<Schlüssel>). */
+    private static function files(Db $db, Mailer $mailer, array $m): array
+    {
+        $out = [];
+        foreach ($db->all('SELECT a.filename, a.mime, a.storage_key FROM outbound_attachments oa JOIN attachments a ON a.tenant_id = oa.tenant_id AND a.id = oa.attachment_id
+                           WHERE oa.tenant_id = ? AND oa.message_id = ? AND a.deleted_at IS NULL ORDER BY oa.id', [$m['tenant_id'], $m['id']]) as $a) {
+            $out[] = ['name' => $a['filename'], 'mime' => $a['mime'], 'path' => $mailer->storage() . '/files/' . (int)$m['tenant_id'] . '/' . $a['storage_key']];
+        }
+        return $out;
     }
 
     /** Prüfung unmittelbar vor dem Versand einer Werbe-Mail. */

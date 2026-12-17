@@ -3,7 +3,7 @@ titel: Bedienung und gemeinsame Bausteine
 gruppe: Erste Schritte
 reihenfolge: 30
 global: ja
-vorlagen: partials/timeline, partials/owner-fields, partials/attachments, partials/custom-fields, partials/customer360, partials/mail-form, partials/privacy, partials/fields
+vorlagen: partials/timeline, partials/owner-fields, partials/attachments, partials/custom-fields, partials/customer360, partials/mail-form, partials/rich-editor, partials/privacy, partials/fields
 ---
 Viele Seiten in CRMini sind gleich aufgebaut: oben Titel und Hauptaktion, darunter Angaben, Verlauf, Dateien und – bei Personen – die Kundensicht. Dieses Kapitel erklärt die Bausteine, die überall vorkommen.
 
@@ -54,7 +54,19 @@ Bei Kontakten und Leads zeigt die *Kundensicht* auf einen Blick: Schlagwörter, 
 Bei Kontakten und Leads mit Adresse (ohne Sperre und ohne Widerspruch) kannst du eine persönliche Nachricht senden. Sie wird über die Warteschlange verschickt und im Verlauf festgehalten. Keine Werbung über diesen Weg.
 
 - `subject` **Betreff** der Mail.
-- `body` **Text** der Mail, unformatiert. Höchstens 50 Mails pro Stunde und Person.
+- `body` **Text** der Mail, mit Formatierung (siehe unten). Höchstens 50 Mails pro Stunde und Person.
+
+## Mail-Editor und Anhänge {#mail-editor}
+
+Überall, wo du eine Mail schreibst – *E-Mail schreiben* bei Kontakten und Leads, Antworten im Ticket, *An Kunden senden* beim Angebot –, steht derselbe Editor bereit.
+
+- **Werkzeugleiste:** fett, kursiv, unterstrichen, Zwischenüberschrift, Aufzählung, Nummerierung, Zitat, Link einfügen oder entfernen und *Formatierung entfernen*. Kurzbefehle: Strg+B, Strg+I, Strg+U (Mac: ⌘). Mit Tab erreichst du die Leiste, mit den Pfeiltasten wechselst du zwischen den Knöpfen.
+- **Einfügen aus Word oder Webseiten:** Fettung, Listen und Links bleiben, Schriftarten, Farben, Tabellen und Bilder fallen weg. Der Empfänger bekommt die formatierte Fassung und zusätzlich eine reine Textfassung.
+- **Links** sind nur mit `https://`, `http://` oder `mailto:` möglich.
+- `attachments` **Anhänge** – eine oder mehrere Dateien wählen: bis zu 10 Dateien, zusammen höchstens 15 MB; erlaubt sind PDF, Bilder, Office-Dokumente, Text, E-Mail und ZIP. Neue Dateien legt CRMini zusätzlich unter *Dateien* am Kontakt, Lead, Ticket oder Angebot ab – so bleibt nachvollziehbar, was verschickt wurde.
+- `attach_existing` **Vorhandene Dateien mitsenden** – Dateien, die schon am Datensatz liegen (z. B. das Angebot als PDF), per Häkchen anhängen.
+
+Ohne JavaScript erscheint ein einfaches Textfeld; Absätze und Links werden dann automatisch übernommen.
 
 ## Datenschutz: Auskunft und Löschung {#datenschutz}
 

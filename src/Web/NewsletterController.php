@@ -8,7 +8,7 @@ use App\Core\HttpException;
 use App\Core\Mailer;
 use App\Core\Response;
 use App\Crm\Support;
-use App\Marketing\NewsletterHtml;
+use App\Support\RichText;
 use App\Marketing\Newsletters;
 use App\Support\Attachments;
 
@@ -116,7 +116,7 @@ final class NewsletterController
         $db = $c->db();
         $tid = $c->tenantId();
         $errors = [];
-        if (trim(strip_tags((string)$nl['body_html'])) === '' && !NewsletterHtml::imageKeys((string)$nl['body_html'])) {
+        if (trim(strip_tags((string)$nl['body_html'])) === '' && !RichText::imageKeys((string)$nl['body_html'])) {
             $errors[] = 'Der Newsletter hat noch keinen Inhalt.';
         }
         $lists = Newsletters::listIds($db, $tid, (int)$nl['id']);
@@ -256,7 +256,7 @@ final class NewsletterController
         }
         unset($l);
         $files = $nl ? Newsletters::files($db, $tid, (int)$nl['id']) : [];
-        $inline = $nl ? array_flip(NewsletterHtml::imageKeys((string)$nl['body_html'])) : [];
+        $inline = $nl ? array_flip(RichText::imageKeys((string)$nl['body_html'])) : [];
         return [
             'title' => $title, 'row' => $row, 'error' => $error, 'nl' => $nl, 'lists' => $lists, 'files' => $files, 'inline' => $inline,
             'images' => array_values(array_map(fn($f) => ['url' => '/nl/bild/' . $f['storage_key'], 'name' => $f['filename']],
@@ -295,7 +295,7 @@ final class NewsletterController
         Support::required($c->req->input('name'), 'Name');
         Support::required($c->req->input('subject'), 'Betreff');
         $raw = $c->req->post['body_html'] ?? '';
-        $html = NewsletterHtml::sanitize(is_string($raw) ? $raw : '');
+        $html = RichText::fromInput(is_string($raw) ? $raw : '', true)['html'];
         $lists = $c->req->inputIds('list_ids');
         if ($lists) {
             $lists = array_map('intval', array_column($c->db()->all('SELECT id FROM mailing_lists WHERE tenant_id = ? AND deleted_at IS NULL AND id IN (' . \App\Core\Db::placeholders(count($lists)) . ')',

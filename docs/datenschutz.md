@@ -25,6 +25,7 @@ Keine Rechtsberatung. Vor Einsatz mit echten Kundendaten mit einer fachkundigen 
 4. Datenschutzhinweise und Impressum der Produktseite
 5. Umgang mit Supportzugriff (Freigabeprozess)
 6. MFA-Pflicht für alle Nutzer oder nur Admins
+7. KI-Export von Servicetickets (E-035): Zweck und Rechtsgrundlage für das Anlernen (eigenes Modell vs. externer Anbieter, AV-Vertrag, Drittland), Hinweis in den Datenschutzhinweisen für Kunden
 
 ## Marketing & Service (Vollausbau)
 
@@ -37,6 +38,8 @@ Keine Rechtsberatung. Vor Einsatz mit echten Kundendaten mit einer fachkundigen 
 - **Dateien**: außerhalb des Webroots, Zugriff nur über den Datensatz, Typ-Positivliste (E-019); bei Anonymisierung gelöscht.
 - **Angebotslink** `/q/{token}`: zeitlich begrenzt, nur Inhalt des Angebots, Token nur als Hash.
 - **Öffentliche Hilfe** `/hilfe/{mandant}`: nur ausdrücklich als öffentlich markierte, veröffentlichte Artikel.
+- **Servicepostfach** (E-035): Zugangsdaten AES-256-GCM-verschlüsselt, nie angezeigt oder protokolliert; Eingangsprotokoll speichert nur Absender, Betreff, Ergebnis. Eingangsbestätigung ist Service-Mail (keine Werbung), nie an automatische Absender. Anonymisieren leert auch Lösungstext und Eingangsprotokoll.
+- **KI-Export** (E-035): nur mit `case.export`, Standard pseudonymisiert (E-Mail, Telefon, IBAN, Namen, Ticketnummer) ohne interne Notizen, jeder Export im Audit-Log. Die Ersetzung ist keine Anonymisierung im Sinne der DSGVO (Freitext kann weitere Angaben enthalten).
 - **NPS-Sammelumfrage**: gilt als Werbung (BGH VI ZR 225/17) → nur mit Einwilligung, höchstens alle 90 Tage.
 - **Datenschutzerklärung für die App**: `/datenschutz` (Angaben über `config/app.local.php` → `privacy`, oder Weiterleitung auf eigene URL).
 - Offen (Martin): Aufbewahrungsfristen für Kampagnenereignisse und Umfrageantworten, Hinweis in der Datenschutzerklärung der Website zu Webformularen.

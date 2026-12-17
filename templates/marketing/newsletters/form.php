@@ -1,5 +1,5 @@
 <?php
-use App\Marketing\NewsletterHtml;
+use App\Support\RichText;
 use App\Marketing\Newsletters;
 use App\Support\Attachments;
 $isNew = !$nl;
@@ -14,7 +14,6 @@ if (!$isNew) {
 $sub = $isNew ? '' : '<span class="badge' . ($nl['status'] === 'scheduled' ? ' badge-accent' : '') . '">' . e(Newsletters::STATUS[$nl['status']]) . '</span>'
     . ($nl['status'] === 'scheduled' ? ' Versand am ' . e(fmt_dt($nl['scheduled_at'], $c->tz())) . ' Uhr' : '');
 $selected = array_map('intval', (array)($row['list_ids'] ?? []));
-$editor = CRMINI_ROOT . '/templates/partials/rich-editor.php';
 ?>
 <?= $view->partial('partials/page-header', ['title' => $title, 'crumb' => [$c->t('/newsletters'), 'Newsletter'], 'sub' => $sub, 'actions' => $actions]) ?>
 <?= $view->partial('partials/flash', ['error' => $error]) ?>
@@ -28,15 +27,9 @@ $editor = CRMINI_ROOT . '/templates/partials/rich-editor.php';
       ['subject', 'Betreff', 'text', 'required' => true, 'max' => 190, 'half' => true],
       ['preheader', 'Vorschautext (optional)', 'text', 'max' => 190, 'hint' => 'Erscheint in vielen Postfächern neben dem Betreff.'],
   ]]) ?>
-  <?php if (is_file($editor)): ?>
-    <?= $view->partial('partials/rich-editor', ['name' => 'body_html', 'id' => 'f-body_html', 'label' => 'Inhalt', 'value' => (string)($row['body_html'] ?? ''),
-        'images' => $images, 'placeholders' => NewsletterHtml::VARS, 'attachments' => false]) ?>
-  <?php else: ?>
-    <div class="field"><label for="f-body_html">Inhalt (HTML)</label>
-      <textarea id="f-body_html" name="body_html" rows="16"><?= e((string)($row['body_html'] ?? '')) ?></textarea>
-      <div class="hint">Erlaubt: Absätze, Überschriften, Fett/Kursiv/Unterstrichen, Listen, Zitate, Links, Trennlinien, Bilder.</div></div>
-  <?php endif ?>
-  <p class="hint">Platzhalter: <?= e(implode(', ', array_map(fn($k, $l) => '{{' . $k . '}} = ' . $l, array_keys(NewsletterHtml::VARS), NewsletterHtml::VARS))) ?>. Abmeldelink und Absender werden automatisch angefügt.</p>
+  <?= $view->partial('partials/rich-editor', ['name' => 'body_html', 'id' => 'f-body_html', 'label' => 'Inhalt', 'value' => (string)($row['body_html'] ?? ''), 'rows' => 16,
+      'images' => $images, 'placeholders' => RichText::VARS, 'attach' => false]) ?>
+  <p class="hint">Platzhalter: <?= e(implode(', ', array_map(fn($k, $l) => '{{' . $k . '}} = ' . $l, array_keys(RichText::VARS), RichText::VARS))) ?>. Abmeldelink und Absender werden automatisch angefügt.</p>
   <fieldset class="field"><legend class="label">Verteiler</legend>
     <?php if (!$lists): ?><p class="small muted">Noch keine Verteiler. <a href="<?= e($c->t('/lists/new')) ?>">Verteiler anlegen</a></p><?php endif ?>
     <?php foreach ($lists as $l): ?>

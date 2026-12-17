@@ -1,14 +1,15 @@
 <?php
 declare(strict_types=1);
 
-namespace App\Marketing;
+namespace App\Support;
 
 /**
- * HTML des Newsletter-Editors (E-037): Bereinigung über eine Allowlist, Textfassung, Platzhalter, E-Mail-Rahmen.
+ * HTML des gemeinsamen Mail-Editors (E-036; Einzelmails, Ticketantworten, Angebotsversand, Newsletter):
+ * Bereinigung über eine Allowlist, Textfassung, Platzhalter, E-Mail-Rahmen.
  * Die Ausgabe wird vollständig neu geschrieben (nie das Eingabe-HTML durchgereicht): nur erlaubte Elemente und Attribute,
  * alle Texte und Attributwerte escaped. Keine Skripte, Styles, Formulare, Ereignis-Attribute oder fremden Protokolle.
  */
-final class NewsletterHtml
+final class RichText
 {
     public const MAX_LENGTH = 200_000;
     /** Erlaubte Elemente → erlaubte Attribute. */
@@ -24,7 +25,8 @@ final class NewsletterHtml
     public const IMAGE_PATH = '#^/nl/bild/([a-f0-9]{40})$#';
     public const VARS = ['first_name' => 'Vorname', 'last_name' => 'Nachname', 'company' => 'Firma', 'email' => 'E-Mail', 'tenant' => 'Absender (Mandant)'];
 
-    public static function sanitize(string $html): string
+    /** @param bool $images Bilder zulassen (Newsletter); in persönlichen Mails entfallen sie. */
+    public static function sanitize(string $html, bool $images = false): string
     {
         $html = trim($html);
         if ($html === '') {
@@ -37,21 +39,21 @@ final class NewsletterHtml
         libxml_clear_errors();
         libxml_use_internal_errors($prev);
         $body = $doc->getElementsByTagName('body')->item(0);
-        $out = $body ? self::children($body) : '';
+        $out = $body ? self::children($body, $images) : '';
         // leere Absätze am Ende entfernen
         return trim((string)preg_replace('#(<p>(<br>|\s|&nbsp;)*</p>\s*)+$#', '', $out));
     }
 
-    private static function children(\DOMNode $n): string
+    private static function children(\DOMNode $n, bool $images): string
     {
         $s = '';
         foreach ($n->childNodes as $ch) {
-            $s .= self::node($ch);
+            $s .= self::node($ch, $images);
         }
         return $s;
     }
 
-    private static function node(\DOMNode $n): string
+    private static function node(\DOMNode $n, bool $images): string
     {
         if ($n instanceof \DOMText) {
             return htmlspecialchars($n->nodeValue ?? '', ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
@@ -66,8 +68,11 @@ final class NewsletterHtml
         if ($tag === 'div') {
             $tag = 'p';   // Absatztrenner mancher Browser
         }
+        if ($tag === 'img' && !$images) {
+            return '';
+        }
         if (!isset(self::ALLOWED[$tag])) {
-            return self::children($n);   // unbekannt (span, font, table …): auspacken, Inhalt behalten
+            return self::children($n, $images);   // unbekannt (span, font, table …): auspacken, Inhalt behalten
         }
         $attrs = '';
         foreach (self::ALLOWED[$tag] as $a) {
@@ -89,12 +94,12 @@ final class NewsletterHtml
             return '';
         }
         if ($tag === 'a' && !str_contains($attrs, ' href=')) {
-            return self::children($n);
+            return self::children($n, $images);
         }
         if (in_array($tag, self::VOID, true)) {
             return "<$tag$attrs>";
         }
-        return "<$tag$attrs>" . self::children($n) . "</$tag>";
+        return "<$tag$attrs>" . self::children($n, $images) . "</$tag>";
     }
 
     public static function safeHref(string $v): ?string
@@ -142,6 +147,37 @@ final class NewsletterHtml
         return preg_replace_callback('/\{\{\s*([a-z_]+)\s*\}\}/', fn($m) => (string)($vars[$m[1]] ?? ''), $text) ?? $text;
     }
 
+    /** Reiner Text (z. B. ohne JavaScript eingegeben oder ältere Einträge) → einfaches HTML mit Absätzen und klickbaren Links. */
+    public static function fromText(string $text): string
+    {
+        $out = '';
+        foreach (preg_split("/\n{2,}/", str_replace("\r", '', trim($text))) ?: [] as $para) {
+            if (trim($para) === '') {
+                continue;
+            }
+            $h = htmlspecialchars($para, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
+            $h = preg_replace('#https?://[^\s<>"\']+#', '<a href="$0">$0</a>', $h) ?? $h;
+            $out .= '<p>' . str_replace("\n", '<br>', $h) . '</p>';
+        }
+        return $out;
+    }
+
+    /** Sieht der Eingang nach HTML aus (Editor) oder nach reinem Text (Formular ohne JavaScript)? */
+    public static function looksLikeHtml(string $s): bool
+    {
+        return (bool)preg_match('#<(p|br|div|strong|b|em|i|u|s|ul|ol|li|a|h[1-3]|blockquote|hr|span|img)\b#i', $s);
+    }
+
+    /**
+     * Eingabe aus dem Editor-Feld: bereinigtes HTML und Textfassung. Ohne JavaScript kommt reiner Text an – der wird umgesetzt.
+     * @return array{html:string, text:string}
+     */
+    public static function fromInput(string $raw, bool $images = false): array
+    {
+        $html = self::looksLikeHtml($raw) ? self::sanitize($raw, $images) : self::sanitize(self::fromText($raw), $images);
+        return ['html' => $html, 'text' => $html === '' ? '' : self::toText($html)];
+    }
+
     /** Textfassung (multipart/alternative) aus bereinigtem HTML. */
     public static function toText(string $html): string
     {
@@ -187,6 +223,20 @@ final class NewsletterHtml
             };
         }
         return $s;
+    }
+
+    /** Schlichtes E-Mail-Dokument für persönliche Nachrichten (keine Rahmen, nur Schrift und Abstände inline). */
+    public static function simpleDocument(string $inner): string
+    {
+        $inner = strtr($inner, [
+            '<p>' => '<p style="margin:0 0 12px">',
+            '<blockquote>' => '<blockquote style="margin:0 0 12px;padding:2px 0 2px 12px;border-left:3px solid #c7cdd6;color:#475467">',
+            '<ul>' => '<ul style="margin:0 0 12px;padding-left:22px">', '<ol>' => '<ol style="margin:0 0 12px;padding-left:22px">',
+            '<h2>' => '<h2 style="font-size:19px;margin:16px 0 8px">', '<h3>' => '<h3 style="font-size:16px;margin:14px 0 6px">',
+        ]);
+        return '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"></head>'
+            . '<body style="margin:0;padding:12px;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#1d2939">'
+            . $inner . '</body></html>';
     }
 
     /** Vollständiges E-Mail-Dokument (Tabellenrahmen, Inline-Styles für Mailprogramme). */

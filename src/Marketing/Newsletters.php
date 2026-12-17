@@ -7,6 +7,7 @@ use App\Authz\Authorizer;
 use App\Core\Db;
 use App\Support\Attachments;
 use App\Support\Notifications;
+use App\Support\RichText;
 
 /**
  * Newsletter (E-037): Verteiler (Kontaktpool), Empfängerermittlung, geplanter Versand über „tick“, Abmeldung je Verteiler.
@@ -106,11 +107,11 @@ final class Newsletters
     public static function compose(Db $db, int $tid, array $nl, array $person): array
     {
         $vars = self::vars($db, $tid, $person);
-        $inner = NewsletterHtml::render((string)$nl['body_html'], $vars);
-        $subject = NewsletterHtml::renderText((string)$nl['subject'], $vars);
-        $doc = NewsletterHtml::document($inner, $subject, NewsletterHtml::renderText((string)($nl['preheader'] ?? ''), $vars), $vars['tenant']);
+        $inner = RichText::render((string)$nl['body_html'], $vars);
+        $subject = RichText::renderText((string)$nl['subject'], $vars);
+        $doc = RichText::document($inner, $subject, RichText::renderText((string)($nl['preheader'] ?? ''), $vars), $vars['tenant']);
         $doc = str_replace('src="/nl/bild/', 'src="{{base}}/nl/bild/', $doc);
-        return ['subject' => $subject, 'text' => NewsletterHtml::toText($inner), 'html' => $doc];
+        return ['subject' => $subject, 'text' => RichText::toText($inner), 'html' => $doc];
     }
 
     /** Fällige Newsletter in die Warteschlange stellen und abgeschlossene Versände beenden (tick). */
@@ -153,7 +154,7 @@ final class Newsletters
             }
             return 0;
         }
-        $urls = NewsletterHtml::urls((string)$nl['body_html']);
+        $urls = RichText::urls((string)$nl['body_html']);
         $n = 0;
         $people = self::recipients($db, $tid, self::listIds($db, $tid, (int)$nl['id']), $authz->scopeSql('contact', 'read', 'x'));
         foreach ($people as $p) {
@@ -207,7 +208,7 @@ final class Newsletters
     public static function attachmentFiles(Db $db, string $storage, int $tid, int $newsletterId): array
     {
         $html = (string)$db->value('SELECT body_html FROM newsletters WHERE tenant_id = ? AND id = ?', [$tid, $newsletterId]);
-        $inline = array_flip(NewsletterHtml::imageKeys($html));
+        $inline = array_flip(RichText::imageKeys($html));
         $out = [];
         foreach (self::files($db, $tid, $newsletterId) as $f) {
             if (!isset($inline[$f['storage_key']])) {

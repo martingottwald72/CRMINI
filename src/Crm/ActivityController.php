@@ -112,8 +112,9 @@ final class ActivityController
         $row = $c->authz()->find($kind, $c->id());
         $back = $c->t('/' . $kind . 's/' . $row['id']);
         $subject = trim($c->req->input('subject'));
-        $body = trim($c->req->input('body'));
-        if ($subject === '' || $body === '' || mb_strlen($subject) > 190 || mb_strlen($body) > 20000) {
+        // Editor (E-036): bereinigtes HTML + Textfassung; ohne JavaScript kommt reiner Text an
+        ['html' => $html, 'text' => $body] = \App\Support\RichText::fromInput($c->req->input('body'));
+        if ($subject === '' || $body === '' || mb_strlen($subject) > 190 || mb_strlen($body) > 20000 || strlen($html) > 200000) {
             $c->flash('error', 'Bitte Betreff und Text angeben.');
             return $c->redirect($back);
         }
@@ -132,15 +133,19 @@ final class ActivityController
             throw new HttpException(429, 'Zu viele Einzelmails in kurzer Zeit. Für Rundschreiben bitte eine Kampagne verwenden.');
         }
         $tid = $c->tenantId();
+        $files = \App\Support\MailAttachments::collect($c, $kind, (int)$row['id']);
         $status = \App\Marketing\Messages::queue($c->db(), $tid, ['to_email' => (string)$row['email'], 'subject' => $subject, 'body' => $body,
-            $kind . '_id' => (int)$row['id']], false);
+            'body_html' => $html, 'attachment_ids' => $files, 'is_human' => true, $kind . '_id' => (int)$row['id']], false);
+        $names = \App\Support\MailAttachments::names($c, $files);
         $now = utc_now();
         $c->db()->insert('activities', [
-            'tenant_id' => $tid, 'type' => 'email', 'subject' => mb_substr('E-Mail: ' . $subject, 0, 190), 'body' => $body,
+            'tenant_id' => $tid, 'type' => 'email', 'subject' => mb_substr('E-Mail: ' . $subject, 0, 190),
+            'body' => $body . ($names ? "\n\nAnhänge: " . implode(', ', $names) : ''),
+            'body_html' => $html . ($names ? '<p>Anhänge: ' . e(implode(', ', $names)) . '</p>' : ''),
             $kind . '_id' => (int)$row['id'], 'company_id' => $row['company_id'] ?? null, 'done_at' => $now,
             'owner_user_id' => $c->userId(), 'team_id' => Support::defaultTeam($c), 'created_at' => $now, 'updated_at' => $now,
         ]);
-        Support::audit($c, 'mail.sent', $kind, (int)$row['id']);
+        Support::audit($c, 'mail.sent', $kind, (int)$row['id'], $files ? ['attachments' => count($files)] : []);
         $c->flash($status === 'in Warteschlange' ? 'success' : 'error', $status === 'in Warteschlange' ? 'E-Mail wird versendet.' : 'E-Mail nicht versendet (' . $status . ').');
         return $c->redirect($back);
     }

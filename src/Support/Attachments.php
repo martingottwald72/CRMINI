@@ -104,6 +104,34 @@ final class Attachments
             'uploaded_by_user_id' => $c->userId(), 'created_at' => utc_now()]);
     }
 
+    /**
+     * Datei aus einer eingegangenen E-Mail ablegen (E-035) – dieselben Regeln wie beim Hochladen (Typ, Signatur, Größe).
+     * @return int|null Nummer des Anhangs, null wenn abgelehnt
+     */
+    public static function storeBytes(\App\Core\Db $db, string $storage, int $tid, string $resource, int $id, string $name, string $bytes, ?int $userId = null): ?int
+    {
+        $size = strlen($bytes);
+        $name = self::cleanName($name);
+        $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        if (!in_array($resource, self::RESOURCES, true) || $size === 0 || $size > self::MAX_BYTES || !isset(self::TYPES[$ext])) {
+            return null;
+        }
+        if ((isset(self::MAGIC[$ext]) && !str_starts_with($bytes, self::MAGIC[$ext])) || ($ext === 'webp' && substr($bytes, 8, 4) !== 'WEBP')) {
+            return null;
+        }
+        $dir = rtrim($storage, '/') . '/files/' . $tid;
+        if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
+            throw new \RuntimeException('Ablage nicht beschreibbar');
+        }
+        $key = bin2hex(random_bytes(20));
+        if (file_put_contents("$dir/$key", $bytes) !== $size) {
+            throw new \RuntimeException('Datei konnte nicht gespeichert werden');
+        }
+        return $db->insert('attachments', ['tenant_id' => $tid, 'resource' => $resource, 'record_id' => $id, 'filename' => $name,
+            'mime' => self::TYPES[$ext], 'size_bytes' => $size, 'sha256' => hash('sha256', $bytes), 'storage_key' => $key,
+            'uploaded_by_user_id' => $userId, 'created_at' => utc_now()]);
+    }
+
     public static function cleanName(string $name): string
     {
         $name = basename(str_replace('\\', '/', $name));

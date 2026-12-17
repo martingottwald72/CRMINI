@@ -157,6 +157,19 @@ return static function (App $app): void {
     $app->route('POST', "$t/cases/{id}/messages", [CaseController::class, 'message'], ['perm' => 'case.update']);
     $app->route('POST', "$t/cases/{id}/status", [CaseController::class, 'status'], ['perm' => 'case.update']);
     $app->route('POST', "$t/cases/{id}/merge", [\App\Web\CaseController::class, 'merge'], ['perm' => 'case.merge']);
+    // Servicedesk (E-035): Postfächer, Kennzahlen, KI-Export
+    $sa = ['perm' => 'service.admin'];
+    $app->route('GET', "$t/service/mailboxes", [\App\Web\MailboxController::class, 'index'], $sa);
+    $app->route('GET', "$t/service/mailboxes/new", [\App\Web\MailboxController::class, 'create'], $sa);
+    $app->route('POST', "$t/service/mailboxes", [\App\Web\MailboxController::class, 'store'], $sa);
+    $app->route('GET', "$t/service/mailboxes/{id}", [\App\Web\MailboxController::class, 'edit'], $sa);
+    $app->route('POST', "$t/service/mailboxes/{id}", [\App\Web\MailboxController::class, 'update'], $sa);
+    $app->route('POST', "$t/service/mailboxes/{id}/test", [\App\Web\MailboxController::class, 'test'], $sa);
+    $app->route('POST', "$t/service/mailboxes/{id}/fetch", [\App\Web\MailboxController::class, 'fetch'], $sa);
+    $app->route('POST', "$t/service/mailboxes/{id}/simulate", [\App\Web\MailboxController::class, 'simulate'], $sa);
+    $app->route('GET', "$t/service/kennzahlen", [\App\Web\ServiceDeskController::class, 'metrics'], ['perm' => 'reports.read']);
+    $app->route('GET', "$t/service/ki-export", [\App\Web\ServiceDeskController::class, 'exportForm'], ['perm' => 'case.export']);
+    $app->route('GET', "$t/service/ki-export/download", [\App\Web\ServiceDeskController::class, 'export'], ['perm' => 'case.export']);
     $app->route('POST', "$t/contracts/{id}/cancel", [ContractController::class, 'cancel'], ['perm' => 'contract.update']);
     $app->route('POST', "$t/kb/{id}/vote", [KbController::class, 'vote'], ['perm' => 'kb.read']);
 

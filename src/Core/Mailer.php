@@ -17,11 +17,20 @@ final class Mailer
     {
     }
 
+    /** Schlüssel für verschlüsselte Zugangsdaten (Postfach-SMTP, E-035). */
+    public function secrets(): \App\Support\Secrets
+    {
+        return \App\Support\Secrets::fromConfig($this->cfg);
+    }
+
     /**
-     * @param array $opts headers: zusätzliche Kopfzeilen (z. B. List-Unsubscribe), attachments: [[name, mime, path], …]
+     * @param array $o from, from_name, reply_to, message_id, in_reply_to (ohne <>), auto (bool, Standard true: „Auto-Submitted“),
+     *                 smtp (eigener Server des Servicepostfachs: host, port, encryption, user, pass),
+     *                 headers (zusätzliche Kopfzeilen, z. B. List-Unsubscribe; geprüft gegen Zeilenumbrüche),
+     *                 attachments ([name, mime, path] oder ['name' => …, 'mime' => …, 'path'|'data' => …], E-036)
      * @return array{accepted:bool, info:string} — "accepted" heißt: vom Server angenommen, nicht zugestellt.
      */
-    public function send(string $to, string $subject, string $text, ?string $html = null, array $opts = []): array
+    public function send(string $to, string $subject, string $text, ?string $html = null, array $o = []): array
     {
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
             return ['accepted' => false, 'info' => 'ungültige Adresse'];
@@ -30,27 +39,43 @@ final class Mailer
             return ['accepted' => false, 'info' => 'reservierte Beispieladresse – Versand unterbunden'];
         }
         $mail = $this->cfg['mail'];
-        $msg = $this->build($mail['from'], $mail['from_name'], $to, $subject, $text, $html, $opts);
+        $own = !empty($o['smtp']['host']);
+        $from = $own && !empty($o['from']) ? (string)$o['from'] : (string)$mail['from'];
+        $msg = $this->build($from, (string)($o['from_name'] ?? '') ?: (string)$mail['from_name'], $to, $subject, $text, $html, $o);
+        if ($own && $mail['transport'] === 'smtp') {
+            return $this->smtp($o['smtp'], $from, $to, $msg);
+        }
         return match ($mail['transport']) {
-            'smtp' => $this->smtp($mail['smtp'], $mail['from'], $to, $msg),
+            'smtp' => $this->smtp($mail['smtp'], $from, $to, $msg),
             default => $this->log($to, $msg),
         };
     }
 
-    private function build(string $from, string $fromName, string $to, string $subject, string $text, ?string $html = null, array $opts = []): string
+    private function build(string $from, string $fromName, string $to, string $subject, string $text, ?string $html = null, array $o = []): string
     {
         $enc = static fn(string $s) => '=?UTF-8?B?' . base64_encode($s) . '?=';
         $host = substr(strrchr($from, '@') ?: '@localhost', 1);
+        $clean = static fn(string $s) => preg_replace('/[^\x21-\x7E]/', '', $s) ?? '';   // keine Kopfzeilen-Injektion
+        $mid = !empty($o['message_id']) ? $clean((string)$o['message_id']) : bin2hex(random_bytes(12)) . "@$host";
         $headers = [
             'Date: ' . gmdate('D, d M Y H:i:s') . ' +0000',
             'From: ' . $enc($fromName) . " <$from>",
             "To: <$to>",
             'Subject: ' . $enc($subject),
-            'Message-ID: <' . bin2hex(random_bytes(12)) . "@$host>",
+            'Message-ID: <' . $mid . '>',
             'MIME-Version: 1.0',
-            'Auto-Submitted: auto-generated',
         ];
-        foreach ($opts['headers'] ?? [] as $hdr) {
+        if (!empty($o['reply_to']) && filter_var($o['reply_to'], FILTER_VALIDATE_EMAIL) && strcasecmp((string)$o['reply_to'], $from) !== 0) {
+            $headers[] = 'Reply-To: <' . $clean((string)$o['reply_to']) . '>';
+        }
+        if (!empty($o['in_reply_to'])) {
+            $headers[] = 'In-Reply-To: <' . $clean((string)$o['in_reply_to']) . '>';
+            $headers[] = 'References: <' . $clean((string)$o['in_reply_to']) . '>';
+        }
+        if ($o['auto'] ?? true) {
+            $headers[] = 'Auto-Submitted: auto-generated';
+        }
+        foreach ($o['headers'] ?? [] as $hdr) {
             if (preg_match('/^[A-Za-z][A-Za-z0-9-]{1,60}: [^\r\n]{1,900}$/', (string)$hdr)) {   // keine Kopfzeilen-Injektion
                 $headers[] = $hdr;
             }
@@ -66,7 +91,7 @@ final class Mailer
                 . "--$alt\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($html)
                 . "--$alt--\r\n";
         }
-        $files = array_values(array_filter($opts['attachments'] ?? [], fn($a) => is_file((string)($a[2] ?? ''))));
+        $files = self::attachments($o['attachments'] ?? []);
         if (!$files) {
             return implode("\r\n", $headers) . "\r\n" . $part;
         }
@@ -74,14 +99,42 @@ final class Mailer
         $mixed = 'crmini-mix-' . bin2hex(random_bytes(12));
         $headers[] = "Content-Type: multipart/mixed; boundary=\"$mixed\"";
         $out = implode("\r\n", $headers) . "\r\n\r\n--$mixed\r\n" . $part;
-        foreach ($files as [$name, $mime, $path]) {
-            $safe = preg_replace('/[^A-Za-z0-9._-]+/', '_', (string)$name);
-            $mime = preg_match('#^[a-z]+/[a-z0-9.+-]+$#', (string)$mime) ? $mime : 'application/octet-stream';
+        foreach ($files as [$name, $mime, $data]) {
+            $safe = preg_replace('/[^A-Za-z0-9._-]+/', '_', $name);
+            $mime = preg_match('#^[a-z]+/[a-z0-9.+-]+$#', $mime) ? $mime : 'application/octet-stream';
             $out .= "--$mixed\r\nContent-Type: $mime; name=\"$safe\"\r\nContent-Transfer-Encoding: base64\r\n"
-                . "Content-Disposition: attachment; filename=\"$safe\"; filename*=UTF-8''" . rawurlencode((string)$name) . "\r\n\r\n"
-                . $b64((string)file_get_contents($path));
+                . "Content-Disposition: attachment; filename=\"$safe\"; filename*=UTF-8''" . rawurlencode($name) . "\r\n\r\n"
+                . $b64($data);
         }
         return $out . "--$mixed--\r\n";
+    }
+
+    /** Anhänge vereinheitlichen: [Name, Inhaltstyp, Bytes]; fehlende Dateien entfallen. */
+    private static function attachments(array $list): array
+    {
+        $out = [];
+        foreach ($list as $a) {
+            if (!is_array($a)) {
+                continue;
+            }
+            $name = (string)($a['name'] ?? $a[0] ?? '');
+            $mime = (string)($a['mime'] ?? $a[1] ?? '');
+            $path = $a['path'] ?? $a[2] ?? null;
+            $data = $a['data'] ?? null;
+            if ($data === null && is_string($path) && is_file($path)) {
+                $data = (string)file_get_contents($path);
+            }
+            if ($name !== '' && is_string($data) && $data !== '') {
+                $out[] = [$name, $mime, $data];
+            }
+        }
+        return $out;
+    }
+
+    /** Ablageverzeichnis (für Anhänge aus storage/files). */
+    public function storage(): string
+    {
+        return rtrim((string)$this->cfg['storage'], '/');
     }
 
     private function log(string $to, string $msg): array

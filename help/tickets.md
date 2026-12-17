@@ -8,7 +8,8 @@ Tickets sind Kundenanliegen – per E-Mail, Telefon, Webformular, Portal oder Ch
 
 ## Ticketliste {#liste}
 
-- Reiter: *Offen, Mir zugewiesen, Nicht zugewiesen, SLA verletzt, Gelöst, Alle*.
+- Reiter: *Offen, Mir zugewiesen, Nicht zugewiesen, SLA verletzt, Wieder geöffnet, Gelöst, Alle*.
+- Oben rechts: **Kennzahlen** (siehe [Servicedesk](/anleitung/servicedesk#kennzahlen)) und **Postfächer** (siehe [Servicepostfach](/anleitung/servicedesk#postfach)).
 - `area` **Bereich** – filtert nach Anfragekategorie.
 - `q` **Suche** – im Betreff, nach Ticketnummer oder E-Mail-Adresse.
 - Die Spalte **SLA** zeigt die Restzeit bis zur Lösung: grün = in Ordnung, gelb = weniger als 4 Stunden, rot = überfällig.
@@ -32,12 +33,14 @@ Tickets sind Kundenanliegen – per E-Mail, Telefon, Webformular, Portal oder Ch
 
 - `snippet_id` **Textbaustein** – fügt eine vorbereitete Antwort ins Textfeld ein; Platzhalter `{{name}}`, `{{ticket}}`, `{{agent}}` werden ersetzt (siehe [Platzhalter](/anleitung/platzhalter#textbausteine)).
 - `body` **Antwort oder Notiz** – der Text.
-- `kind` **Antwort an Kunden** oder **Interne Notiz** – Antworten gehen per Mail an den Kunden (mit Link zum Ticketstatus); Notizen sieht nur das Team.
-- `wait` **Danach auf Rückmeldung des Kunden warten** – setzt den Status auf *Wartet auf Kunde*. Antwortet der Kunde per Mail oder über den Link, geht das Ticket wieder auf *In Bearbeitung*.
+- `kind` **Antwort an Kunden** oder **Interne Notiz** – Antworten gehen sofort per Mail an den Kunden (Absender ist das Servicepostfach, mit Link zum Ticketstatus); Notizen sieht nur das Team. Am Eintrag im Verlauf steht, ob die Mail versendet wurde.
+- `then` **Danach (bei Antwort)** – *Antwort – wartet auf Rückmeldung des Kunden* (Status *Wartet auf Kunde*), *Rückfrage – wir brauchen Angaben vom Kunden* (ebenso, zählt aber als Rückfrage in den Qualitätskennzahlen), *Zwischenstand – Ticket bleibt in Bearbeitung* oder *Lösung – Ticket als gelöst markieren* (der Text wird als Lösung gespeichert). Antwortet der Kunde per Mail oder über den Link, geht das Ticket wieder auf *In Bearbeitung*.
 
 ## Status und Zuordnung {#status}
 
 - Status: *Neu → In Bearbeitung → Wartet auf Kunde → Gelöst → Geschlossen*. Gelöste Tickets lassen sich wieder öffnen. Nach *Gelöst* kann CRMini eine Zufriedenheitsumfrage (CSAT 1–5) senden.
+- `resolution` **Lösung** – was geholfen hat, kurz und nachvollziehbar. Grundlage für Wissensartikel und den [KI-Export](/anleitung/servicedesk#ki-export). Wird mit *Als gelöst markieren* gespeichert.
+- **Wiedereröffnung:** Schreibt der Kunde zu einem gelösten oder geschlossenen Ticket, öffnet es sich wieder. Es geht zurück an die bisherige Bearbeitung, wenn diese noch aktiv ist und Tickets bearbeiten darf; sonst wird es wie ein neuer Eingang behandelt (Status *Neu*, Zuständigkeit nach Bereich). Die Lösungsfrist beginnt neu, die Anzahl der Wiedereröffnungen steht beim Status.
 - Unter *Zuordnung* änderst du `priority` **Priorität**, `assignee_user_id` **Zuständig**, `contract_id` **Vertrag** und `area_id` **Bereich**. Wer ein Ticket umverteilt, darf es nur Personen mit Zugriff geben.
 - **Passende Wissensartikel** schlägt Artikel aus der Wissensdatenbank vor.
 
