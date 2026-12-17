@@ -14,6 +14,8 @@ final class Catalog
         'lead.status_changed' => ['Lead-Status geändert', 'lead', false],
         'lead.unworked' => ['Lead seit 3 Tagen unbearbeitet', 'lead', true],
         'contact.created' => ['Kontakt angelegt', 'contact', false],
+        'contact.lifecycle_changed' => ['Lebenszyklus des Kontakts geändert (z. B. Marketing-qualifiziert)', 'contact', false],
+        'company.no_contact' => ['Kunde seit X Tagen ohne Kontakt (Kundenpflege)', 'company', true],
         'company.created' => ['Unternehmen angelegt', 'company', false],
         'opportunity.created' => ['Verkaufschance angelegt', 'opportunity', false],
         'opportunity.stage_changed' => ['Phase der Chance geändert', 'opportunity', false],

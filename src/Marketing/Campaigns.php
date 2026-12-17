@@ -18,13 +18,13 @@ final class Campaigns
         'social' => 'Social Media', 'ads' => 'Anzeigen', 'trade_fair' => 'Messe', 'other' => 'Sonstiges'];
     public const STATUS = ['planned' => 'Geplant', 'active' => 'Aktiv', 'paused' => 'Pausiert', 'completed' => 'Abgeschlossen', 'cancelled' => 'Abgebrochen'];
     public const MEMBER_STATUS = ['planned' => 'Geplant', 'sent' => 'Angeschrieben', 'clicked' => 'Geklickt', 'responded' => 'Reagiert',
-        'registered' => 'Angemeldet', 'attended' => 'Teilgenommen', 'converted' => 'Konvertiert', 'bounced' => 'Unzustellbar',
+        'waitlisted' => 'Warteliste', 'registered' => 'Angemeldet', 'attended' => 'Teilgenommen', 'converted' => 'Konvertiert', 'bounced' => 'Unzustellbar',
         'unsubscribed' => 'Abgemeldet', 'excluded' => 'Ausgeschlossen'];
     /** Rangfolge: ein Status wird nur „nach oben“ fortgeschrieben. */
-    public const RANK = ['planned' => 0, 'sent' => 1, 'clicked' => 2, 'responded' => 3, 'registered' => 4, 'attended' => 5, 'converted' => 6];
+    public const RANK = ['planned' => 0, 'sent' => 1, 'clicked' => 2, 'responded' => 3, 'waitlisted' => 3, 'registered' => 4, 'attended' => 5, 'converted' => 6];
     public const STOPPED = ['converted', 'bounced', 'unsubscribed', 'excluded'];
     public const STEP_TYPES = [
-        'email' => ['E-Mail senden', ['template_id']],
+        'email' => ['E-Mail senden (optional A/B-Test)', ['template_id', 'template_b_id']],
         'wait' => ['Warten', ['days']],
         'task' => ['Aufgabe für Verantwortliche', ['subject', 'due_days']],
         'condition' => ['Verzweigung nach Reaktion', ['if_status', 'then', 'else']],
@@ -53,6 +53,45 @@ final class Campaigns
                     'created_at' => $now, 'updated_at' => $now]);
                 $n++;
             }
+        }
+        return $n;
+    }
+
+    /** Dynamische Zielgruppe: neue Treffer laufender Kampagnen aufnehmen (höchstens einmal je Stunde je Kampagne). */
+    public static function autoEnroll(Db $db): int
+    {
+        $n = 0;
+        $hour = gmdate('Y-m-d H:00:00');
+        foreach ($db->all("SELECT c.* FROM campaigns c JOIN tenants t ON t.id = c.tenant_id AND t.status IN ('active','trial')
+                           WHERE c.auto_enroll = 1 AND c.segment_id IS NOT NULL AND c.status = 'active' AND c.deleted_at IS NULL") as $camp) {
+            $tid = (int)$camp['tenant_id'];
+            if ($db->value("SELECT 1 FROM campaign_events e JOIN campaign_members m ON m.tenant_id = e.tenant_id AND m.id = e.member_id
+                            WHERE e.tenant_id = ? AND m.campaign_id = ? AND e.type = 'enrolled_auto' AND e.created_at >= ? LIMIT 1", [$tid, $camp['id'], $hour])) {
+                continue;
+            }
+            $seg = $db->one('SELECT * FROM segments WHERE tenant_id = ? AND id = ?', [$tid, $camp['segment_id']]);
+            if (!$seg) {
+                continue;
+            }
+            // Sichtbereich der Person, die die Aufnahme eingeschaltet hat (wie bei der manuellen Aufnahme);
+            // ohne aktive Mitgliedschaft oder Kampagnenrecht keine Aufnahme
+            $uid = (int)($camp['auto_enroll_user_id'] ?? 0);
+            $mid = $uid ? $db->value("SELECT id FROM memberships WHERE tenant_id = ? AND user_id = ? AND status = 'active'", [$tid, $uid]) : null;
+            if (!$mid) {
+                continue;
+            }
+            $authz = new \App\Authz\Authorizer($db, $tid, $uid, (int)$mid);
+            if (!$authz->can('campaign', 'update', $camp)) {
+                continue;
+            }
+            $ids = Segments::ids($db, $tid, $seg, $authz->scopeSql($seg['entity'], 'read', 'x'));
+            $added = $seg['entity'] === 'lead' ? self::enroll($db, $tid, (int)$camp['id'], [], $ids, 'segment') : self::enroll($db, $tid, (int)$camp['id'], $ids, [], 'segment');
+            if ($added) {
+                foreach ($db->all('SELECT id FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? ORDER BY id DESC LIMIT ' . (int)$added, [$tid, $camp['id']]) as $m) {
+                    self::event($db, $tid, (int)$m['id'], 'enrolled_auto');
+                }
+            }
+            $n += $added;
         }
         return $n;
     }
@@ -89,7 +128,7 @@ final class Campaigns
             $cfg[$k] = is_array($in[$k] ?? null) ? array_values(array_intersect($in[$k], array_keys(self::MEMBER_STATUS))) : mb_substr(trim((string)($in[$k] ?? '')), 0, 255);
         }
         match ($type) {
-            'email' => (int)$cfg['template_id'] > 0 ?: throw new HttpException(422, 'Bitte eine E-Mail-Vorlage wählen.'),
+            'email' => ((int)$cfg['template_id'] > 0 && (int)$cfg['template_b_id'] !== (int)$cfg['template_id']) ?: throw new HttpException(422, 'Bitte eine E-Mail-Vorlage wählen (Variante B muss eine andere Vorlage sein).'),
             'wait' => ((int)$cfg['days'] >= 1 && (int)$cfg['days'] <= 365) ?: throw new HttpException(422, 'Wartezeit 1–365 Tage.'),
             'task' => $cfg['subject'] !== '' ?: throw new HttpException(422, 'Bitte einen Aufgabenbetreff angeben.'),
             'condition' => (is_array($cfg['if_status']) && $cfg['if_status']) ?: throw new HttpException(422, 'Bitte mindestens einen Reaktionsstatus wählen.'),
@@ -144,10 +183,14 @@ final class Campaigns
                     $next = gmdate('Y-m-d H:i:s', time() + 86400 * max(1, (int)$cfg['days']));
                     break 2;
                 case 'email':
-                    $tpl = $db->one('SELECT * FROM message_templates WHERE tenant_id = ? AND id = ?', [$tid, (int)$cfg['template_id']]);
+                    // A/B-Test: Variante je Teilnehmer fest (gerade/ungerade ID ≈ 50/50), damit Wiederholungen dieselbe Variante erhalten
+                    $variant = !empty($cfg['template_b_id']) ? ((int)$m['id'] % 2 === 0 ? 'A' : 'B') : null;
+                    $tplId = $variant === 'B' ? (int)$cfg['template_b_id'] : (int)$cfg['template_id'];
+                    $tpl = $db->one('SELECT * FROM message_templates WHERE tenant_id = ? AND id = ?', [$tid, $tplId]);
                     $person = self::person($db, $tid, $m);
                     if ($tpl && $person) {
-                        $r = Messages::queueTemplate($db, $tid, $tpl, $person, ['marketing' => true, 'campaign_id' => (int)$m['campaign_id'], 'member_id' => (int)$m['id']]);
+                        $r = Messages::queueTemplate($db, $tid, $tpl, $person, ['marketing' => true, 'campaign_id' => (int)$m['campaign_id'], 'member_id' => (int)$m['id'],
+                            'variant' => $variant, 'step_position' => $pos]);
                         self::event($db, $tid, (int)$m['id'], str_starts_with($r, 'unterdrückt') ? 'suppressed' : 'queued', ['step' => $step['name']]);
                     }
                     break;
@@ -172,7 +215,7 @@ final class Campaigns
                     }
                     break;
                 case 'set_status':
-                    self::setStatus($db, $tid, (int)$m['id'], $cfg['status'], true);
+                    self::changeStatus($db, $tid, (int)$m['id'], (string)$cfg['status']);
                     break;
                 case 'lead_status':
                     if ($m['lead_id']) {
@@ -211,7 +254,82 @@ final class Campaigns
 
     /** Status nur aufwärts fortschreiben (außer force), Ereignis + Scoring + Workflow. */
     /** Status, die Nutzer von Hand setzen dürfen (Web und API); alles andere ergibt sich aus Versand, Klick, Abmeldung, Konversion. */
-    public const MANUAL_STATUS = ['responded', 'registered', 'attended', 'excluded', 'bounced'];
+    public const MANUAL_STATUS = ['responded', 'waitlisted', 'registered', 'attended', 'excluded', 'bounced'];
+
+    /** Anmeldung zu einer Veranstaltung: bei voller Kapazität auf die Warteliste. */
+    public static function register(Db $db, int $tid, int $memberId, ?int $actor = null, bool $manual = false): string
+    {
+        return $db->tx(function (Db $db) use ($tid, $memberId, $actor, $manual): string {
+            // Kampagne sperren, dann sperrend zählen (MariaDB liest so den aktuellen Stand statt eines älteren Lesestands;
+            // feste Reihenfolge Kampagne → Teilnehmer vermeidet Verklemmungen)
+            $cid = (int)$db->value('SELECT campaign_id FROM campaign_members WHERE tenant_id = ? AND id = ?', [$tid, $memberId]);
+            $cap = self::lock($db, $tid, $cid);
+            $taken = $cap !== null ? self::taken($db, $tid, $cid, $memberId) : 0;
+            $status = $cap !== null && $taken >= $cap ? 'waitlisted' : 'registered';
+            self::setStatus($db, $tid, $memberId, $status, $manual || $actor !== null || $status === 'registered', $actor);
+            return $status;
+        });
+    }
+
+    /**
+     * Statuswechsel von Hand, über Ablauf, Workflow oder API: „Angemeldet“ nur über die Kapazitätsprüfung,
+     * wird ein Platz frei, rückt die Warteliste nach. Gibt den tatsächlich gesetzten Status zurück.
+     */
+    public static function changeStatus(Db $db, int $tid, int $memberId, string $to, ?int $actor = null): string
+    {
+        $m = $db->one('SELECT campaign_id, status FROM campaign_members WHERE tenant_id = ? AND id = ?', [$tid, $memberId]);
+        if (!$m) {
+            return $to;
+        }
+        $seat = ['registered', 'attended'];
+        if ($to === 'registered' && !in_array($m['status'], $seat, true)) {
+            $to = self::register($db, $tid, $memberId, $actor, true);
+        } else {
+            self::setStatus($db, $tid, $memberId, $to, true, $actor);
+        }
+        if (in_array($m['status'], $seat, true) && !in_array($to, $seat, true)) {
+            self::promoteWaitlist($db, $tid, (int)$m['campaign_id'], $actor);
+        }
+        return $to;
+    }
+
+    private static function forUpdate(Db $db): string
+    {
+        return $db->driver === 'mysql' ? ' FOR UPDATE' : '';
+    }
+
+    /** Belegte Plätze (sperrend gezählt). */
+    private static function taken(Db $db, int $tid, int $campaignId, int $exceptMember = 0): int
+    {
+        return (int)$db->value("SELECT COUNT(*) FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND status IN ('registered','attended') AND id <> ?" . self::forUpdate($db),
+            [$tid, $campaignId, $exceptMember]);
+    }
+
+    /** Zeilensperre auf die Kampagne innerhalb der laufenden Transaktion; liefert die aktuelle Kapazität (null = unbegrenzt). */
+    private static function lock(Db $db, int $tid, int $campaignId): ?int
+    {
+        if ($db->driver !== 'mysql') {
+            $db->run('UPDATE campaigns SET capacity = capacity WHERE tenant_id = ? AND id = ?', [$tid, $campaignId]);   // SQLite: Schreibsperre der Datenbank
+        }
+        $cap = $db->value('SELECT capacity FROM campaigns WHERE tenant_id = ? AND id = ?' . self::forUpdate($db), [$tid, $campaignId]);
+        return $cap === null ? null : (int)$cap;
+    }
+
+    /** Freie Plätze an die Warteliste vergeben (in Reihenfolge der Anmeldung). Gibt die Zahl der Nachrücker zurück. */
+    public static function promoteWaitlist(Db $db, int $tid, int $campaignId, ?int $actor = null): int
+    {
+        return $db->tx(function (Db $db) use ($tid, $campaignId, $actor): int {
+            $cap = self::lock($db, $tid, $campaignId);
+            $free = $cap === null ? PHP_INT_MAX : max(0, $cap - self::taken($db, $tid, $campaignId));
+            $n = 0;
+            foreach ($free > 0 ? $db->all("SELECT id FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND status = 'waitlisted' ORDER BY responded_at, id LIMIT " . min($free, 10000) . self::forUpdate($db), [$tid, $campaignId]) : [] as $w) {
+                self::setStatus($db, $tid, (int)$w['id'], 'registered', true, $actor);
+                self::event($db, $tid, (int)$w['id'], 'waitlist_promoted');
+                $n++;
+            }
+            return $n;
+        });
+    }
 
     /** Die Person hinter einem Teilnehmer liegt im Sichtbereich des Nutzers. */
     public static function memberVisible(\App\Authz\Authorizer $authz, int $tid, array $m): bool
@@ -222,6 +340,21 @@ final class Campaigns
             }
         }
         return true;
+    }
+
+    /**
+     * A/B-Auswertung je E-Mail-Schritt: Empfänger, Klickrate, Reaktionsrate je Variante.
+     * @return list<array{step:int, variant:string, sent:int, clicked:int, responded:int}>
+     */
+    public static function abStats(Db $db, int $tid, int $campaignId): array
+    {
+        $rows = $db->all("SELECT o.step_position AS step, o.variant, COUNT(DISTINCT o.member_id) AS sent,
+                COUNT(DISTINCT CASE WHEN m.status IN ('clicked','responded','registered','attended','converted') THEN o.member_id END) AS clicked,
+                COUNT(DISTINCT CASE WHEN m.status IN ('responded','registered','attended','converted') THEN o.member_id END) AS responded
+            FROM outbound_messages o JOIN campaign_members m ON m.tenant_id = o.tenant_id AND m.id = o.member_id
+            WHERE o.tenant_id = ? AND o.campaign_id = ? AND o.variant IS NOT NULL AND o.status = 'sent'
+            GROUP BY o.step_position, o.variant ORDER BY o.step_position, o.variant", [$tid, $campaignId]);
+        return array_map(fn($r) => ['step' => (int)$r['step'], 'variant' => $r['variant'], 'sent' => (int)$r['sent'], 'clicked' => (int)$r['clicked'], 'responded' => (int)$r['responded']], $rows);
     }
 
     public static function setStatus(Db $db, int $tid, int $memberId, string $status, bool $force = false, ?int $actor = null): bool
@@ -235,7 +368,7 @@ final class Campaigns
             return false;
         }
         $now = utc_now();
-        $responded = in_array($status, ['responded', 'registered', 'attended'], true) ? ($m['responded_at'] ?? $now) : $m['responded_at'];
+        $responded = in_array($status, ['responded', 'waitlisted', 'registered', 'attended'], true) ? ($m['responded_at'] ?? $now) : $m['responded_at'];
         $db->run('UPDATE campaign_members SET status = ?, responded_at = ?, next_step_at = CASE WHEN ? IN (\'converted\',\'bounced\',\'unsubscribed\',\'excluded\') THEN NULL ELSE next_step_at END,
                   version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?', [$status, $responded, $status, $now, $tid, $memberId]);
         self::event($db, $tid, $memberId, $status);
@@ -307,7 +440,8 @@ final class Campaigns
             WHERE o.tenant_id = ? AND o.campaign_id = ? AND o.deleted_at IS NULL$ow", [$tid, $cid, ...$op]);
         $cost = (int)$camp['actual_cost_cents'] ?: (int)$camp['budget_cents'];
         $won = (int)$opps['won'];
-        $conv = $by['converted'] ?? 0;
+        // Konvertierte Teilnehmer ohne Lead (Kontakt direkt zur Chance) – ein überführter Lead ist schon in $leads enthalten
+        $conv = (int)$db->value("SELECT COUNT(*) FROM campaign_members WHERE tenant_id = ? AND campaign_id = ? AND status = 'converted' AND lead_id IS NULL", [$tid, $cid]);
         return [
             'members' => $members, 'by_status' => $by, 'sent' => $sent, 'suppressed' => $suppressed, 'reached' => $reached,
             'clicked' => $clicked, 'responded' => $responded, 'unsubscribed' => $by['unsubscribed'] ?? 0,

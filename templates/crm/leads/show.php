@@ -21,7 +21,7 @@ if ($canConvert) {
       <?php if ($row['converted_opportunity_id']): ?><p>Überführt in <a href="<?= e($c->t('/opportunities/' . $row['converted_opportunity_id'])) ?>">Verkaufschance öffnen</a>.</p><?php endif ?>
       <?php if ($canEdit && LeadController::TRANSITIONS[$row['status']]): ?>
       <form method="post" action="<?= e($c->t('/leads/' . $row['id'] . '/status')) ?>" class="filters">
-        <?= $c->csrf() ?>
+        <?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$row['version'] ?>">
         <label for="status">Status ändern</label>
         <select id="status" name="status">
           <?php foreach (LeadController::TRANSITIONS[$row['status']] as $to): ?><option value="<?= e($to) ?>"><?= e(LeadController::STATUS[$to]) ?></option><?php endforeach ?>
@@ -30,6 +30,7 @@ if ($canConvert) {
       </form>
       <?php endif ?>
     </section>
+    <?= $view->partial('partials/mail-form', ['c' => $c, 'row' => $row, 'kind' => 'lead']) ?>
     <?= $view->partial('partials/timeline', compact('c', 'timeline', 'refs', 'members')) ?>
   </div>
   <aside class="card" aria-labelledby="props">
@@ -39,7 +40,10 @@ if ($canConvert) {
       <dt>Ansprechperson</dt><dd><?= e($row['contact_name'] ?? '–') ?></dd>
       <dt>E-Mail</dt><dd><?= $row['email'] ? '<a href="mailto:' . e($row['email']) . '">' . e($row['email']) . '</a>' : '–' ?></dd>
       <dt>Telefon</dt><dd><?= e($row['phone'] ?? '–') ?></dd>
-      <dt>Quelle</dt><dd><?= e($row['source'] ?? '–') ?></dd>
+      <dt>Quelle</dt><dd><?= e($row['source'] ?? '–') ?><?= $campaign ? ' · Kampagne <a href="' . e($c->t('/campaigns/' . $campaign['id'])) . '">' . e($campaign['name']) . '</a>' : '' ?></dd>
+      <dt>Punkte</dt><dd><?= (int)($row['score'] ?? 0) ?></dd>
+      <dt>Werbeeinwilligung</dt><dd><?= e(\App\Marketing\Consent::STATUS[$row['email_consent'] ?? 'unknown'] ?? '–') ?>
+        <?php if ($consentLog): ?><details><summary class="small">Einwilligungsprotokoll (<?= count($consentLog) ?>)</summary><ul class="plain small"><?php foreach ($consentLog as $l): ?><li><?= e(fmt_dt($l['created_at'], $c->tz())) ?> · <?= e(\App\Marketing\Consent::STATUS[$l['action']] ?? $l['action']) ?> · <?= e($l['source'] ?? '') ?><?= $l['actor'] ? ' · ' . e($l['actor']) : '' ?></li><?php endforeach ?></ul></details><?php endif ?></dd>
       <dt>Priorität</dt><dd><?= e(LeadController::PRIORITY[$row['priority']] ?? $row['priority']) ?></dd>
       <dt>Verantwortlich</dt><dd><?= e($owner ?? 'nicht zugewiesen') ?></dd>
       <dt>Erfasst</dt><dd><?= e(fmt_dt($row['created_at'], $c->tz())) ?></dd>
@@ -47,3 +51,6 @@ if ($canConvert) {
     <?php if ($row['notes']): ?><h3 class="muted small">Notizen</h3><p class="body"><?= nl2br(e($row['notes'])) ?></p><?php endif ?>
   </aside>
 </div>
+<?= $view->partial('partials/custom-fields', ['c' => $c, 'resource' => 'lead', 'row' => $row]) ?>
+<?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'lead', 'id' => (int)$row['id'], 'row' => $row]) ?>
+<?= $view->partial('partials/privacy', ['c' => $c, 'kind' => 'lead', 'row' => $row]) ?>

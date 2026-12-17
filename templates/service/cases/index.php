@@ -4,7 +4,7 @@ $tabs = ['open' => 'Offen', 'mine' => 'Mir zugewiesen', 'unassigned' => 'Nicht z
 $pb = ['urgent' => 'badge-danger', 'high' => 'badge-warning', 'normal' => '', 'low' => ''];
 $actions = $c->authz()->has('case.create') ? '<a class="btn btn-primary" href="' . e($c->t('/cases/new')) . '">Neues Ticket</a>' : '';
 ?>
-<?= $view->partial('partials/page-header', ['title' => 'Tickets', 'sub' => 'Kundenanliegen aus E-Mail, Telefon und Webformular – sortiert nach Dringlichkeit und Frist.', 'actions' => $actions]) ?>
+<?= $view->partial('partials/page-header', ['title' => 'Tickets', 'sub' => 'Kundenanliegen aus E-Mail, Telefon und Webformular – sortiert nach Dringlichkeit und Frist.', 'actions' => $actions . ($c->authz()->has('case.export') ? '<a class="btn" href="' . e($c->t('/export/cases')) . '">CSV-Export</a>' : '')]) ?>
 <form class="filters" method="get">
   <nav class="segmented" aria-label="Ansicht"><?php foreach ($tabs as $k => $l): ?><a href="?view=<?= e($k) ?>"<?= $tab === $k ? ' aria-current="true"' : '' ?>><?= e($l) ?></a><?php endforeach ?></nav>
   <input type="hidden" name="view" value="<?= e($tab) ?>">

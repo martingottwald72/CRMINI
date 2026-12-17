@@ -14,7 +14,28 @@ final class DeviceController
     {
         $rows = $c->db()->all('SELECT id, name, platform, last_used_at, expires_at, revoked_at, created_at FROM api_tokens WHERE tenant_id = ? AND user_id = ? ORDER BY revoked_at IS NULL DESC, id DESC LIMIT 50',
             [$c->tenantId(), $c->userId()]);
-        return $c->render('account/devices', ['title' => 'Apps & Geräte', 'rows' => $rows, 'server' => rtrim($c->app->cfg['url'], '/')]);
+        $calUrl = $c->session->get('cal_url_once');
+        $c->session->set('cal_url_once', null);   // nur einmal anzeigen
+        return $c->render('account/devices', ['title' => 'Apps & Geräte', 'rows' => $rows, 'server' => rtrim($c->app->cfg['url'], '/'),
+            'calendar' => (bool)$c->db()->value('SELECT calendar_token_hash FROM memberships WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $c->tenant['membership_id']]),
+            'calUrl' => $calUrl]);
+    }
+
+    /** Kalender-Abonnement erzeugen (neuer Link macht den alten ungültig) oder beenden. */
+    public function calendar(Ctx $c): Response
+    {
+        $mid = (int)$c->tenant['membership_id'];
+        if ($c->req->input('action') === 'stop') {
+            $c->db()->run('UPDATE memberships SET calendar_token_hash = NULL WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $mid]);
+            $c->flash('success', 'Kalender-Abonnement beendet.');
+        } else {
+            $token = random_token();
+            $c->db()->run('UPDATE memberships SET calendar_token_hash = ? WHERE tenant_id = ? AND id = ?', [hash('sha256', $token), $c->tenantId(), $mid]);
+            $c->session->set('cal_url_once', rtrim($c->app->cfg['url'], '/') . '/cal/' . $token . '.ics');
+            $c->flash('success', 'Kalender-Link erstellt. Er wird nur jetzt angezeigt.');
+        }
+        \App\Crm\Support::audit($c, 'calendar.token', 'membership', $mid);
+        return $c->redirect($c->t('/devices') . '#kalender');
     }
 
     public function revoke(Ctx $c): Response

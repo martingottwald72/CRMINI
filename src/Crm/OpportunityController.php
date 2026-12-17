@@ -34,7 +34,9 @@ final class OpportunityController
     public function board(Ctx $c): Response
     {
         $tid = $c->tenantId();
-        $pipeline = $c->db()->one('SELECT * FROM pipelines WHERE tenant_id = ? AND is_default = 1', [$tid]);
+        $pipelines = $c->db()->all('SELECT * FROM pipelines WHERE tenant_id = ? ORDER BY is_default DESC, name', [$tid]);
+        $want = (int)$c->req->q('pipeline');
+        $pipeline = current(array_filter($pipelines, fn($x) => (int)$x['id'] === $want)) ?: $pipelines[0];
         $stages = $c->db()->all('SELECT * FROM pipeline_stages WHERE tenant_id = ? AND pipeline_id = ? ORDER BY position', [$tid, $pipeline['id']]);
         [$w, $p] = $c->authz()->scopeSql('opportunity', 'read', 'x');
         $rows = $c->db()->all(
@@ -48,7 +50,8 @@ final class OpportunityController
         foreach ($rows as $r) {
             $byStage[$r['stage_id']][] = $r;
         }
-        return $c->render('crm/opportunities/board', ['title' => 'Pipeline', 'stages' => $stages, 'byStage' => $byStage, 'editable' => $editable]);
+        return $c->render('crm/opportunities/board', ['title' => 'Pipeline', 'stages' => $stages, 'byStage' => $byStage, 'editable' => $editable,
+            'pipelines' => $pipelines, 'pipeline' => $pipeline]);
     }
 
     public function create(Ctx $c, array $row = [], ?string $error = null): Response
@@ -146,7 +149,7 @@ final class OpportunityController
         if ((int)$stage['pipeline_id'] !== (int)$row['pipeline_id']) {
             throw new HttpException(422, 'Die Phase gehört zu einer anderen Pipeline.');
         }
-        $back = $c->req->input('back') === 'board' ? $c->t('/pipeline') : $c->t('/opportunities/' . $row['id']);
+        $back = $c->req->input('back') === 'board' ? $c->t('/pipeline') . '?pipeline=' . (int)$row['pipeline_id'] : $c->t('/opportunities/' . $row['id']);
         $reason = Support::str($c, 'lost_reason');
         if ($stage['kind'] === 'lost' && $reason === null) {
             $c->flash('error', 'Bitte einen Verlustgrund angeben.');
@@ -159,7 +162,8 @@ final class OpportunityController
             'closed_at' => $stage['kind'] === 'open' ? null : ($row['closed_at'] ?? $now),
             'lost_reason' => $stage['kind'] === 'lost' ? $reason : null,
             'version' => (int)$row['version'] + 1, 'updated_at' => $now,
-        ], 'tenant_id = ? AND id = ?', [$c->tenantId(), $row['id']]);
+        ], 'tenant_id = ? AND id = ? AND version = ?', [$c->tenantId(), $row['id'], $this->expectedVersion($c, $row)]) === 1
+            ?: throw new HttpException(409, 'Die Verkaufschance wurde zwischenzeitlich geändert. Bitte neu laden und erneut wählen.');
         $old = $this->stageRow($c, (int)$row['stage_id']);
         Support::history($c, ['opportunity_id' => $row['id'], 'company_id' => $row['company_id']], 'Phase: ' . $old['name'] . ' → ' . $stage['name']);
         Support::audit($c, 'opportunity.stage', 'opportunity', (int)$row['id'], ['stage' => (int)$stage['id']]);
@@ -171,6 +175,13 @@ final class OpportunityController
         }
         $c->flash('success', 'Phase geändert: ' . $stage['name'] . '.');
         return $c->redirect($back);
+    }
+
+    /** Gesendete Version (Formular) oder – ohne Angabe – die eben gelesene (Projektregel 7). */
+    private function expectedVersion(Ctx $c, array $row): int
+    {
+        $v = $c->req->input('version');
+        return $v !== '' ? (int)$v : (int)$row['version'];
     }
 
     private function stageRow(Ctx $c, int $id): array
@@ -191,8 +202,9 @@ final class OpportunityController
             'members' => Support::members($c), 'teams' => Support::teams($c),
             'companies' => $db->all("SELECT x.id, x.name FROM companies x WHERE $wc ORDER BY x.name LIMIT 1000", $pc),
             'contacts' => $db->all("SELECT x.id, x.first_name, x.last_name FROM contacts x WHERE $wk ORDER BY x.last_name LIMIT 1000", $pk),
-            'stages' => $db->all("SELECT s.* FROM pipeline_stages s JOIN pipelines p ON p.tenant_id = s.tenant_id AND p.id = s.pipeline_id
-                                  WHERE s.tenant_id = ? AND p.is_default = 1 AND s.kind = 'open' ORDER BY s.position", [$c->tenantId()])];
+            'stages' => $db->all("SELECT s.*, p.name AS pipeline_name, (SELECT COUNT(*) FROM pipelines pp WHERE pp.tenant_id = s.tenant_id) AS pipeline_count
+                                  FROM pipeline_stages s JOIN pipelines p ON p.tenant_id = s.tenant_id AND p.id = s.pipeline_id
+                                  WHERE s.tenant_id = ? AND s.kind = 'open' ORDER BY p.is_default DESC, p.name, s.position", [$c->tenantId()])];
     }
 
     private function input(Ctx $c): array

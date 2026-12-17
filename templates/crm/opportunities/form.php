@@ -21,7 +21,7 @@ $sel = static fn($a, $b) => (string)$a === (string)$b ? ' selected' : '';
   <div class="form-row">
     <?php if ($isNew): ?>
     <div class="field"><label for="stage_id">Phase</label><select id="stage_id" name="stage_id">
-      <?php foreach ($stages as $s): ?><option value="<?= (int)$s['id'] ?>"<?= $sel($row['stage_id'] ?? '', $s['id']) ?>><?= e($s['name']) ?> (<?= (int)$s['probability'] ?> %)</option><?php endforeach ?></select></div>
+      <?php foreach ($stages as $s): ?><option value="<?= (int)$s['id'] ?>"<?= $sel($row['stage_id'] ?? '', $s['id']) ?>><?= (int)($s['pipeline_count'] ?? 1) > 1 ? e($s['pipeline_name']) . ': ' : '' ?><?= e($s['name']) ?> (<?= (int)$s['probability'] ?> %)</option><?php endforeach ?></select></div>
     <?php endif ?>
     <div class="field"><label for="probability">Wahrscheinlichkeit in %</label><input id="probability" type="number" min="0" max="100" name="probability" value="<?= e($row['probability'] ?? '') ?>"><div class="hint">Leer = Wert der Phase.</div></div>
     <div class="field"><label for="expected_close_date">Erwartete Entscheidung</label><input id="expected_close_date" type="date" name="expected_close_date" value="<?= e($row['expected_close_date'] ?? '') ?>"></div>

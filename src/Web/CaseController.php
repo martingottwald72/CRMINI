@@ -46,7 +46,7 @@ final class CaseController
     public function create(Ctx $c, array $row = [], ?string $error = null): Response
     {
         $row += ['priority' => 'normal', 'channel' => 'phone', 'contact_id' => $c->req->q('contact_id'), 'company_id' => $c->req->q('company_id')];
-        return $c->render('service/cases/form', $this->vars($c, 'Neues Ticket', $row, $error, $c->authz()->scope('case', 'assign') > 0));
+        return $c->render('service/cases/form', $this->vars($c, 'Neues Ticket', $row, $error, $c->authz()->scope('case', 'assign') > 0), $error ? 422 : 200);
     }
 
     public function store(Ctx $c): Response
@@ -56,6 +56,7 @@ final class CaseController
             $own = Support::ownership($c, 'case');
             if ($c->authz()->scope('case', 'assign') > 0) {
                 $d['assignee_user_id'] = Support::member($c, $c->req->input('assignee_user_id'));
+                Support::assertAssignable($c, 'case', $d['assignee_user_id']);
             } else {
                 $d['assignee_user_id'] = $c->userId();
             }
@@ -88,13 +89,24 @@ final class CaseController
             'assignee' => $case['assignee_user_id'] ? $db->value('SELECT name FROM users WHERE id = ?', [$case['assignee_user_id']]) : null,
             'members' => Support::members($c), 'areas' => $db->all('SELECT id, name FROM areas WHERE tenant_id = ? ORDER BY position', [$tid]),
             'kb' => array_values($kb), 'canEdit' => $c->authz()->can('case', 'update', $case), 'canAssign' => $c->authz()->can('case', 'assign', $case),
-            'surveys' => $db->all('SELECT * FROM survey_responses WHERE tenant_id = ? AND case_id = ?', [$tid, $case['id']])]);
+            'surveys' => $db->all('SELECT * FROM survey_responses WHERE tenant_id = ? AND case_id = ?', [$tid, $case['id']]),
+            'snippets' => $db->all('SELECT id, title, body FROM text_snippets WHERE tenant_id = ? ORDER BY title', [$tid]),
+            'contracts' => $this->contractOptions($c, $case),
+            'mergedInto' => $case['merged_into_id'] ? Support::visible($c, 'case', $case['merged_into_id'], 'x.id, x.number, x.subject') : null,
+            'canMerge' => $c->authz()->can('case', 'merge', $case) && !in_array($case['status'], ['closed'], true)]);
     }
 
     public function message(Ctx $c): Response
     {
         $case = $c->authz()->find('case', $c->id(), 'update');
         $body = $c->req->input('body');
+        if ($sid = (int)$c->req->input('snippet_id')) {
+            // Ohne JavaScript: gewählten Textbaustein anhängen (mit JavaScript ist er bereits im Textfeld)
+            $sn = $c->db()->value('SELECT body FROM text_snippets WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $sid]) ?? throw new HttpException(422, 'Unbekannter Textbaustein.');
+            if (!str_contains($body, trim(self::fillSnippet($c, $case, (string)$sn)))) {
+                $body = trim($body . "\n\n" . self::fillSnippet($c, $case, (string)$sn));
+            }
+        }
         if ($body === '') {
             return $this->show($c, 'Bitte einen Text eingeben.');
         }
@@ -139,10 +151,17 @@ final class CaseController
         if (isset($c->req->post['assignee_user_id']) && $c->authz()->can('case', 'assign', $case)) {
             $uid = Support::member($c, $c->req->input('assignee_user_id'));
             if ($uid !== ($case['assignee_user_id'] ? (int)$case['assignee_user_id'] : null)) {
+                Support::assertAssignable($c, 'case', $uid);
                 $set['assignee_user_id'] = $uid;
                 if ($uid && $uid !== $c->userId()) {
                     Notifications::add($c->db(), $c->tenantId(), $uid, 'Ticket zugewiesen: ' . $case['number'] . ' ' . $case['subject'], '/cases/' . $case['id']);
                 }
+            }
+        }
+        if (isset($c->req->post['contract_id'])) {
+            $con = Support::ref($c, 'contract', $c->req->input('contract_id'));
+            if ($con !== ($case['contract_id'] ? (int)$case['contract_id'] : null)) {
+                $set['contract_id'] = $con;
             }
         }
         $area = (int)$c->req->input('area_id') ?: null;
@@ -159,6 +178,73 @@ final class CaseController
         return $c->redirect($c->t('/cases/' . $case['id']));
     }
 
+    /** Platzhalter im Textbaustein füllen. */
+    public static function fillSnippet(Ctx $c, array $case, string $text): string
+    {
+        $name = $case['requester_name'] ?: '';
+        if (!$name && $case['contact_id']) {
+            $k = $c->db()->one('SELECT first_name, last_name FROM contacts WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $case['contact_id']]);
+            $name = trim(($k['first_name'] ?? '') . ' ' . ($k['last_name'] ?? ''));
+        }
+        return strtr($text, ['{{name}}' => $name ?: 'Kundin, Kunde', '{{ticket}}' => (string)$case['number'], '{{agent}}' => (string)($c->user['name'] ?? '')]);
+    }
+
+    /** Verträge des Kunden im Sichtbereich (Zuordnung im Ticket). */
+    private function contractOptions(Ctx $c, array $case): array
+    {
+        if (!$c->authz()->scope('contract', 'read') || (!$case['company_id'] && !$case['contact_id'])) {
+            return [];
+        }
+        [$w, $p] = $c->authz()->scopeSql('contract', 'read', 'x');
+        return $c->db()->all("SELECT x.id, x.number, x.title, x.status FROM contracts x WHERE $w AND (x.company_id = ? OR x.contact_id = ?) ORDER BY x.status = 'active' DESC, x.id DESC LIMIT 50",
+            [...$p, (int)$case['company_id'], (int)$case['contact_id']]);
+    }
+
+    /** Ticket in ein anderes überführen: Verlauf, Dateien, Aufgaben wandern mit, dieses Ticket wird geschlossen. */
+    public function merge(Ctx $c): Response
+    {
+        $case = $c->authz()->find('case', $c->id(), 'merge');
+        $number = strtoupper(trim($c->req->input('target')));
+        [$w, $p] = $c->authz()->scopeSql('case', 'update', 'x');
+        $target = $c->db()->one("SELECT x.* FROM cases x WHERE $w AND x.number = ?", [...$p, $number]);
+        if (!$target || (int)$target['id'] === (int)$case['id'] || $target['status'] === 'closed') {
+            return $this->show($c, 'Zielticket nicht gefunden, geschlossen oder identisch. Bitte die Nummer eines offenen Tickets angeben (z. B. T-2026-001).');
+        }
+        // Nur Tickets derselben anfragenden Person zusammenführen – sonst sähe sie im Kundenportal fremde Nachrichten
+        $person = fn(array $x) => $x['contact_id'] ? 'k' . $x['contact_id'] : ($x['requester_email'] ? 'm' . mb_strtolower(trim($x['requester_email'])) : null);
+        $mail = fn(array $x) => $x['requester_email'] ? mb_strtolower(trim($x['requester_email'])) : null;
+        if ($person($case) && $person($target) && $person($case) !== $person($target) && !($mail($case) && $mail($case) === $mail($target))) {
+            return $this->show($c, 'Die Tickets stammen von verschiedenen Personen und lassen sich nicht zusammenführen. Bitte stattdessen verknüpfen oder getrennt beantworten.');
+        }
+        $tid = $c->tenantId();
+        $c->db()->tx(function (\App\Core\Db $db) use ($c, $case, $target, $tid): void {
+            $now = utc_now();
+            $db->run('UPDATE case_messages SET case_id = ?, updated_at = ? WHERE tenant_id = ? AND case_id = ?', [$target['id'], $now, $tid, $case['id']]);
+            $db->run("UPDATE attachments SET record_id = ? WHERE tenant_id = ? AND resource = 'case' AND record_id = ?", [$target['id'], $tid, $case['id']]);
+            $db->run('UPDATE activities SET case_id = ? WHERE tenant_id = ? AND case_id = ?', [$target['id'], $tid, $case['id']]);
+            $fill = [];
+            foreach (['contact_id', 'company_id', 'contract_id', 'requester_email', 'requester_name'] as $f) {
+                if (!$target[$f] && $case[$f]) {
+                    $fill[$f] = $case[$f];
+                }
+            }
+            if ($fill) {
+                $db->update('cases', $fill + ['updated_at' => $now, 'version' => (int)$target['version'] + 1], 'tenant_id = ? AND id = ? AND version = ?', [$tid, $target['id'], (int)$target['version']]) === 1
+                    ?: throw new HttpException(409, 'Das Zielticket wurde zwischenzeitlich geändert.');
+            }
+            Cases::message($db, $tid, (int)$target['id'], 'note', $c->userId(), "Ticket {$case['number']} („{$case['subject']}“) wurde hierher übernommen.");
+            $n = $db->run("UPDATE cases SET status = 'closed', closed_at = ?, merged_into_id = ?, portal_token_hash = NULL, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND version = ?",
+                [$now, $target['id'], $now, $tid, $case['id'], (int)$c->req->input('version')])->rowCount();
+            if ($n !== 1) {
+                throw new HttpException(409, 'Das Ticket wurde zwischenzeitlich geändert. Bitte neu laden.');
+            }
+            Cases::message($db, $tid, (int)$case['id'], 'note', $c->userId(), "Zusammengeführt in {$target['number']}.");
+        });
+        Support::audit($c, 'case.merged', 'case', (int)$case['id'], ['into' => (int)$target['id']]);
+        $c->flash('success', "Ticket in {$target['number']} zusammengeführt.");
+        return $c->redirect($c->t('/cases/' . $target['id']));
+    }
+
     private function vars(Ctx $c, string $title, array $row, ?string $error, bool $canAssign): array
     {
         $tid = $c->tenantId();
@@ -169,7 +255,13 @@ final class CaseController
             'areas' => array_column($c->db()->all('SELECT id, name FROM areas WHERE tenant_id = ? ORDER BY position', [$tid]), 'name', 'id'),
             'contacts' => array_column(array_map(fn($r) => ['id' => $r['id'], 'name' => trim($r['first_name'] . ' ' . $r['last_name'])],
                 $c->db()->all("SELECT x.id, x.first_name, x.last_name FROM contacts x WHERE $cw ORDER BY x.last_name LIMIT 1000", $cp)), 'name', 'id'),
-            'companies' => array_column($c->db()->all("SELECT x.id, x.name FROM companies x WHERE $ow ORDER BY x.name LIMIT 1000", $op), 'name', 'id')];
+            'companies' => array_column($c->db()->all("SELECT x.id, x.name FROM companies x WHERE $ow ORDER BY x.name LIMIT 1000", $op), 'name', 'id'),
+            'contracts' => $c->authz()->scope('contract', 'read') ? (function () use ($c) {
+                [$xw, $xp] = $c->authz()->scopeSql('contract', 'read', 'x');
+                return array_column(array_map(fn($r) => ['id' => $r['id'], 'n' => $r['number'] . ' ' . $r['title'] . ($r['company'] ? ' (' . $r['company'] . ')' : '')],
+                    $c->db()->all("SELECT x.id, x.number, x.title, co.name AS company FROM contracts x LEFT JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id
+                                   WHERE $xw AND x.status IN ('active','notice_given','draft') ORDER BY x.number DESC LIMIT 500", $xp)), 'n', 'id');
+            })() : []];
     }
 
     private function input(Ctx $c): array
@@ -185,6 +277,7 @@ final class CaseController
             'priority' => isset(Cases::PRIORITY[$prio]) ? $prio : 'normal', 'channel' => isset(Cases::CHANNEL[$channel]) ? $channel : 'phone',
             'category' => Support::str($c, 'category', 60), 'area_id' => $area,
             'contact_id' => Support::ref($c, 'contact', $c->req->input('contact_id')), 'company_id' => Support::ref($c, 'company', $c->req->input('company_id')),
+            'contract_id' => Support::ref($c, 'contract', $c->req->input('contract_id')),
             'requester_email' => Support::optionalEmail($c->req->input('requester_email')), 'requester_name' => Support::str($c, 'requester_name')];
     }
 }

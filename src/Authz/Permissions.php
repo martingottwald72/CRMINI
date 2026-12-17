@@ -9,7 +9,7 @@ final class Permissions
     public const RESOURCES = ['company', 'contact', 'lead', 'opportunity', 'activity', 'quote', 'order', 'project',
         'campaign', 'case', 'contract', 'product', 'kb'];
     public const ACTIONS = ['read', 'create', 'update', 'assign', 'merge', 'delete', 'export'];
-    public const ADMIN = ['users.admin', 'tenant.admin', 'marketing.admin', 'marketing.send', 'import.run', 'service.admin', 'workflow.admin', 'reports.read'];
+    public const ADMIN = ['users.admin', 'tenant.admin', 'marketing.admin', 'marketing.send', 'import.run', 'service.admin', 'workflow.admin', 'reports.read', 'privacy.admin'];
     public const SCOPES = ['own' => 1, 'team' => 2, 'tenant' => 3];
 
     public const RESOURCE_LABELS = [
@@ -28,6 +28,7 @@ final class Permissions
         'service.admin' => 'SLA-Richtlinien und Service-Einstellungen verwalten',
         'workflow.admin' => 'Workflows (Automatisierung) verwalten',
         'reports.read' => 'Auswertungen ansehen (im eigenen Sichtbereich)',
+        'privacy.admin' => 'Datenschutzanfragen bearbeiten (Auskunft, Anonymisierung)',
     ];
 
     /** @return array<string,string> alle gültigen Rechte => Bezeichnung */
@@ -69,13 +70,14 @@ final class Permissions
                 'read' => 'tenant', 'create' => 'tenant', 'update' => 'tenant', 'assign' => 'tenant',
                 'merge' => 'tenant', 'delete' => 'tenant', 'export' => 'tenant',
             ]) + $all],
-            'teamlead' => ['Teamleitung', $crm([
+            // Katalogdaten (Produkte, Wissensartikel) sind mandantenweit lesbar: die Angaben links haben Vorrang
+            'teamlead' => ['Teamleitung', ['product.read' => 'tenant', 'kb.read' => 'tenant', 'reports.read' => 'tenant', 'marketing.send' => 'tenant'] + $crm([
                 'read' => 'team', 'create' => 'tenant', 'update' => 'team', 'assign' => 'team',
                 'merge' => 'team', 'delete' => 'own', 'export' => 'team',
-            ]) + ['product.read' => 'tenant', 'kb.read' => 'tenant', 'reports.read' => 'tenant', 'marketing.send' => 'tenant']],
-            'consultant' => ['Beratung/Vertrieb', $crm([
+            ])],
+            'consultant' => ['Beratung/Vertrieb', ['product.read' => 'tenant', 'kb.read' => 'tenant', 'reports.read' => 'tenant'] + $crm([
                 'read' => 'team', 'create' => 'tenant', 'update' => 'own', 'assign' => 'own',
-            ]) + ['product.read' => 'tenant', 'kb.read' => 'tenant', 'reports.read' => 'tenant']],
+            ])],
             'marketing' => ['Marketing', $only(['campaign', 'contact', 'lead', 'company'], [
                 'read' => 'tenant', 'create' => 'tenant', 'update' => 'tenant', 'assign' => 'tenant', 'merge' => 'tenant', 'export' => 'tenant',
             ]) + $only(['opportunity', 'product', 'kb', 'activity'], ['read' => 'tenant']) + ['activity.create' => 'tenant', 'activity.update' => 'own',

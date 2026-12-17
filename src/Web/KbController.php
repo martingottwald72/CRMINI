@@ -83,6 +83,6 @@ final class KbController
             throw new HttpException(422, 'Ungültiger Status.');
         }
         return ['title' => mb_substr($c->req->input('title'), 0, 190), 'body' => mb_substr($c->req->input('body'), 0, 50000),
-            'category' => Support::str($c, 'category', 80), 'status' => $st];
+            'category' => Support::str($c, 'category', 80), 'status' => $st, 'is_public' => $c->req->input('is_public') === '1' ? 1 : 0];
     }
 }

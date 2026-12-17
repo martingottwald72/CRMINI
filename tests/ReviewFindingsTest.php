@@ -90,7 +90,9 @@ return [
         preg_match('#/f/confirm/([A-Za-z0-9_-]+)#', (string)$db->value("SELECT body FROM outbound_messages WHERE to_email = 'weg@kunde-weg.de' ORDER BY id DESC"), $m);
         $pub->post('/f/confirm/' . $m[1]);
         T::eq(0, (int)$db->value('SELECT COUNT(*) FROM suppressions WHERE tenant_id = ?', [$t]), 'bestätigte Neuanmeldung hebt Sperre auf');
-        T::eq('granted', $db->value("SELECT email_consent FROM leads WHERE email = 'weg@kunde-weg.de' AND source = 'Webformular'"), 'Einwilligung per DOI');
+        // Dublettenprüfung: die Anmeldung ergänzt den bereits importierten Lead statt einen zweiten anzulegen
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM leads WHERE email = 'weg@kunde-weg.de'"), 'keine Dublette');
+        T::eq('granted', $db->value("SELECT email_consent FROM leads WHERE email = 'weg@kunde-weg.de'"), 'Einwilligung per DOI');
     },
 
     'Befund 5: Import verändert keine Dubletten außerhalb des Bearbeitungsbereichs' => function () {

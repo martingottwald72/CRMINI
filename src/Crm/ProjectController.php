@@ -51,7 +51,7 @@ final class ProjectController
              LEFT JOIN users u ON u.id = x.owner_user_id
              WHERE $w ORDER BY CASE WHEN x.end_date IS NULL THEN 1 ELSE 0 END, x.end_date LIMIT 500", $p
         );
-        return $c->render('crm/projects/index', ['title' => 'Beratungsprojekte', 'rows' => $rows, 'view' => $view]);
+        return $c->render('crm/projects/index', ['title' => 'Beratungsprojekte', 'rows' => $rows, 'tab' => $view]);
     }
 
     public function show(Ctx $c, ?string $error = null): Response

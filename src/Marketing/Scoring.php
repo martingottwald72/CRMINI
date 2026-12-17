@@ -42,6 +42,10 @@ final class Scoring
         }
         if ((int)$row['score'] !== $score || $stage !== $row['lifecycle_stage']) {
             $db->run('UPDATE contacts SET score = ?, lifecycle_stage = ?, updated_at = ? WHERE tenant_id = ? AND id = ?', [$score, $stage, utc_now(), $tid, $id]);
+            if ($stage !== $row['lifecycle_stage']) {
+                // MQL-Übergabe an den Vertrieb: Workflows können zuweisen, Aufgabe anlegen, benachrichtigen
+                \App\Workflow\Events::emit($db, $tid, null, 'contact.lifecycle_changed', 'contact', $id, ['field' => 'lifecycle_stage', 'from' => (string)$row['lifecycle_stage'], 'to' => $stage]);
+            }
         }
         return $score;
     }

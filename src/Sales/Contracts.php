@@ -13,6 +13,26 @@ use App\Workflow\Events;
 /** Verträge (wiederkehrende Leistungen): Laufzeit, Kündigungsfrist, automatische Verlängerung, Verlängerungs-Chancen, MRR. */
 final class Contracts
 {
+    /**
+     * Bisher erzielter Vertragsumsatz (MRR × abgelaufene Monate). Stammt der Vertrag aus einem Auftrag, ist die erste
+     * Laufzeit schon im Auftragswert der gewonnenen Chance enthalten und zählt hier erst danach (kein doppelter Kundenwert).
+     */
+    public static function revenueToDate(array $x, ?\DateTimeImmutable $today = null): int
+    {
+        $today ??= new \DateTimeImmutable(gmdate('Y-m-d'));
+        if ($x['status'] === 'draft' || !$x['start_date']) {
+            return 0;
+        }
+        $start = new \DateTimeImmutable($x['start_date']);
+        if (!empty($x['order_id'])) {
+            $start = $start->modify('+' . max(0, (int)($x['renewal_term_months'] ?? 12)) . ' months');
+        }
+        $end = min($today, new \DateTimeImmutable($x['end_date'] && $x['status'] !== 'active' ? $x['end_date'] : $today->format('Y-m-d')));
+        $diff = $start->diff($end);
+        $months = $diff->invert ? 0 : $diff->y * 12 + $diff->m + ($diff->d > 0 ? 1 : 0);
+        return self::mrr($x) * $months;
+    }
+
     public const STATUS = ['draft' => 'Entwurf', 'active' => 'Aktiv', 'notice_given' => 'Gekündigt (läuft aus)', 'cancelled' => 'Beendet', 'expired' => 'Abgelaufen'];
     public const INTERVAL = ['monthly' => 'monatlich', 'quarterly' => 'quartalsweise', 'yearly' => 'jährlich', 'one_time' => 'einmalig'];
 

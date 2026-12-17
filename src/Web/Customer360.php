@@ -33,6 +33,12 @@ final class Customer360
             [$w, $p] = $a->scopeSql('contract', 'read', 'x');
             $out['contracts'] = $db->all("SELECT x.id, x.number, x.title, x.status, x.end_date FROM contracts x WHERE $w AND x.$col = ? ORDER BY x.id DESC LIMIT 10", [...$p, $id]);
         }
+        // Versandte E-Mails (Kampagnen, Tickets, Angebote): Betreff und Status, Inhalt nur im jeweiligen Vorgang
+        $out['mails'] = $kind === 'contact'
+            ? $db->all('SELECT subject, status, sent_at, created_at, campaign_id, case_id FROM outbound_messages WHERE tenant_id = ? AND (contact_id = ?' . ($row['email'] ? ' OR LOWER(to_email) = ?' : '') . ') ORDER BY id DESC LIMIT 15',
+                $row['email'] ? [$tid, $id, mb_strtolower((string)$row['email'])] : [$tid, $id])
+            : $db->all('SELECT m.subject, m.status, m.sent_at, m.created_at, m.campaign_id, m.case_id FROM outbound_messages m JOIN contacts k ON k.tenant_id = m.tenant_id AND k.id = m.contact_id
+                        WHERE m.tenant_id = ? AND k.company_id = ? AND k.deleted_at IS NULL ORDER BY m.id DESC LIMIT 15', [$tid, $id]);
         $out['surveys'] = $db->all("SELECT type, score, answered_at FROM survey_responses WHERE tenant_id = ? AND $col = ? AND answered_at IS NOT NULL ORDER BY id DESC LIMIT 5", [$tid, $id]);
         return $out;
     }

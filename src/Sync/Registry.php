@@ -32,14 +32,14 @@ final class Registry
         $own = ['owner_user_id', 'team_id'];
         $s = match ($resource) {
             'company' => [
-                'read' => ['name', 'website', 'industry', 'city', 'notes', 'customer_status', 'employees', ...$own],
-                'write' => ['name', 'website', 'industry', 'city', 'notes', 'customer_status', 'employees'],
-                'required' => ['name'], 'refs' => [], 'ops' => ['create', 'update', 'delete'],
+                'read' => ['name', 'website', 'industry', 'city', 'notes', 'customer_status', 'employees', 'parent_company_id', ...$own],
+                'write' => ['name', 'website', 'industry', 'city', 'notes', 'customer_status', 'employees', 'parent_company_id'],
+                'required' => ['name'], 'refs' => ['parent_company_id' => 'company'], 'ops' => ['create', 'update', 'delete'],
             ],
             'contact' => [
                 'read' => ['company_id', 'first_name', 'last_name', 'email', 'phone', 'position', 'city', 'lifecycle_stage',
-                    'source', 'score', 'email_consent', 'consent_at', 'do_not_contact', ...$own],
-                'write' => ['company_id', 'first_name', 'last_name', 'email', 'phone', 'position', 'city', 'lifecycle_stage', 'source', 'do_not_contact'],
+                    'source', 'score', 'email_consent', 'consent_at', 'do_not_contact', 'contact_role', ...$own],
+                'write' => ['company_id', 'first_name', 'last_name', 'email', 'phone', 'position', 'city', 'lifecycle_stage', 'source', 'do_not_contact', 'contact_role'],
                 'required' => ['last_name'], 'refs' => ['company_id' => 'company'], 'ops' => ['create', 'update', 'delete'],
             ],
             'lead' => [
@@ -147,13 +147,14 @@ final class Registry
 
     /** Zulässige Werte für Aufzählungsfelder (gemeinsam für Web, API und App). */
     public const ENUMS = [
+        'contact.contact_role' => ['decider', 'influencer', 'user', 'buyer', 'gatekeeper', 'champion'],
         'lead.status' => ['new', 'contacted', 'qualified', 'disqualified'],
         'lead.priority' => ['low', 'normal', 'high'],
         'activity.type' => ['task', 'call', 'meeting', 'email', 'note'],
         'activity.priority' => ['low', 'normal', 'high'],
         'campaign.type' => ['email', 'event', 'webinar', 'phone', 'letter', 'social', 'ads', 'trade_fair', 'other'],
         'campaign.status' => ['planned', 'active', 'paused', 'completed', 'cancelled'],
-        'campaign_member.status' => ['planned', 'sent', 'clicked', 'responded', 'registered', 'attended', 'converted', 'bounced', 'unsubscribed', 'excluded'],
+        'campaign_member.status' => ['planned', 'sent', 'clicked', 'responded', 'waitlisted', 'registered', 'attended', 'converted', 'bounced', 'unsubscribed', 'excluded'],
         'case.status' => ['new', 'open', 'pending', 'resolved', 'closed'],
         'case.priority' => ['low', 'normal', 'high', 'urgent'],
         'case.channel' => ['email', 'phone', 'web', 'portal', 'chat', 'other'],

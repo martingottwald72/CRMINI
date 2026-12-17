@@ -31,6 +31,145 @@ final class PublicController
         return $this->page($c, 'public/privacy', ['title' => 'Datenschutz', 'controller' => (string)($p['controller'] ?? ''), 'contact' => (string)($p['contact'] ?? '')]);
     }
 
+    /** Angebot online ansehen (Link aus der Versandmail). Nur aktuelle Version, nur bis zum Ablauf, nur aktive Mandanten. */
+    public function quote(Ctx $c): Response
+    {
+        $this->limit($c, 'quote');
+        $db = $c->db();
+        $q = $db->one("SELECT q.* FROM quotes q JOIN tenants t ON t.id = q.tenant_id AND t.status IN ('active','trial')
+                       WHERE q.public_token_hash = ? AND q.deleted_at IS NULL AND q.public_until >= ? AND q.status IN ('sent','accepted')",
+            [hash('sha256', (string)($c->params['token'] ?? '')), utc_now()]);
+        if (!$q) {
+            return $this->page($c, 'public/message', ['title' => 'Link ungültig', 'text' => 'Dieser Angebotslink ist ungültig oder abgelaufen. Bitte wenden Sie sich an Ihre Ansprechperson.'], 404);
+        }
+        return $c->render('crm/quotes/document', \App\Crm\QuoteController::documentData($db, (int)$q['tenant_id'], $q) + ['public' => true, 'token' => (string)$c->params['token']], 200, 'layout-document');
+    }
+
+    /** Online-Annahme: nur offen versendete, gültige Angebote; Name als Unterschrift, Bestätigung per Checkbox. */
+    public function quoteAccept(Ctx $c): Response
+    {
+        $this->limit($c, 'quote-accept', 10);
+        $db = $c->db();
+        $q = $db->one("SELECT q.* FROM quotes q JOIN tenants t ON t.id = q.tenant_id AND t.status IN ('active','trial')
+                       WHERE q.public_token_hash = ? AND q.deleted_at IS NULL AND q.public_until >= ? AND q.status = 'sent'",
+            [hash('sha256', (string)($c->params['token'] ?? '')), utc_now()]);
+        if (!$q) {
+            return $this->page($c, 'public/message', ['title' => 'Nicht möglich', 'text' => 'Dieses Angebot kann nicht (mehr) online angenommen werden. Bitte wenden Sie sich an Ihre Ansprechperson.'], 404);
+        }
+        $name = trim($c->req->input('name'));
+        if (mb_strlen($name) < 3 || $c->req->input('confirm') !== '1') {
+            return $this->page($c, 'public/message', ['title' => 'Bitte vollständig ausfüllen', 'text' => 'Zur Annahme bitte Ihren vollständigen Namen eingeben und die Bestätigung ankreuzen.'], 422);
+        }
+        // Nachweis der Annahme: Prüfsumme des angezeigten Angebots, gekürzte IP (Datensparsamkeit), Browserkennung
+        $ip = (string)$c->req->ip;
+        $ip = str_contains($ip, ':') ? implode(':', array_slice(explode(':', $ip), 0, 3)) . '::' : preg_replace('/\.\d+$/', '.0', $ip);
+        $doc = \App\Crm\QuoteController::documentData($db, (int)$q['tenant_id'], $q);
+        $evidence = ['doc_sha256' => hash('sha256', (string)json_encode([$doc['v'] ?? null, $doc['items'] ?? null, $doc['q']['number'] ?? null], JSON_UNESCAPED_UNICODE)),
+            'ip' => $ip, 'user_agent' => mb_substr($c->req->header('User-Agent'), 0, 200)];
+        \App\Crm\QuoteController::acceptOnline($db, $q, mb_substr($name, 0, 120), $evidence);
+        return $this->page($c, 'public/message', ['title' => 'Vielen Dank', 'text' => "Sie haben das Angebot {$q['number']} angenommen. Wir melden uns in Kürze mit den nächsten Schritten."]);
+    }
+
+    /** Öffentliche Hilfe (FAQ) eines Mandanten: nur veröffentlichte, als öffentlich markierte Wissensartikel. */
+    public function help(Ctx $c): Response
+    {
+        $this->limit($c, 'help', 120);
+        $t = $c->db()->one("SELECT id, name, slug FROM tenants WHERE slug = ? AND status IN ('active','trial')", [(string)($c->params['slug'] ?? '')])
+            ?? throw new HttpException(404, 'Seite nicht gefunden.');
+        $q = trim((string)$c->req->q('q'));
+        $w = "tenant_id = ? AND is_public = 1 AND status = 'published' AND deleted_at IS NULL";
+        // Ohne veröffentlichte Artikel gibt es keine Hilfeseite – sonst ließen sich die Mandanten des Dienstes aufzählen
+        if (!$c->db()->value("SELECT 1 FROM kb_articles WHERE $w LIMIT 1", [$t['id']])) {
+            throw new HttpException(404, 'Seite nicht gefunden.');
+        }
+        $p = [$t['id']];
+        if (!empty($c->params['id'])) {
+            $a = $c->db()->one("SELECT id, title, body, category, updated_at FROM kb_articles WHERE $w AND id = ?", [...$p, (int)$c->params['id']])
+                ?? throw new HttpException(404, 'Artikel nicht gefunden.');
+            $c->db()->run('UPDATE kb_articles SET views = views + 1 WHERE tenant_id = ? AND id = ?', [$t['id'], $a['id']]);
+            return $this->page($c, 'public/help', ['title' => $a['title'] . ' · Hilfe ' . $t['name'], 't' => $t, 'article' => $a, 'rows' => [], 'q' => '']);
+        }
+        if ($q !== '') {
+            $w .= " AND (LOWER(title) LIKE LOWER(?) ESCAPE '!' OR LOWER(body) LIKE LOWER(?) ESCAPE '!')";
+            array_push($p, \App\Crm\Support::like($q), \App\Crm\Support::like($q));
+        }
+        $rows = $c->db()->all("SELECT id, title, category FROM kb_articles WHERE $w ORDER BY COALESCE(category, 'zzz'), title LIMIT 200", $p);
+        return $this->page($c, 'public/help', ['title' => 'Hilfe · ' . $t['name'], 't' => $t, 'article' => null, 'rows' => $rows, 'q' => $q]);
+    }
+
+    /** Schlankes Kundenportal: Status und Verlauf eines Tickets über den persönlichen Link aus der letzten Antwortmail. */
+    private function portalCase(Ctx $c): array
+    {
+        $case = $c->db()->one("SELECT x.*, t.name AS tenant_name FROM cases x JOIN tenants t ON t.id = x.tenant_id AND t.status IN ('active','trial')
+                               WHERE x.portal_token_hash = ? AND x.portal_until >= ? AND x.deleted_at IS NULL",
+            [hash('sha256', (string)($c->params['token'] ?? '')), utc_now()]);
+        return $case ?? throw new HttpException(404, 'Dieser Link ist ungültig oder abgelaufen. Den aktuellen Link finden Sie in unserer letzten E-Mail.');
+    }
+
+    public function ticket(Ctx $c): Response
+    {
+        $this->limit($c, 'ticket', 60);
+        $case = $this->portalCase($c);
+        $messages = $c->db()->all("SELECT direction, body, created_at FROM case_messages WHERE tenant_id = ? AND case_id = ? AND direction <> 'note' ORDER BY id",
+            [$case['tenant_id'], $case['id']]);
+        return $this->page($c, 'public/ticket', ['title' => 'Anliegen ' . $case['number'], 'case' => $case, 'messages' => $messages, 'token' => (string)$c->params['token'],
+            'tz' => (string)($c->db()->value('SELECT timezone FROM tenants WHERE id = ?', [$case['tenant_id']]) ?: 'Europe/Berlin')]);
+    }
+
+    public function ticketReply(Ctx $c): Response
+    {
+        $this->limit($c, 'ticket-reply', 10);
+        $case = $this->portalCase($c);
+        $body = trim($c->req->input('body'));
+        if ($body === '' || mb_strlen($body) > 10000) {
+            return $this->page($c, 'public/message', ['title' => 'Bitte Text eingeben', 'text' => 'Ihre Nachricht ist leer oder zu lang (höchstens 10.000 Zeichen).'], 422);
+        }
+        if (in_array($case['status'], ['closed'], true)) {
+            return $this->page($c, 'public/message', ['title' => 'Anliegen abgeschlossen', 'text' => 'Dieses Anliegen ist abgeschlossen. Bitte schreiben Sie uns für ein neues Anliegen eine E-Mail.'], 422);
+        }
+        $db = $c->db();
+        $tid = (int)$case['tenant_id'];
+        \App\Service\Cases::message($db, $tid, (int)$case['id'], 'in', null, $body, $case['requester_email']);
+        if (in_array($case['status'], ['pending', 'resolved'], true)) {
+            $db->run("UPDATE cases SET status = 'open', resolved_at = NULL, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?", [utc_now(), $tid, $case['id']]);
+        }
+        $notify = $case['assignee_user_id'] ?: $case['owner_user_id'];   // ohne Zuständige: verantwortliche Person
+        if ($notify) {
+            \App\Support\Notifications::add($db, $tid, (int)$notify, 'Neue Kundennachricht zu ' . $case['number'], '/cases/' . $case['id']);
+        }
+        return $c->redirect('/ticket/' . rawurlencode((string)$c->params['token']) . '#verlauf');
+    }
+
+    /** Kalender-Abonnement (ICS) der eigenen geplanten Aufgaben, Anrufe und Termine – nur Betreff, Zeit, Firma und Link. */
+    public function calendar(Ctx $c): Response
+    {
+        $this->limit($c, 'cal', 120);
+        $token = preg_replace('/\.ics$/', '', (string)($c->params['token'] ?? ''));
+        $db = $c->db();
+        $m = $db->one("SELECT m.id, m.tenant_id, m.user_id, t.slug, t.name FROM memberships m JOIN tenants t ON t.id = m.tenant_id AND t.status IN ('active','trial')
+                       JOIN users u ON u.id = m.user_id AND u.status = 'active' WHERE m.calendar_token_hash = ? AND m.status = 'active'", [hash('sha256', $token)]);
+        if (!$m) {
+            throw new HttpException(404, 'Kalender nicht gefunden.');
+        }
+        $rows = $db->all("SELECT a.id, a.uuid, a.type, a.subject, a.due_at, a.updated_at, co.name AS company FROM activities a
+                          LEFT JOIN companies co ON co.tenant_id = a.tenant_id AND co.id = a.company_id
+                          WHERE a.tenant_id = ? AND a.assignee_user_id = ? AND a.done_at IS NULL AND a.due_at IS NOT NULL AND a.deleted_at IS NULL
+                          AND a.due_at >= ? ORDER BY a.due_at LIMIT 1000", [$m['tenant_id'], $m['user_id'], gmdate('Y-m-d H:i:s', time() - 30 * 86400)]);
+        $esc = fn(string $v) => str_replace(["\\", ';', ',', "\r", "\n"], ['\\\\', '\\;', '\\,', '', '\\n'], $v);
+        $base = rtrim((string)$c->app->cfg['url'], '/');
+        $types = ['task' => 'Aufgabe', 'call' => 'Anruf', 'meeting' => 'Termin'];
+        $out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//CRMini//DE", "CALSCALE:GREGORIAN", "X-WR-CALNAME:" . $esc('CRMini · ' . $m['name'])];
+        foreach ($rows as $r) {
+            $start = gmdate('Ymd\THis\Z', strtotime($r['due_at'] . ' UTC'));
+            $end = gmdate('Ymd\THis\Z', strtotime($r['due_at'] . ' UTC') + ($r['type'] === 'meeting' ? 3600 : 900));
+            array_push($out, 'BEGIN:VEVENT', 'UID:crmini-' . ($r['uuid'] ?: $m['tenant_id'] . '-' . $r['id']) . '@crmini', 'DTSTAMP:' . gmdate('Ymd\THis\Z', strtotime($r['updated_at'] . ' UTC')),
+                "DTSTART:$start", "DTEND:$end", 'SUMMARY:' . $esc(($types[$r['type']] ?? 'Aufgabe') . ': ' . $r['subject'] . ($r['company'] ? ' (' . $r['company'] . ')' : '')),
+                'URL:' . $esc("$base/t/{$m['slug']}/tasks"), 'END:VEVENT');
+        }
+        $out[] = 'END:VCALENDAR';
+        return new Response(implode("\r\n", $out) . "\r\n", 200, ['Content-Type' => 'text/calendar; charset=utf-8', 'Cache-Control' => 'private, max-age=300']);
+    }
+
     private function page(Ctx $c, string $tpl, array $vars, int $status = 200): Response
     {
         return $c->render($tpl, $vars, $status, 'layout-plain');

@@ -1,9 +1,10 @@
 <?php use App\Service\Cases; use App\Marketing\Scoring; use App\Workflow\Catalog; ?>
-<?= $view->partial('partials/page-header', ['title' => 'Einstellungen', 'sub' => 'Bereiche, Service-Level, Lead-Scoring, Vertriebsziele und E-Mail-Eingang.']) ?>
+<?= $view->partial('partials/page-header', ['title' => 'Einstellungen', 'sub' => 'Bereiche, Service-Level, Lead-Scoring, Vertriebsziele und E-Mail-Eingang.',
+    'actions' => $can['tenant'] ? '<a class="btn" href="' . e($c->t('/settings/pipelines')) . '">Pipelines &amp; Phasen</a><a class="btn" href="' . e($c->t('/settings/fields')) . '">Eigene Felder</a>' : '']) ?>
 <?php if ($can['tenant']): ?>
 <section class="card" id="area" aria-labelledby="h-areas"><h2 id="h-areas">Bereiche (Anfragekategorien)</h2>
   <p class="muted small">Eingehende Anfragen (E-Mail, Formular, Ticket) werden über die Empfängeradresse oder Schlüsselwörter einem Bereich zugeordnet. Vertriebsbereiche erzeugen Leads, Servicebereiche Tickets.</p>
-  <?php foreach ([...$areas, ['id' => '', 'name' => '', 'kind' => 'both', 'email_alias' => '', 'keywords' => '', 'default_assignee_user_id' => null, 'default_team_id' => null]] as $a): ?>
+  <?php foreach ([...$areas, ['id' => '', 'name' => '', 'kind' => 'both', 'email_alias' => '', 'keywords' => '', 'default_assignee_user_id' => null, 'default_team_id' => null, 'round_robin' => 0]] as $a): ?>
   <details<?= $a['id'] === '' ? '' : '' ?>><summary><?= $a['id'] === '' ? 'Neuen Bereich anlegen' : e($a['name']) . ' <span class="muted small">(' . ['sales' => 'Vertrieb', 'service' => 'Service', 'both' => 'beides'][$a['kind']] . ($a['email_alias'] ? ', ' . e($a['email_alias']) : '') . ')</span>' ?></summary>
     <form method="post" action="<?= e($c->t('/settings')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="section" value="area"><input type="hidden" name="id" value="<?= e($a['id']) ?>">
       <?= $view->partial('partials/fields', ['row' => $a, 'fields' => [
@@ -12,6 +13,7 @@
           ['email_alias', 'Empfängeradresse', 'email', 'half' => true, 'hint' => 'z. B. vertrieb@ihre-firma.de'],
           ['default_assignee_user_id', 'Standard-Zuständig', 'select', 'options' => array_column(array_map(fn($m) => ['id' => $m['id'], 'n' => $m['name'] ?: $m['email']], $members), 'n', 'id'), 'half' => true],
           ['default_team_id', 'Standard-Team', 'select', 'options' => array_column($teams, 'name', 'id')],
+          ['round_robin', 'Neue Leads reihum an das Standard-Team verteilen (wer am wenigsten offene Leads hat, zuerst)', 'checkbox'],
           ['keywords', 'Schlüsselwörter (kommagetrennt)', 'textarea', 'rows' => 2],
       ]]) ?><button class="btn btn-sm" type="submit">Speichern</button></form></details>
   <?php endforeach ?>
@@ -24,8 +26,30 @@
   <?php foreach ($sla as $s): ?><tr><th scope="row"><?= e(Cases::PRIORITY[$s['priority']]) ?></th>
     <td><label class="visually-hidden" for="sf-<?= e($s['priority']) ?>">Erstreaktion <?= e($s['priority']) ?></label><input id="sf-<?= e($s['priority']) ?>" type="number" min="5" name="first[<?= e($s['priority']) ?>]" value="<?= (int)$s['first_response_minutes'] ?>"></td>
     <td><label class="visually-hidden" for="sr-<?= e($s['priority']) ?>">Lösung <?= e($s['priority']) ?></label><input id="sr-<?= e($s['priority']) ?>" type="number" min="5" name="resolution[<?= e($s['priority']) ?>]" value="<?= (int)$s['resolution_minutes'] ?>"></td></tr><?php endforeach ?>
-  </tbody></table></div><button class="btn btn-sm" type="submit">SLA speichern</button></form>
-  <p class="hint">Fristen laufen in Kalenderzeit. Verstöße markiert der zeitgesteuerte Lauf („tick“) und benachrichtigt die zuständige Person.</p>
+  </tbody></table></div>
+  <div class="field"><label for="bh">Geschäftszeiten</label><input id="bh" name="business_hours" value="<?= e($settings['business_hours']) ?>" placeholder="1-5 08:00-17:00">
+    <div class="hint">Wochentage (1 = Montag … 7 = Sonntag) und Uhrzeit in der Zeitzone des Mandanten. Leer: Fristen laufen rund um die Uhr. Gilt für neue Tickets und Prioritätswechsel.</div></div>
+  <div class="field"><label for="care">Kundenpflege: Hinweis nach Tagen ohne Kontakt</label><input id="care" type="number" min="7" max="730" name="care_days" value="<?= (int)$settings['care_days'] ?>">
+    <div class="hint">Löst den Workflow-Auslöser „Kunde ohne Kontakt“ aus (höchstens einmal im Monat je Kunde).</div></div>
+  <button class="btn btn-sm" type="submit">SLA und Kundenpflege speichern</button></form>
+  <p class="hint">Verstöße markiert der zeitgesteuerte Lauf („tick“) und benachrichtigt die zuständige Person.</p>
+</section>
+<?php endif ?>
+<?php if ($can['service']): ?>
+<section class="card" id="snippet" aria-labelledby="h-sn"><h2 id="h-sn">Textbausteine für Ticketantworten</h2>
+  <p class="muted small">Platzhalter: {{name}} (Kunde), {{ticket}} (Ticketnummer), {{agent}} (Ihr Name).</p>
+  <?php if ($snippets): ?><ul class="plain small"><?php foreach ($snippets as $sn): ?><li><strong><?= e($sn['title']) ?></strong> – <?= e(mb_strimwidth($sn['body'], 0, 90, '…')) ?>
+    <form method="post" action="<?= e($c->t('/settings')) ?>" class="inline-form"><?= $c->csrf() ?><input type="hidden" name="section" value="snippet_delete"><input type="hidden" name="id" value="<?= (int)$sn['id'] ?>"><button class="btn-link small" type="submit">entfernen<span class="visually-hidden"> <?= e($sn['title']) ?></span></button></form></li><?php endforeach ?></ul><?php endif ?>
+  <details><summary class="small">Textbaustein anlegen</summary>
+  <form method="post" action="<?= e($c->t('/settings')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="section" value="snippet">
+    <div class="field"><label for="sn-t">Titel</label><input id="sn-t" name="title" maxlength="120" required></div>
+    <div class="field"><label for="sn-b">Text</label><textarea id="sn-b" name="body" rows="5" required>Guten Tag {{name}},
+
+vielen Dank für Ihre Nachricht zu Ticket {{ticket}}.
+
+Mit freundlichen Grüßen
+{{agent}}</textarea></div>
+    <button class="btn btn-sm" type="submit">Speichern</button></form></details>
 </section>
 <?php endif ?>
 <?php if ($can['marketing']): ?>
@@ -50,6 +74,13 @@
     <label class="visually-hidden" for="tg-p">Monat</label><input id="tg-p" type="month" name="period" value="<?= gmdate('Y-m') ?>" required>
     <label class="visually-hidden" for="tg-a">Ziel (€)</label><input id="tg-a" name="amount" inputmode="decimal" placeholder="Ziel in €" required>
     <button class="btn btn-sm" type="submit">Ziel speichern</button></form>
+</section>
+<section class="card" id="documents" aria-labelledby="h-doc"><h2 id="h-doc">Angebotsdokumente</h2>
+  <form method="post" action="<?= e($c->t('/settings')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="section" value="documents">
+    <div class="field"><label for="d-s">Absender (Anschrift, Telefon, E-Mail)</label><textarea id="d-s" name="doc_sender" rows="4" maxlength="1000"><?= e($settings['doc_sender']) ?></textarea></div>
+    <div class="field"><label for="d-t">Bedingungen (Zahlungsziel, Leistungszeitraum, Annahme)</label><textarea id="d-t" name="quote_terms" rows="4" maxlength="4000"><?= e($settings['quote_terms']) ?></textarea></div>
+    <div class="field"><label for="d-f">Fußzeile (Bankverbindung, USt-IdNr., Registergericht)</label><textarea id="d-f" name="doc_footer" rows="3" maxlength="1000"><?= e($settings['doc_footer']) ?></textarea></div>
+    <button class="btn btn-sm" type="submit">Speichern</button></form>
 </section>
 <section class="card" id="general" aria-labelledby="h-g"><h2 id="h-g">Allgemein &amp; E-Mail-Eingang</h2>
   <form method="post" action="<?= e($c->t('/settings')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="section" value="general">

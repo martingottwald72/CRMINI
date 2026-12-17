@@ -34,6 +34,7 @@ final class Messages
             'to_email' => (string)($person['email'] ?? ''), 'subject' => $render($tpl['subject']), 'body' => $render($tpl['body']),
             'contact_id' => $person['contact_id'] ?? null, 'lead_id' => $person['lead_id'] ?? null,
             'campaign_id' => $opts['campaign_id'] ?? null, 'member_id' => $opts['member_id'] ?? null, 'case_id' => $opts['case_id'] ?? null,
+            'variant' => $opts['variant'] ?? null, 'step_position' => $opts['step_position'] ?? null,
         ], !empty($opts['marketing']), $person);
     }
 
@@ -72,6 +73,7 @@ final class Messages
             'case_id' => $m['case_id'] ?? null, 'contact_id' => $m['contact_id'] ?? null, 'lead_id' => $m['lead_id'] ?? null,
             'to_email' => mb_substr($email, 0, 190), 'subject' => mb_substr((string)$m['subject'], 0, 190), 'body' => $body,
             'links' => $links ? json_encode($links) : null, 'is_marketing' => (int)$marketing, 'status' => $reason ? 'suppressed' : 'queued', 'reason' => $reason,
+            'variant' => $m['variant'] ?? null, 'step_position' => $m['step_position'] ?? null,
             'token' => $token, 'created_at' => utc_now(),
         ]);
         return $reason ? 'unterdrückt: ' . $reason : 'in Warteschlange';
@@ -173,8 +175,12 @@ final class Messages
         $db->run("UPDATE outbound_messages SET status = 'suppressed', reason = 'Adresse hat sich abgemeldet' WHERE tenant_id = ? AND to_email = ? AND status = 'queued' AND is_marketing = 1",
             [$tid, mb_strtolower($m['to_email'])]);
         if ($m['member_id']) {
+            $was = $db->one('SELECT campaign_id, status FROM campaign_members WHERE tenant_id = ? AND id = ?', [$tid, $m['member_id']]);
             $db->run("UPDATE campaign_members SET status = 'unsubscribed', next_step_at = NULL, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?", [utc_now(), $tid, $m['member_id']]);
             Campaigns::event($db, $tid, (int)$m['member_id'], 'unsubscribed');
+            if ($was && in_array($was['status'], ['registered', 'attended'], true)) {
+                Campaigns::promoteWaitlist($db, $tid, (int)$was['campaign_id']);   // frei gewordener Platz
+            }
         }
         return true;
     }

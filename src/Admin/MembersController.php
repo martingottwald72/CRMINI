@@ -97,7 +97,8 @@ final class MembersController
                 foreach ($teamIds as $team) {
                     $db->insert('team_members', ['tenant_id' => $tid, 'team_id' => $team, 'membership_id' => $mid]);
                 }
-                $db->run('UPDATE memberships SET status = ? WHERE tenant_id = ? AND id = ?', [$status, $tid, $mid]);
+                // gesperrt/entfernt: Kalender-Abo endet (ein alter Link darf nach Reaktivierung nicht wieder gelten)
+                $db->run("UPDATE memberships SET status = ?, calendar_token_hash = CASE WHEN ? = 'active' THEN calendar_token_hash ELSE NULL END WHERE tenant_id = ? AND id = ?", [$status, $status, $tid, $mid]);
                 if (self::adminCount($db, $tid) < 1) {
                     throw new HttpException(422, 'Die letzte Administration kann nicht entfernt oder gesperrt werden.');
                 }

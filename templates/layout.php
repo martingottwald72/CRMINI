@@ -62,6 +62,7 @@ $nav = static function (string $href, string $label, bool $exact = false) use ($
         <?php if ($a->scope('product', 'read')) echo $nav("$b/products", 'Produkte') ?>
         <?php if ($a->scope('company', 'read')) echo $nav("$b/companies", 'Unternehmen') ?>
         <?php if ($a->scope('contact', 'read')) echo $nav("$b/contacts", 'Kontakte') ?>
+        <?php if ($a->scope('contact', 'merge') || $a->scope('company', 'merge')) echo $nav("$b/duplicates", 'Dubletten') ?>
         <?php if ($a->scope('case', 'read') || $a->scope('kb', 'read')): ?>
           <li class="sep" aria-hidden="true">Kundenservice</li>
           <?php if ($a->scope('case', 'read')) echo $nav("$b/cases", 'Tickets') ?>
@@ -71,7 +72,7 @@ $nav = static function (string $href, string $label, bool $exact = false) use ($
         <li class="sep" aria-hidden="true">Verwaltung</li>
         <?php if ($a->has('workflow.admin')) echo $nav("$b/workflows", 'Workflows') ?>
         <?php if ($a->has('tenant.admin') || $a->has('service.admin') || $a->has('marketing.admin')) echo $nav("$b/settings", 'Einstellungen') ?>
-        <?php if ($a->has('users.admin')) echo $nav("$b/admin/members", 'Nutzer & Rollen') ?>
+        <?php if ($a->has('users.admin')) { echo $nav("$b/admin/members", 'Nutzer & Rollen'); echo $nav("$b/admin/audit", 'Änderungsprotokoll'); } ?>
         <?= $nav("$b/devices", 'Apps & Geräte') ?>
       <?php endif ?>
       <?php if (!empty($c->user['is_operator'])): ?>

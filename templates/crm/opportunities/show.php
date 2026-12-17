@@ -21,7 +21,7 @@ $badge = $stage['kind'] === 'won' ? 'badge-success' : ($stage['kind'] === 'lost'
       <?php if ($row['lost_reason']): ?><p>Verlustgrund: <?= e($row['lost_reason']) ?></p><?php endif ?>
       <?php if ($canEdit): ?>
       <form method="post" action="<?= e($c->t('/opportunities/' . $row['id'] . '/stage')) ?>" class="form">
-        <?= $c->csrf() ?>
+        <?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$row['version'] ?>">
         <div class="form-row">
           <div class="field"><label for="stage_id">Phase ändern</label>
             <select id="stage_id" name="stage_id"><?php foreach ($stages as $s): ?><option value="<?= (int)$s['id'] ?>"<?= (int)$s['id'] === (int)$row['stage_id'] ? ' selected' : '' ?>><?= e($s['name']) ?></option><?php endforeach ?></select></div>
@@ -45,6 +45,8 @@ $badge = $stage['kind'] === 'won' ? 'badge-success' : ($stage['kind'] === 'lost'
     </dl>
   </aside>
 </div>
+<?= $view->partial('partials/custom-fields', ['c' => $c, 'resource' => 'opportunity', 'row' => $row]) ?>
+<?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'opportunity', 'id' => (int)$row['id'], 'row' => $row]) ?>
 <div class="detail">
   <section class="card" aria-labelledby="h-quotes">
     <h2 id="h-quotes">Angebote</h2>

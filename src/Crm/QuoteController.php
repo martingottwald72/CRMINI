@@ -7,6 +7,7 @@ use App\Core\Ctx;
 use App\Core\Db;
 use App\Core\HttpException;
 use App\Core\Response;
+use App\Sales\QuoteItems;
 
 /** Angebote mit unveränderlichen Versionen (docs/anforderungen/angebote-auftraege-projekte.md). */
 final class QuoteController
@@ -40,7 +41,8 @@ final class QuoteController
         $opp = $c->authz()->find('opportunity', (int)($row['opportunity_id'] ?? $c->req->q('opportunity_id')));
         $row += ['title' => 'Angebot ' . $opp['title'], 'amount' => number_format((int)$opp['amount_cents'] / 100, 2, ',', '.'),
             'currency' => $opp['currency'], 'valid_until' => gmdate('Y-m-d', time() + 30 * 86400)];
-        return $c->render('crm/quotes/form', ['title' => 'Angebot erstellen', 'row' => $row, 'opp' => $opp, 'error' => $error], $error ? 422 : 200);
+        return $c->render('crm/quotes/form', ['title' => 'Angebot erstellen', 'row' => $row, 'opp' => $opp, 'error' => $error,
+            'products' => $this->products($c), 'items' => $this->postedItems($c)], $error ? 422 : 200);
     }
 
     public function store(Ctx $c): Response
@@ -49,9 +51,9 @@ final class QuoteController
         return Support::form($c, function () use ($c, $opp) {
             $title = $c->req->input('title');
             Support::required($title, 'Titel');
-            $v = $this->versionInput($c);
+            [$v, $items] = $this->versionInput($c);
             $tid = $c->tenantId();
-            $create = fn() => $c->db()->tx(function (Db $db) use ($c, $opp, $title, $v, $tid): int {
+            $create = fn() => $c->db()->tx(function (Db $db) use ($c, $opp, $title, $v, $items, $tid): int {
                 $now = utc_now();
                 $qid = $db->insert('quotes', [
                     'tenant_id' => $tid, 'opportunity_id' => (int)$opp['id'], 'company_id' => $opp['company_id'],
@@ -60,7 +62,8 @@ final class QuoteController
                     'owner_user_id' => $opp['owner_user_id'] ?? $c->userId(), 'team_id' => $opp['team_id'],
                     'created_at' => $now, 'updated_at' => $now,
                 ]);
-                $db->insert('quote_versions', $v + ['tenant_id' => $tid, 'quote_id' => $qid, 'version_no' => 1, 'created_by_user_id' => $c->userId(), 'created_at' => $now]);
+                $vid = $db->insert('quote_versions', $v + ['tenant_id' => $tid, 'quote_id' => $qid, 'version_no' => 1, 'created_by_user_id' => $c->userId(), 'created_at' => $now]);
+                QuoteItems::save($db, $tid, $vid, $items);
                 Support::history($c, ['opportunity_id' => $opp['id'], 'company_id' => $opp['company_id']], 'Angebot erstellt (Version 1)');
                 return $qid;
             });
@@ -92,6 +95,8 @@ final class QuoteController
             'title' => $q['number'] . ' · ' . $q['title'], 'q' => $q, 'versions' => $versions, 'current' => $versions[0],
             'opp' => $opp, 'company' => $company, 'error' => $error,
             'canEdit' => $c->authz()->can('quote', 'update', $q),
+            'items' => QuoteItems::forVersion($db, $c->tenantId(), (int)$versions[0]['id']), 'products' => $this->products($c),
+            'recipient' => $this->recipient($c, $q), 'attachments' => \App\Support\Attachments::list($c, 'quote', (int)$q['id']),
         ], $error ? 422 : 200);
     }
 
@@ -103,7 +108,7 @@ final class QuoteController
             throw new HttpException(422, 'Ein angenommenes oder abgelehntes Angebot kann nicht mehr überarbeitet werden.');
         }
         try {
-            $v = $this->versionInput($c);
+            [$v, $items] = $this->versionInput($c);
         } catch (HttpException $e) {
             if ($e->status !== 422) {
                 throw $e;
@@ -112,9 +117,10 @@ final class QuoteController
         }
         $tid = $c->tenantId();
         try {
-          $no = $c->db()->tx(function (Db $db) use ($c, $q, $v, $tid): int {
+          $no = $c->db()->tx(function (Db $db) use ($c, $q, $v, $items, $tid): int {
             $no = (int)$db->value('SELECT MAX(version_no) FROM quote_versions WHERE tenant_id = ? AND quote_id = ?', [$tid, $q['id']]) + 1;
-            $db->insert('quote_versions', $v + ['tenant_id' => $tid, 'quote_id' => (int)$q['id'], 'version_no' => $no, 'created_by_user_id' => $c->userId(), 'created_at' => utc_now()]);
+            $vid = $db->insert('quote_versions', $v + ['tenant_id' => $tid, 'quote_id' => (int)$q['id'], 'version_no' => $no, 'created_by_user_id' => $c->userId(), 'created_at' => utc_now()]);
+            QuoteItems::save($db, $tid, $vid, $items);
             $n = $db->run("UPDATE quotes SET current_version = ?, status = 'draft', version = version + 1, updated_at = ?
                            WHERE tenant_id = ? AND id = ? AND version = ? AND status IN ('draft','sent')",
                 [$no, utc_now(), $tid, $q['id'], (int)$c->req->input('version')])->rowCount();
@@ -159,12 +165,18 @@ final class QuoteController
             }
             Support::history($c, ['opportunity_id' => $q['opportunity_id'], 'company_id' => $q['company_id']],
                 "Angebot {$q['number']} (Version {$q['current_version']}): " . self::STATUS[$to]);
+            if ($to === 'sent') {
+                self::forecast($c, $q);
+            }
             if (!$canWin) {
                 return null;
             }
             $current = $db->one('SELECT * FROM pipeline_stages WHERE tenant_id = ? AND id = ?', [$tid, $opp['stage_id']]);
+            if ($current['kind'] !== 'lost') {
+                self::takeOverAmount($db, $tid, $q, (int)$opp['id']);
+            }
             if ($current['kind'] !== 'open') {
-                return $current['kind'];                      // bereits gewonnen oder verloren → unverändert lassen
+                return $current['kind'];                      // bereits gewonnen oder verloren → Phase unverändert lassen
             }
             $wonStage = $db->one("SELECT * FROM pipeline_stages WHERE tenant_id = ? AND pipeline_id = ? AND kind = 'won' ORDER BY position LIMIT 1", [$tid, $opp['pipeline_id']]);
             if (!$wonStage) {
@@ -197,9 +209,83 @@ final class QuoteController
         return $c->redirect($c->t('/quotes/' . $q['id']));
     }
 
+    /** Versendetes Angebot: Netto der Version wird Wert der noch offenen Chance (Pipeline und Prognose), nur mit Änderungsrecht an der Chance. */
+    private static function forecast(Ctx $c, array $q): void
+    {
+        $tid = $c->tenantId();
+        $opp = $c->db()->one('SELECT o.*, s.kind FROM opportunities o JOIN pipeline_stages s ON s.tenant_id = o.tenant_id AND s.id = o.stage_id
+                              WHERE o.tenant_id = ? AND o.id = ? AND o.deleted_at IS NULL', [$tid, $q['opportunity_id']]);
+        if ($opp && $opp['kind'] === 'open' && $c->authz()->can('opportunity', 'update', $opp)) {
+            self::takeOverAmount($c->db(), $tid, $q, (int)$opp['id']);
+        }
+    }
+
+    /** Der Nettobetrag der angenommenen Angebotsversion wird Wert der Verkaufschance (Prognose, Gewinnumsatz, ROI, Kundenwert). */
+    public static function takeOverAmount(Db $db, int $tid, array $q, int $oppId): void
+    {
+        $v = $db->one('SELECT amount_cents, currency FROM quote_versions WHERE tenant_id = ? AND quote_id = ? AND version_no = ?', [$tid, $q['id'], $q['current_version']]);
+        if ($v) {
+            $db->run('UPDATE opportunities SET amount_cents = ?, currency = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?',
+                [(int)$v['amount_cents'], $v['currency'], utc_now(), $tid, $oppId]);
+        }
+    }
+
+    /**
+     * Online-Annahme durch den Kunden (Link aus der Versandmail): Angebot angenommen, Chance gewonnen mit Angebotswert,
+     * Verantwortliche benachrichtigt. Kein Nutzerkontext – alles im Mandanten des Angebots.
+     */
+    public static function acceptOnline(Db $db, array $q, string $name, array $evidence = []): void
+    {
+        $tid = (int)$q['tenant_id'];
+        $now = utc_now();
+        $won = $db->tx(function (Db $db) use ($tid, $q, $name, $now, $evidence): bool {
+            $n = $db->run("UPDATE quotes SET status = 'accepted', decided_at = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND status = 'sent' AND version = ?",
+                [$now, $now, $tid, $q['id'], $q['version']])->rowCount();
+            if ($n !== 1) {
+                throw new HttpException(409, 'Dieses Angebot wurde bereits entschieden oder zwischenzeitlich geändert.');
+            }
+            $opp = $db->one('SELECT * FROM opportunities WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$tid, $q['opportunity_id']]);
+            $db->insert('activities', ['tenant_id' => $tid, 'type' => 'system', 'subject' => mb_substr("Angebot {$q['number']} (Version {$q['current_version']}) online angenommen von $name", 0, 190),
+                'body' => $evidence ? 'Nachweis: Prüfsumme ' . ($evidence['doc_sha256'] ?? '') . ' · IP ' . ($evidence['ip'] ?? '') . ' · ' . ($evidence['user_agent'] ?? '') : null,
+                'done_at' => $now, 'opportunity_id' => $q['opportunity_id'], 'company_id' => $q['company_id'], 'owner_user_id' => $opp['owner_user_id'] ?? null,
+                'team_id' => $opp['team_id'] ?? null, 'created_at' => $now, 'updated_at' => $now]);
+            if (!$opp) {
+                return false;
+            }
+            $current = $db->one('SELECT * FROM pipeline_stages WHERE tenant_id = ? AND id = ?', [$tid, $opp['stage_id']]);
+            if ($current['kind'] === 'lost') {
+                return false;
+            }
+            self::takeOverAmount($db, $tid, $q, (int)$opp['id']);
+            if ($current['kind'] !== 'open') {
+                return false;
+            }
+            $wonStage = $db->one("SELECT * FROM pipeline_stages WHERE tenant_id = ? AND pipeline_id = ? AND kind = 'won' ORDER BY position LIMIT 1", [$tid, $opp['pipeline_id']]);
+            if (!$wonStage) {
+                return false;
+            }
+            $db->run('UPDATE opportunities SET stage_id = ?, probability = ?, won_at = ?, closed_at = ?, lost_reason = NULL, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?',
+                [$wonStage['id'], (int)$wonStage['probability'], $now, $now, $now, $tid, $opp['id']]);
+            return true;
+        });
+        $owner = $db->value('SELECT owner_user_id FROM quotes WHERE tenant_id = ? AND id = ?', [$tid, $q['id']]);
+        if ($owner) {
+            \App\Support\Notifications::add($db, $tid, (int)$owner, "Angebot {$q['number']} wurde online angenommen ($name)", '/quotes/' . $q['id']);
+        }
+        $db->insert('audit_log', ['tenant_id' => $tid, 'actor_user_id' => null, 'action' => 'quote.accepted_online', 'resource' => 'quote', 'record_id' => (int)$q['id'],
+            'meta' => json_encode(['name' => $name] + $evidence, JSON_UNESCAPED_UNICODE), 'created_at' => $now]);
+        \App\Workflow\Events::emit($db, $tid, null, 'quote.accepted', 'quote', (int)$q['id']);
+        if ($won) {
+            \App\Workflow\Events::emit($db, $tid, null, 'opportunity.won', 'opportunity', (int)$q['opportunity_id']);
+        }
+    }
+
+    /** @return array{0: array, 1: list<array>} Versionsdaten und Positionen */
     private function versionInput(Ctx $c): array
     {
-        $amount = parse_money($c->req->input('amount'));
+        $items = QuoteItems::parse($c->req->post, $this->products($c));
+        // Mit Positionen ergibt sich der Nettobetrag aus der Summe; ohne Positionen gilt der Pauschalbetrag
+        $amount = $items ? QuoteItems::totals($items)['net'] : parse_money($c->req->input('amount'));
         if ($amount === null || $amount < 0) {
             throw new HttpException(422, 'Bitte einen gültigen Betrag angeben, z. B. 12.500,00.');
         }
@@ -207,8 +293,102 @@ final class QuoteController
         if (!preg_match('/^[A-Z]{3}$/', $currency)) {
             throw new HttpException(422, 'Ungültige Währung.');
         }
-        return ['amount_cents' => $amount, 'currency' => $currency,
+        return [['amount_cents' => $amount, 'currency' => $currency,
             'valid_until' => Support::optionalDate($c->req->input('valid_until'), 'gültig bis'),
-            'scope_text' => Support::str($c, 'scope_text', 20000)];
+            'scope_text' => Support::str($c, 'scope_text', 20000)], $items];
+    }
+
+    /** Aktive Produkte (für Positionen); Produkte sind mandantenweit, Lesen über product.read. */
+    private function products(Ctx $c): array
+    {
+        if (!$c->authz()->scope('product', 'read')) {
+            return [];
+        }
+        [$w, $p] = $c->authz()->scopeSql('product', 'read', 'x');
+        $out = [];
+        foreach ($c->db()->all("SELECT x.id, x.name, x.unit, x.price_cents, x.tax_rate FROM products x WHERE $w AND x.is_active = 1 ORDER BY x.name", $p) as $r) {
+            $out[(int)$r['id']] = $r;
+        }
+        return $out;
+    }
+
+    /** Eingaben nach Fehler erneut anzeigen. */
+    private function postedItems(Ctx $c): array
+    {
+        $out = [];
+        foreach ((array)($c->req->post['item_desc'] ?? []) as $i => $d) {
+            $out[] = ['description' => (string)$d, 'product_id' => (int)($c->req->post['item_product'][$i] ?? 0) ?: null,
+                'qty' => (string)($c->req->post['item_qty'][$i] ?? ''), 'price' => (string)($c->req->post['item_price'][$i] ?? ''),
+                'discount_pct' => (int)($c->req->post['item_discount'][$i] ?? 0), 'tax_rate' => (string)($c->req->post['item_tax'][$i] ?? '')];
+        }
+        return $out;
+    }
+
+    /** Empfänger für den Versand: Ansprechpartner der Chance, falls sichtbar. */
+    private function recipient(Ctx $c, array $q): ?string
+    {
+        $contactId = $c->db()->value('SELECT contact_id FROM opportunities WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $q['opportunity_id']]);
+        if (!$contactId) {
+            return null;
+        }
+        $k = Support::visible($c, 'contact', $contactId, 'x.email');
+        return $k['email'] ?? null;
+    }
+
+    /** Druckfähiges Angebotsdokument (Browser: Drucken → PDF). */
+    public function document(Ctx $c): Response
+    {
+        $q = $c->authz()->find('quote', $c->id());
+        return $c->render('crm/quotes/document', self::documentData($c->db(), $c->tenantId(), $q, (int)$c->req->q('v', '0')) + ['public' => false], 200, 'layout-document');
+    }
+
+    /** Daten für Dokument (intern und öffentlich): nur Angebotsinhalt, Empfänger, Absender – keine internen Notizen. */
+    public static function documentData(Db $db, int $tid, array $q, int $versionNo = 0): array
+    {
+        $versionNo = $versionNo ?: (int)$q['current_version'];
+        $v = $db->one('SELECT * FROM quote_versions WHERE tenant_id = ? AND quote_id = ? AND version_no = ?', [$tid, $q['id'], $versionNo])
+            ?? throw new HttpException(404, 'Version nicht gefunden.');
+        $items = QuoteItems::forVersion($db, $tid, (int)$v['id']);
+        $opp = $db->one('SELECT contact_id FROM opportunities WHERE tenant_id = ? AND id = ?', [$tid, $q['opportunity_id']]);
+        $company = $q['company_id'] ? $db->one('SELECT name, city FROM companies WHERE tenant_id = ? AND id = ?', [$tid, $q['company_id']]) : null;
+        $contact = !empty($opp['contact_id']) ? $db->one('SELECT first_name, last_name FROM contacts WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$tid, $opp['contact_id']]) : null;
+        $tenant = $db->one('SELECT name FROM tenants WHERE id = ?', [$tid]);
+        $set = fn($k) => \App\Support\Settings::get($db, $tid, $k);
+        return ['title' => 'Angebot ' . $q['number'], 'q' => $q, 'v' => $v, 'items' => $items, 'totals' => $items ? QuoteItems::totals($items) : null,
+            'company' => $company, 'contact' => $contact, 'tenant' => $tenant, 'sender' => $set('doc_sender'), 'footer' => $set('doc_footer'), 'terms' => $set('quote_terms')];
+    }
+
+    /** Angebot per E-Mail mit Link zur Online-Ansicht senden (Transaktionsmail, keine Werbung). */
+    public function send(Ctx $c): Response
+    {
+        $q = $c->authz()->find('quote', $c->id(), 'update');
+        if (!in_array($q['status'], ['draft', 'sent'], true)) {
+            throw new HttpException(422, 'Nur offene Angebote können versendet werden.');
+        }
+        $to = Support::optionalEmail($c->req->input('to_email')) ?? throw new HttpException(422, 'Bitte eine Empfängeradresse angeben.');
+        $tid = $c->tenantId();
+        $token = random_token();
+        $v = $c->db()->one('SELECT valid_until FROM quote_versions WHERE tenant_id = ? AND quote_id = ? AND version_no = ?', [$tid, $q['id'], $q['current_version']]);
+        $until = $v['valid_until'] ? $v['valid_until'] . ' 23:59:59' : gmdate('Y-m-d H:i:s', time() + 60 * 86400);
+        if ($until < utc_now()) {
+            $until = gmdate('Y-m-d H:i:s', time() + 14 * 86400);
+        }
+        $now = utc_now();
+        $n = $c->db()->run("UPDATE quotes SET public_token_hash = ?, public_until = ?, status = 'sent', sent_at = ?, version = version + 1, updated_at = ?
+                            WHERE tenant_id = ? AND id = ? AND version = ? AND status IN ('draft','sent')",
+            [hash('sha256', $token), $until, $now, $now, $tid, $q['id'], (int)$c->req->input('version')])->rowCount();
+        if ($n !== 1) {
+            throw new HttpException(409, 'Das Angebot wurde zwischenzeitlich geändert. Bitte neu laden.');
+        }
+        $note = trim($c->req->input('message'));
+        $sender = \App\Support\Settings::get($c->db(), $tid, 'sender_name') ?: (string)$c->tenant['name'];
+        \App\Marketing\Messages::queue($c->db(), $tid, ['to_email' => $to, 'subject' => "Ihr Angebot {$q['number']}: {$q['title']}",
+            'body' => "Guten Tag,\n\n" . ($note !== '' ? $note . "\n\n" : '') . "Ihr Angebot {$q['number']} (Version {$q['current_version']}) können Sie hier ansehen und ausdrucken:\n{{base}}/q/$token\n\n"
+                . 'Der Link ist gültig bis ' . fmt_date(substr($until, 0, 10)) . ".\n\nMit freundlichen Grüßen\n$sender"], false);
+        Support::history($c, ['opportunity_id' => $q['opportunity_id'], 'company_id' => $q['company_id']], "Angebot {$q['number']} (Version {$q['current_version']}) an $to versendet");
+        self::forecast($c, $q);
+        Support::audit($c, 'quote.sent', 'quote', (int)$q['id'], ['to' => $to]);
+        $c->flash('success', "Angebot an $to versendet. Der Kunde erhält einen Link zur Online-Ansicht.");
+        return $c->redirect($c->t('/quotes/' . $q['id']));
     }
 }

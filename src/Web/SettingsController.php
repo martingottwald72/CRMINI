@@ -36,6 +36,7 @@ final class SettingsController
             'areas' => $db->all('SELECT a.*, u.name AS assignee FROM areas a LEFT JOIN users u ON u.id = a.default_assignee_user_id WHERE a.tenant_id = ? ORDER BY a.position, a.name', [$tid]),
             'sla' => $db->all("SELECT * FROM sla_policies WHERE tenant_id = ? ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END", [$tid]),
             'scoring' => $db->all('SELECT * FROM scoring_rules WHERE tenant_id = ? ORDER BY entity, points DESC', [$tid]),
+            'snippets' => $db->all('SELECT * FROM text_snippets WHERE tenant_id = ? ORDER BY title', [$tid]),
             'targets' => $db->all('SELECT t.*, u.name FROM sales_targets t LEFT JOIN users u ON u.id = t.user_id WHERE t.tenant_id = ? AND t.period LIKE ? ORDER BY u.name, t.period', [$tid, "$year-%"]),
             'members' => Support::members($c), 'teams' => Support::teams($c), 'base' => rtrim($c->app->cfg['url'], '/'),
             'can' => ['tenant' => $c->authz()->has('tenant.admin'), 'service' => $c->authz()->has('service.admin'), 'marketing' => $c->authz()->has('marketing.admin')]]);
@@ -58,7 +59,7 @@ final class SettingsController
                     $alias = Support::optionalEmail($c->req->input('email_alias'));
                     $data = ['name' => mb_substr($name, 0, 100), 'kind' => $kind, 'email_alias' => $alias, 'keywords' => Support::str($c, 'keywords', 2000),
                         'default_assignee_user_id' => Support::member($c, $c->req->input('default_assignee_user_id')), 'default_team_id' => Support::team($c, $c->req->input('default_team_id')),
-                        'updated_at' => $now];
+                        'round_robin' => (int)!empty($c->req->post['round_robin']), 'updated_at' => $now];
                     $id = (int)$c->req->input('id');
                     if ($id) {
                         $db->update('areas', $data, 'tenant_id = ? AND id = ?', [$tid, $id]);
@@ -68,6 +69,16 @@ final class SettingsController
                     break;
                 case 'sla':
                     $c->authz()->require('service.admin');
+                    $bh = trim($c->req->input('business_hours'));
+                    if ($bh !== '' && Cases::businessHours($bh) === null) {
+                        throw new HttpException(422, 'Geschäftszeiten im Format „1-5 08:00-17:00“ (Wochentage 1 = Montag) oder leer lassen.');
+                    }
+                    Settings::set($db, $tid, 'business_hours', $bh);
+                    $care = (int)$c->req->input('care_days', '90');
+                    if ($care < 7 || $care > 730) {
+                        throw new HttpException(422, 'Kundenpflege: zwischen 7 und 730 Tagen angeben.');
+                    }
+                    Settings::set($db, $tid, 'care_days', (string)$care);
                     foreach (array_keys(Cases::PRIORITY) as $prio) {
                         $first = (int)($c->req->post['first'][$prio] ?? 0);
                         $res = (int)($c->req->post['resolution'][$prio] ?? 0);
@@ -111,6 +122,23 @@ final class SettingsController
                     Settings::set($db, $tid, 'renewal_lead_days', (string)max(0, min(365, (int)$c->req->input('renewal_lead_days', '30'))));
                     if ($c->req->input('rotate_inbound') === '1') {
                         Settings::set($db, $tid, 'inbound_secret', bin2hex(random_bytes(20)));
+                    }
+                    break;
+                case 'snippet':
+                    $c->authz()->require('service.admin');
+                    Support::required($c->req->input('title'), 'Titel');
+                    Support::required($c->req->input('body'), 'Text');
+                    $db->insert('text_snippets', ['tenant_id' => $tid, 'title' => mb_substr($c->req->input('title'), 0, 120), 'body' => mb_substr($c->req->input('body'), 0, 10000),
+                        'created_at' => $now, 'updated_at' => $now]);
+                    break;
+                case 'snippet_delete':
+                    $c->authz()->require('service.admin');
+                    $db->run('DELETE FROM text_snippets WHERE tenant_id = ? AND id = ?', [$tid, (int)$c->req->input('id')]);
+                    break;
+                case 'documents':
+                    $c->authz()->require('tenant.admin');
+                    foreach (['doc_sender' => 1000, 'doc_footer' => 1000, 'quote_terms' => 4000] as $k => $max) {
+                        Settings::set($db, $tid, $k, mb_substr(trim((string)($c->req->post[$k] ?? '')), 0, $max));
                     }
                     break;
                 default:

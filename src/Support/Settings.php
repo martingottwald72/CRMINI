@@ -16,6 +16,11 @@ final class Settings
         'sender_name' => '',              // Absendername für Kundenmails
         'survey_after_resolve' => '1',    // CSAT-Umfrage nach Lösung eines Tickets
         'renewal_lead_days' => '30',      // Vorlauf vor Kündigungsfrist für Verlängerungs-Chance
+        'doc_sender' => '',               // Absenderangaben auf Angeboten (Anschrift, Kontakt)
+        'doc_footer' => '',               // Fußzeile (Bankverbindung, USt-IdNr., Handelsregister)
+        'quote_terms' => '',              // Zahlungs- und Lieferbedingungen auf Angeboten
+        'business_hours' => '',           // Geschäftszeiten für SLA, z. B. „1-5 08:00-17:00“ (leer = Kalenderzeit)
+        'care_days' => '90',              // Kundenpflege: Hinweis, wenn so viele Tage kein Kontakt
     ];
 
     public static function get(Db $db, int $tid, string $name): string

@@ -8,6 +8,7 @@
       ['category', 'Kategorie', 'text', 'max' => 80, 'half' => true],
       ['status', 'Status', 'select', 'options' => \App\Web\KbController::STATUS, 'required' => true, 'half' => true],
       ['body', 'Inhalt', 'textarea', 'required' => true, 'rows' => 14],
+      ['is_public', 'In der öffentlichen Hilfe (FAQ) zeigen – nur veröffentlichte Artikel, keine internen Inhalte', 'checkbox'],
   ]]) ?>
   <div class="form-actions"><button class="btn btn-primary" type="submit">Speichern</button><a class="btn" href="<?= e($c->t('/kb')) ?>">Abbrechen</a></div>
 </form>
