@@ -35,7 +35,9 @@ final class Tick
             $out['campaign_steps'] = Campaigns::processDue($db);
             $out['sla_breaches'] = Cases::checkSla($db);
             $out['contracts'] = Contracts::daily($db);
-            $out['mail'] = Messages::dispatch($db, $mailer, (string)$cfg['url']);
+            $out['newsletters'] = \App\Marketing\Newsletters::processDue($db);
+            $out['mail'] = Messages::dispatch($db, $mailer, (string)$cfg['url'], max(1, (int)($cfg['mail']['batch'] ?? 100)), null, (string)$cfg['storage']);
+            $out['newsletters']['finished'] += \App\Marketing\Newsletters::processDue($db, 0)['finished'];
             $pruneBefore = gmdate('Y-m-d H:i:s', $now - 90 * 86400);
             $maxPruned = $db->value('SELECT MAX(seq) FROM change_log WHERE changed_at < ?', [$pruneBefore]);
             if ($maxPruned) {

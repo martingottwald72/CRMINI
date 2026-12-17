@@ -491,3 +491,7 @@ main.plain .brand-logo img { max-height: 72px; padding: 0; }
 :is(.grid, .detail) > :is(.card, .grid, .detail, .table-wrap, div, section, aside, form) { margin-top: 0; }
 /* Zwei Kacheln nebeneinander (ohne Spalten-Wrapper) wachsen auf gleiche Höhe. */
 .detail:not(:has(> div)) { align-items: stretch; }
+
+/* Newsletter (E-035) */
+.flash-warning { background: var(--warning-soft); border-color: color-mix(in srgb, var(--warning) 35%, transparent); color: var(--warning); }
+.nl-preview { display: block; width: 100%; height: 640px; border: 1px solid var(--border); border-radius: var(--radius-md); background: #f2f4f7; margin-bottom: var(--sp-3); }

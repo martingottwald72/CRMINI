@@ -262,15 +262,51 @@ final class PublicController
 
     public function unsubscribeShow(Ctx $c): Response
     {
-        return $this->page($c, 'public/unsubscribe', ['title' => 'Abmelden', 'done' => false, 'token' => (string)($c->params['token'] ?? '')]);
+        $token = (string)($c->params['token'] ?? '');
+        return $this->page($c, 'public/unsubscribe', ['title' => 'Abmelden', 'done' => false, 'token' => $token,
+            'lists' => \App\Marketing\Newsletters::listNamesForToken($c->db(), $token)]);
     }
 
     public function unsubscribe(Ctx $c): Response
     {
         $this->limit($c, 'unsub');
-        $ok = Messages::unsubscribe($c->db(), (string)($c->params['token'] ?? ''));
-        return $this->page($c, $ok ? 'public/unsubscribe' : 'public/message', $ok ? ['title' => 'Abgemeldet', 'done' => true, 'token' => '']
+        $token = (string)($c->params['token'] ?? '');
+        if ($c->req->input('scope') === 'list') {
+            // Nur vom Verteiler dieses Newsletters abmelden (E-035)
+            $names = \App\Marketing\Newsletters::unsubscribeLists($c->db(), $token);
+            if ($names !== null) {
+                return $this->page($c, 'public/unsubscribe', ['title' => 'Abgemeldet', 'done' => 'list', 'token' => '', 'lists' => $names]);
+            }
+        }
+        $ok = Messages::unsubscribe($c->db(), $token);
+        return $this->page($c, $ok ? 'public/unsubscribe' : 'public/message', $ok ? ['title' => 'Abgemeldet', 'done' => true, 'token' => '', 'lists' => []]
             : ['title' => 'Link ungültig', 'text' => 'Dieser Abmeldelink ist ungültig.'], $ok ? 200 : 404);
+    }
+
+    /** RFC 8058: Ein-Klick-Abmeldung durch das Postfach (List-Unsubscribe-Post). Widerruft die Werbeeinwilligung wie der Abmeldelink. */
+    public function unsubscribeOneClick(Ctx $c): Response
+    {
+        $this->limit($c, 'unsub');
+        $ok = Messages::unsubscribe($c->db(), (string)($c->params['token'] ?? ''));
+        return new Response($ok ? 'Abgemeldet.' : 'Unbekannt.', $ok ? 200 : 404, ['Content-Type' => 'text/plain; charset=utf-8']);
+    }
+
+    /** Bilder im Newsletter-Text (öffentlich, damit Mailprogramme sie laden; nur Bilddateien von Newslettern, Zufallsschlüssel). */
+    public function newsletterImage(Ctx $c): Response
+    {
+        $key = (string)($c->params['key'] ?? '');
+        $a = preg_match('/^[a-f0-9]{40}$/', $key) ? $c->db()->one("SELECT a.* FROM attachments a JOIN tenants t ON t.id = a.tenant_id AND t.status IN ('active','trial')
+            WHERE a.storage_key = ? AND a.resource = 'newsletter' AND a.deleted_at IS NULL", [$key]) : null;
+        if (!$a || !in_array($a['mime'], \App\Marketing\Newsletters::IMAGE_MIME, true)) {
+            throw new HttpException(404, 'Bild nicht gefunden.');
+        }
+        $path = rtrim((string)$c->app->cfg['storage'], '/') . '/files/' . (int)$a['tenant_id'] . '/' . $a['storage_key'];
+        if (!is_file($path)) {
+            throw new HttpException(404, 'Bild nicht gefunden.');
+        }
+        return new Response((string)file_get_contents($path), 200, ['Content-Type' => $a['mime'], 'Content-Length' => (string)$a['size_bytes'],
+            'X-Content-Type-Options' => 'nosniff', 'Content-Security-Policy' => "default-src 'none'; sandbox", 'Cache-Control' => 'public, max-age=86400',
+            'Cross-Origin-Resource-Policy' => 'cross-origin']);
     }
 
     public function surveyShow(Ctx $c, ?string $error = null): Response

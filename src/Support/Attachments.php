@@ -13,6 +13,8 @@ use App\Core\HttpException;
 final class Attachments
 {
     public const RESOURCES = ['case', 'quote', 'contract', 'company', 'contact', 'opportunity', 'project', 'lead', 'order'];
+    /** Weitere Ablagen mit eigener Rechteprüfung im jeweiligen Controller (nicht über /files). */
+    public const OWN_RESOURCES = ['newsletter'];
     public const MAX_BYTES = 10_000_000;
     /** Erlaubte Endungen → Inhaltstyp. Keine HTML-, SVG- oder Skriptdateien (aktiver Inhalt). */
     public const TYPES = [
@@ -60,7 +62,7 @@ final class Attachments
     /** @param array $f Eintrag aus $_FILES */
     public static function store(Ctx $c, string $resource, int $id, array $f): int
     {
-        if (!in_array($resource, self::RESOURCES, true)) {
+        if (!in_array($resource, self::RESOURCES, true) && !in_array($resource, self::OWN_RESOURCES, true)) {
             throw new HttpException(422, 'Anhänge sind hier nicht möglich.');
         }
         if (($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {

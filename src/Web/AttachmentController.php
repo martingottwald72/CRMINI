@@ -54,6 +54,9 @@ final class AttachmentController
     {
         $a = $c->db()->one('SELECT * FROM attachments WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$c->tenantId(), $c->id()])
             ?? throw new HttpException(404, 'Datei nicht gefunden.');
+        if (!isset(self::PATHS[$a['resource']])) {
+            throw new HttpException(404, 'Datei nicht gefunden.');   // z. B. Newsletter-Dateien: nur über deren eigene Seiten
+        }
         $c->authz()->find($a['resource'], (int)$a['record_id'], $action);   // nicht sichtbar → 404, keine Rechte → 403
         return $a;
     }

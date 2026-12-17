@@ -111,7 +111,7 @@ final class MailingListController
         if ($n) {
             Support::audit($c, 'mailing_list.members_added', 'mailing_list', (int)$list['id'], ['count' => $n]);
         }
-        $c->flash($n ? 'success' : 'info', $n ? "$n Kontakt(e) aufgenommen." : 'Keine neuen Kontakte aufgenommen (bereits enthalten oder nichts ausgewählt).');
+        $c->flash('success', $n ? "$n Kontakt(e) aufgenommen." : 'Keine neuen Kontakte aufgenommen (bereits enthalten oder nichts ausgewählt).');
         return $c->redirect($c->t('/lists/' . $list['id']));
     }
 
