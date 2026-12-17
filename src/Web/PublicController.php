@@ -223,6 +223,14 @@ final class PublicController
             'text' => $f ? 'Vielen Dank – Ihre Anfrage ist bestätigt. Wir melden uns in Kürze.' : 'Der Bestätigungslink ist ungültig oder abgelaufen.'], $f ? 200 : 404);
     }
 
+    /** Zählpixel der Öffnungsmessung: liefert immer ein transparentes 1×1-GIF (auch bei unbekanntem Token). */
+    public function open(Ctx $c): Response
+    {
+        Messages::open($c->db(), (string)($c->params['token'] ?? ''));
+        return new Response((string)base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), 200,
+            ['Content-Type' => 'image/gif', 'Cache-Control' => 'no-store, private', 'Referrer-Policy' => 'no-referrer']);
+    }
+
     public function click(Ctx $c): Response
     {
         $url = Messages::click($c->db(), (string)($c->params['token'] ?? ''), (int)($c->params['n'] ?? -1));

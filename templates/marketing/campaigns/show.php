@@ -33,6 +33,8 @@ $stepText = function (array $st) use ($tpl) {
     'actions' => $actions]) ?>
 <div class="kpis">
   <div class="kpi"><div class="value"><?= (int)$s['members'] ?></div><div class="label">Teilnehmer</div></div>
+  <div class="kpi"><div class="value"><?= e(fmt_pct($s['open_rate'])) ?></div><div class="label">Öffnungsrate<?= $s['open_rate'] === null ? ' (Messung aus)' : '' ?></div></div>
+  <div class="kpi"><div class="value"><?= e(fmt_pct($s['click_rate'])) ?></div><div class="label">Klickrate</div></div>
   <div class="kpi"><div class="value"><?= e(fmt_pct($s['response_rate'])) ?></div><div class="label">Reaktionsquote</div></div>
   <div class="kpi"><div class="value"><?= (int)$s['leads'] + (int)$s['opportunities'] ?></div><div class="label">Leads + Chancen</div></div>
   <div class="kpi"><div class="value"><?= e(fmt_money($s['won_cents'], $camp['currency'])) ?></div><div class="label">gewonnener Umsatz</div></div>

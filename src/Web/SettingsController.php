@@ -116,6 +116,7 @@ final class SettingsController
                 case 'general':
                     $c->authz()->require('tenant.admin');
                     Settings::set($db, $tid, 'click_tracking', $c->req->input('click_tracking') === '1' ? '1' : '0');
+                    Settings::set($db, $tid, 'open_tracking', $c->req->input('open_tracking') === '1' ? '1' : '0');
                     Settings::set($db, $tid, 'survey_after_resolve', $c->req->input('survey_after_resolve') === '1' ? '1' : '0');
                     Settings::set($db, $tid, 'inbound_default', $c->req->input('inbound_default') === 'lead' ? 'lead' : 'case');
                     Settings::set($db, $tid, 'mql_threshold', (string)max(1, min(1000, (int)$c->req->input('mql_threshold', '50'))));

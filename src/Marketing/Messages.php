@@ -67,6 +67,7 @@ final class Messages
                 }, $body) ?? $body;
             }
             $body .= "\n\n--\nSie erhalten diese Nachricht, weil Sie zugestimmt haben. Abmelden: {{base}}/u/$token";
+            $trackOpen = Settings::get($db, $tid, 'open_tracking') === '1';   // E-026: nur auf Wunsch des Mandanten
         }
         $db->insert('outbound_messages', [
             'tenant_id' => $tid, 'campaign_id' => $m['campaign_id'] ?? null, 'member_id' => $m['member_id'] ?? null,
@@ -74,7 +75,7 @@ final class Messages
             'to_email' => mb_substr($email, 0, 190), 'subject' => mb_substr((string)$m['subject'], 0, 190), 'body' => $body,
             'links' => $links ? json_encode($links) : null, 'is_marketing' => (int)$marketing, 'status' => $reason ? 'suppressed' : 'queued', 'reason' => $reason,
             'variant' => $m['variant'] ?? null, 'step_position' => $m['step_position'] ?? null,
-            'token' => $token, 'created_at' => utc_now(),
+            'track_open' => (int)!empty($trackOpen), 'token' => $token, 'created_at' => utc_now(),
         ]);
         return $reason ? 'unterdrückt: ' . $reason : 'in Warteschlange';
     }
@@ -107,7 +108,7 @@ final class Messages
             }
             $body = str_replace('{{base}}', rtrim($baseUrl, '/'), $m['body']);
             try {
-                $res = $mailer->send($m['to_email'], $m['subject'], $body);
+                $res = $mailer->send($m['to_email'], $m['subject'], $body, (int)$m['track_open'] === 1 ? self::html($body, rtrim($baseUrl, '/') . '/o/' . $m['token'] . '.gif') : null);
                 if (!$res['accepted']) {
                     throw new \RuntimeException($res['info']);
                 }
@@ -145,6 +146,27 @@ final class Messages
     }
 
     /** Öffentlicher Klick-Link /r/{token}/{n}: nur Ziele aus der Nachricht selbst (kein offener Redirect). */
+    /** HTML-Fassung einer Werbe-Mail: Text mit klickbaren Links und Zählpixel (nur bei eingeschalteter Öffnungsmessung). */
+    public static function html(string $text, string $pixelUrl): string
+    {
+        $h = htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $h = preg_replace('#https?://[^\s<>"\']+#', '<a href="$0">$0</a>', $h) ?? $h;
+        return '<!doctype html><html lang="de"><body style="font-family:-apple-system,Segoe UI,Arial,sans-serif;font-size:15px;line-height:1.5;color:#1d1d1f">'
+            . nl2br($h) . '<img src="' . htmlspecialchars($pixelUrl, ENT_QUOTES, 'UTF-8') . '" width="1" height="1" alt="" style="display:block;border:0"></body></html>';
+    }
+
+    /** Öffnung zählen (einmal je Mail), auch als Ereignis am Kampagnenteilnehmer. */
+    public static function open(Db $db, string $token): void
+    {
+        $m = $db->one('SELECT id, tenant_id, member_id, opened_at FROM outbound_messages WHERE token = ? AND track_open = 1', [$token]);
+        if (!$m || $m['opened_at']) {
+            return;
+        }
+        if ($db->run('UPDATE outbound_messages SET opened_at = ? WHERE id = ? AND opened_at IS NULL', [utc_now(), $m['id']])->rowCount() && $m['member_id']) {
+            Campaigns::event($db, (int)$m['tenant_id'], (int)$m['member_id'], 'open', ['message' => (int)$m['id']]);
+        }
+    }
+
     public static function click(Db $db, string $token, int $n): ?string
     {
         $m = $db->one('SELECT * FROM outbound_messages WHERE token = ?', [$token]);

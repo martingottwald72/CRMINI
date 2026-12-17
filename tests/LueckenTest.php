@@ -1035,4 +1035,46 @@ return [
         T::ok($opp['expected_close_date'] >= gmdate('Y-m-d'), 'Abschlussdatum nicht in der Vergangenheit');
         T::eq((int)$opp['id'], (int)$db->value("SELECT opportunity_id FROM activities WHERE tenant_id = ? AND subject = 'Verlängerung besprechen'", [$t]), 'Aufgabe an der Chance');
     },
+    'Öffnungsrate (E-026): nur mit Mandanten-Einstellung, nur Werbe-Mails, HTML-Alternative mit Zählpixel, Rate je Kampagne' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $now = utc_now();
+        $k = lk_contact($env, $t, ['email' => 'leser@kunde-oe.de', 'email_consent' => 'granted', 'owner_user_id' => $admin]);
+        $camp = $db->insert('campaigns', ['tenant_id' => $t, 'name' => 'Newsletter', 'type' => 'email', 'status' => 'active', 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        App\Marketing\Campaigns::enroll($db, $t, $camp, [$k], [], 'manual');
+        $mid = (int)$db->value('SELECT id FROM campaign_members WHERE campaign_id = ?', [$camp]);
+        $person = ['email' => 'leser@kunde-oe.de', 'email_consent' => 'granted', 'contact_id' => $k];
+        // Standard: aus
+        App\Marketing\Messages::queue($db, $t, ['to_email' => 'leser@kunde-oe.de', 'subject' => 'Ohne', 'body' => 'Hallo', 'contact_id' => $k, 'campaign_id' => $camp, 'member_id' => $mid], true, $person);
+        T::eq(0, (int)$db->value("SELECT track_open FROM outbound_messages WHERE subject = 'Ohne'"), 'ohne Einstellung keine Messung');
+        App\Support\Settings::set($db, $t, 'open_tracking', '1');
+        App\Marketing\Messages::queue($db, $t, ['to_email' => 'leser@kunde-oe.de', 'subject' => 'Mit', 'body' => 'Hallo https://kunde-oe.de/x', 'template_urls' => ['https://kunde-oe.de/x'], 'contact_id' => $k, 'campaign_id' => $camp, 'member_id' => $mid], true, $person);
+        App\Marketing\Messages::queue($db, $t, ['to_email' => 'leser@kunde-oe.de', 'subject' => 'Service', 'body' => 'Ihr Ticket', 'contact_id' => $k], false);
+        T::eq(1, (int)$db->value("SELECT track_open FROM outbound_messages WHERE subject = 'Mit'"), 'Werbe-Mail mit Messung');
+        T::eq(0, (int)$db->value("SELECT track_open FROM outbound_messages WHERE subject = 'Service'"), 'Service-Mail nie gemessen');
+        $dir = $env->cfg['storage'] . '/mail';
+        foreach (glob("$dir/*.eml") ?: [] as $f) { @unlink($f); }
+        App\Marketing\Messages::dispatch($db, new App\Core\Mailer($env->cfg), 'https://crm.example.de');
+        $mails = array_map('file_get_contents', glob("$dir/*.eml") ?: []);
+        $multi = array_values(array_filter($mails, fn($m) => str_contains($m, 'multipart/alternative')));
+        T::eq(1, count($multi), 'genau eine Mail als Text + HTML');
+        $html = '';
+        if ($multi && preg_match_all('#\r\n\r\n([A-Za-z0-9+/=\r\n]+?)(?=\r\n--crmini-)#', $multi[0], $mm)) {
+            $html = base64_decode(str_replace("\r\n", '', end($mm[1])));
+        }
+        T::ok(preg_match('#/o/([A-Za-z0-9_-]+)\.gif#', $html, $pm) === 1, 'Zählpixel im HTML-Teil');
+        T::eq(0, (int)round(100 * App\Marketing\Campaigns::stats($db, $t, $db->one('SELECT * FROM campaigns WHERE id = ?', [$camp]))['open_rate']), 'noch keine Öffnung');
+        $pub = $env->browser();
+        $r = $pub->get('/o/' . $pm[1] . '.gif');
+        T::eq(200, $r->status, 'Pixel geliefert');
+        T::eq('image/gif', $r->headers['Content-Type'] ?? '', 'als GIF');
+        $pub->get('/o/' . $pm[1] . '.gif');
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM campaign_events WHERE tenant_id = ? AND type = 'open'", [$t]), 'Öffnung einmal gezählt');
+        T::eq(200, $pub->get('/o/unbekannt123.gif')->status, 'unbekannter Token: trotzdem Pixel, nichts gezählt');
+        $st = App\Marketing\Campaigns::stats($db, $t, $db->one('SELECT * FROM campaigns WHERE id = ?', [$camp]));
+        T::eq(100, (int)round(100 * $st['open_rate']), 'Öffnungsrate nur über gemessene Mails (1 von 1)');
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        T::contains('Öffnungsrate', $br->get("/t/alpha/campaigns/$camp")->body, 'auf der Kampagnenseite');
+    },
 ];
