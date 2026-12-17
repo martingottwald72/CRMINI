@@ -210,6 +210,12 @@ final class CaseController
         if (!$target || (int)$target['id'] === (int)$case['id'] || $target['status'] === 'closed') {
             return $this->show($c, 'Zielticket nicht gefunden, geschlossen oder identisch. Bitte die Nummer eines offenen Tickets angeben (z. B. T-2026-001).');
         }
+        // Nur Tickets derselben anfragenden Person zusammenführen – sonst sähe sie im Kundenportal fremde Nachrichten
+        $person = fn(array $x) => $x['contact_id'] ? 'k' . $x['contact_id'] : ($x['requester_email'] ? 'm' . mb_strtolower(trim($x['requester_email'])) : null);
+        $mail = fn(array $x) => $x['requester_email'] ? mb_strtolower(trim($x['requester_email'])) : null;
+        if ($person($case) && $person($target) && $person($case) !== $person($target) && !($mail($case) && $mail($case) === $mail($target))) {
+            return $this->show($c, 'Die Tickets stammen von verschiedenen Personen und lassen sich nicht zusammenführen. Bitte stattdessen verknüpfen oder getrennt beantworten.');
+        }
         $tid = $c->tenantId();
         $c->db()->tx(function (\App\Core\Db $db) use ($c, $case, $target, $tid): void {
             $now = utc_now();
@@ -227,7 +233,7 @@ final class CaseController
                     ?: throw new HttpException(409, 'Das Zielticket wurde zwischenzeitlich geändert.');
             }
             Cases::message($db, $tid, (int)$target['id'], 'note', $c->userId(), "Ticket {$case['number']} („{$case['subject']}“) wurde hierher übernommen.");
-            $n = $db->run("UPDATE cases SET status = 'closed', closed_at = ?, merged_into_id = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND version = ?",
+            $n = $db->run("UPDATE cases SET status = 'closed', closed_at = ?, merged_into_id = ?, portal_token_hash = NULL, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND version = ?",
                 [$now, $target['id'], $now, $tid, $case['id'], (int)$c->req->input('version')])->rowCount();
             if ($n !== 1) {
                 throw new HttpException(409, 'Das Ticket wurde zwischenzeitlich geändert. Bitte neu laden.');

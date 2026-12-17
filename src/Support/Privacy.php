@@ -101,6 +101,9 @@ final class Privacy
             'verkaufschancen' => $db->all("SELECT title, amount_cents, currency, created_at, closed_at FROM opportunities WHERE tenant_id = ? AND deleted_at IS NULL AND contact_id IN ($c)", [$tid]),
             'angebote' => $db->all("SELECT q.number, q.title, q.status, q.sent_at, q.decided_at FROM quotes q JOIN opportunities o ON o.tenant_id = q.tenant_id AND o.id = q.opportunity_id
                                     WHERE q.tenant_id = ? AND q.deleted_at IS NULL AND o.contact_id IN ($c)", [$tid]),
+            'angebotsannahmen' => $db->all("SELECT a.meta, a.created_at FROM audit_log a JOIN quotes q ON q.tenant_id = a.tenant_id AND q.id = a.record_id
+                                            JOIN opportunities o ON o.tenant_id = q.tenant_id AND o.id = q.opportunity_id
+                                            WHERE a.tenant_id = ? AND a.action = 'quote.accepted_online' AND a.resource = 'quote' AND o.contact_id IN ($c)", [$tid]),
             'vertraege' => $db->all("SELECT number, title, status, start_date, end_date FROM contracts WHERE tenant_id = ? AND deleted_at IS NULL AND contact_id IN ($c)", [$tid]),
             'bewertungen' => $db->all("SELECT type, score, comment, answered_at FROM survey_responses WHERE tenant_id = ? AND contact_id IN ($c) AND answered_at IS NOT NULL", [$tid]),
             'formulareingaben' => $s['email'] ? $db->all('SELECT data, created_at, confirmed_at FROM form_submissions WHERE tenant_id = ? AND LOWER(email) = ?', [$tid, $s['email']]) : [],

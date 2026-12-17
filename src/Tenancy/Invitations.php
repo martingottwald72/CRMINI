@@ -124,7 +124,7 @@ final class Invitations
             if (!$mid) {
                 $mid = $db->insert('memberships', ['tenant_id' => $tid, 'user_id' => $userId, 'status' => 'active', 'created_at' => utc_now()]);
             } else {
-                $db->run("UPDATE memberships SET status = 'active' WHERE tenant_id = ? AND id = ?", [$tid, $mid]);
+                $db->run("UPDATE memberships SET status = 'active', calendar_token_hash = NULL WHERE tenant_id = ? AND id = ?", [$tid, $mid]);
             }
             $hasRole = $db->value('SELECT 1 FROM membership_roles WHERE tenant_id = ? AND membership_id = ? AND role_id = ?', [$tid, $mid, $inv['role_id']]);
             if (!$hasRole) {

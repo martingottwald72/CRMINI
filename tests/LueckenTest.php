@@ -962,4 +962,50 @@ return [
         $br->post('/t/alpha/devices/calendar', ['action' => 'stop']);
         T::eq(404, $pub->get('/cal/' . $cm[1] . '.ics')->status, 'nach Beenden ungültig');
     },
+    'Prüfung Q1–Q5: Tickets verschiedener Personen nicht zusammenführen, Export-Spalten stabil und formelsicher, Kalender-Abo endet bei Sperre, Verteilung nur an aktive Konten' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $now = utc_now();
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        // Q1
+        $a = App\Service\Cases::create($db, $t, $admin, ['subject' => 'Anna fragt', 'requester_email' => 'anna@kunde-q1.de', 'owner_user_id' => $admin]);
+        $b = App\Service\Cases::create($db, $t, $admin, ['subject' => 'Bert fragt', 'requester_email' => 'bert@kunde-q1.de', 'owner_user_id' => $admin]);
+        $an = $db->value('SELECT number FROM cases WHERE id = ?', [$a]);
+        $br->post("/t/alpha/cases/$b/merge", ['target' => $an, 'version' => (string)$db->value('SELECT version FROM cases WHERE id = ?', [$b])]);
+        T::eq(null, $db->value('SELECT merged_into_id FROM cases WHERE id = ?', [$b]), 'verschiedene Personen: nicht zusammengeführt');
+        $b2 = App\Service\Cases::create($db, $t, $admin, ['subject' => 'Anna nochmal', 'requester_email' => 'ANNA@kunde-q1.de', 'owner_user_id' => $admin]);
+        $br->post("/t/alpha/cases/$b2/merge", ['target' => $an, 'version' => (string)$db->value('SELECT version FROM cases WHERE id = ?', [$b2])]);
+        T::eq($a, (int)$db->value('SELECT merged_into_id FROM cases WHERE id = ?', [$b2]), 'dieselbe Person: zusammengeführt');
+        // Q2/Q3
+        $db->insert('custom_fields', ['tenant_id' => $t, 'resource' => 'contact', 'field_key' => 'telefon2', 'label' => 'Telefon', 'type' => 'text', 'position' => 1, 'created_at' => $now]);
+        $db->insert('custom_fields', ['tenant_id' => $t, 'resource' => 'contact', 'field_key' => 'formel', 'label' => '=HYPERLINK("http://x")', 'type' => 'text', 'position' => 2, 'created_at' => $now]);
+        lk_contact($env, $t, ['first_name' => 'Ohne', 'last_name' => 'Telefon', 'email' => 'ohne@kunde-q1.de', 'owner_user_id' => $admin]);
+        lk_contact($env, $t, ['first_name' => 'Mit', 'last_name' => 'Telefon', 'email' => 'mit@kunde-q1.de', 'phone' => '0431 1', 'owner_user_id' => $admin]);
+        $lines = array_values(array_filter(explode("\n", trim(str_replace("\xEF\xBB\xBF", '', $br->get('/t/alpha/export/contacts')->body)))));
+        $counts = array_unique(array_map(fn($l) => count(str_getcsv($l, ';', '"', '')), $lines));
+        T::eq(1, count($counts), 'gleiche Spaltenzahl in allen Zeilen');
+        T::notContains(';=HYPERLINK', ';' . $lines[0], 'Formel in der Kopfzeile neutralisiert');
+        // Q4
+        $br->post('/t/alpha/devices/calendar');
+        $bc = $env->browser();
+        $bc->login('berater@alpha.de');
+        $bc->post('/t/alpha/devices/calendar');
+        $mid = (int)$db->value('SELECT id FROM memberships WHERE tenant_id = ? AND user_id = ?', [$t, $cons]);
+        T::ok($db->value('SELECT calendar_token_hash FROM memberships WHERE id = ?', [$mid]) !== null, 'Abo vorhanden');
+        $roles = array_map('intval', array_column($db->all('SELECT role_id FROM membership_roles WHERE tenant_id = ? AND membership_id = ?', [$t, $mid]), 'role_id'));
+        $br->post("/t/alpha/admin/members/$mid", ['status' => 'suspended', 'role_ids' => array_map('strval', $roles), 'team_ids' => [(string)$env->teamId($t, 'Vertrieb')]]);
+        T::eq(null, $db->value('SELECT calendar_token_hash FROM memberships WHERE id = ?', [$mid]), 'Sperre beendet das Kalender-Abo');
+        // Q5
+        $vt = $env->teamId($t, 'Vertrieb');
+        $locked = $env->user('gesperrt@alpha.de');
+        $env->member($t, $locked, 'consultant', 'Vertrieb');
+        $db->run("UPDATE users SET status = 'locked' WHERE id = ?", [$locked]);
+        $area = ['round_robin' => 1, 'default_team_id' => $vt, 'default_assignee_user_id' => null];
+        for ($i = 0; $i < 4; $i++) {
+            $u = App\Crm\LeadRouting::assignee($db, $t, $area);
+            T::ok($u !== $locked, 'kein Lead an gesperrtes Konto');
+            $db->insert('leads', ['tenant_id' => $t, 'title' => "Q5 $i", 'status' => 'new', 'priority' => 'normal', 'owner_user_id' => $u, 'created_at' => $now, 'updated_at' => $now]);
+        }
+    },
 ];

@@ -133,8 +133,9 @@ final class PublicController
         if (in_array($case['status'], ['pending', 'resolved'], true)) {
             $db->run("UPDATE cases SET status = 'open', resolved_at = NULL, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?", [utc_now(), $tid, $case['id']]);
         }
-        if ($case['assignee_user_id']) {
-            \App\Support\Notifications::add($db, $tid, (int)$case['assignee_user_id'], 'Neue Kundennachricht zu ' . $case['number'], '/cases/' . $case['id']);
+        $notify = $case['assignee_user_id'] ?: $case['owner_user_id'];   // ohne Zuständige: verantwortliche Person
+        if ($notify) {
+            \App\Support\Notifications::add($db, $tid, (int)$notify, 'Neue Kundennachricht zu ' . $case['number'], '/cases/' . $case['id']);
         }
         return $c->redirect('/ticket/' . rawurlencode((string)$c->params['token']) . '#verlauf');
     }

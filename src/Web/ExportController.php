@@ -68,7 +68,7 @@ final class ExportController
             $id = (int)$r['_id'];
             unset($r['_id']);
             foreach ($fields as $f) {
-                $r[isset($r[$f['label']]) ? $f['label'] . ' (eigenes Feld)' : $f['label']] = $vals[$id][(int)$f['id']] ?? '';
+                $r[array_key_exists($f['label'], $r) ? $f['label'] . ' (eigenes Feld)' : $f['label']] = $vals[$id][(int)$f['id']] ?? '';
             }
         }
         return $rows;
@@ -85,7 +85,7 @@ final class ExportController
         $out = fopen('php://temp', 'w+');
         fwrite($out, "\xEF\xBB\xBF");
         if ($rows) {
-            fputcsv($out, array_keys($rows[0]), ';', '"', '');
+            fputcsv($out, array_map('csv_safe', array_keys($rows[0])), ';', '"', '');   // auch Spaltennamen (frei benannte eigene Felder)
         }
         foreach ($rows as $r) {
             fputcsv($out, array_map('csv_safe', array_values($r)), ';', '"', '');
