@@ -7,6 +7,7 @@ use App\Core\Audit;
 use App\Core\Ctx;
 use App\Core\HttpException;
 use App\Core\Response;
+use App\Support\Logo;
 use App\Tenancy\Invitations;
 use App\Tenancy\Provisioner;
 
@@ -75,5 +76,23 @@ final class PlatformController
         (new Audit($c->db()))->platform($c->userId(), 'tenant.status', $c->id(), ['status' => $status]);
         $c->flash('success', 'Status geändert: ' . self::STATUS[$status] . '.');
         return $c->redirect('/platform');
+    }
+
+    /** Standardlogo der Plattform für Seiten ohne Mandant und für Mandanten ohne eigenes Logo (E-033). */
+    public function logo(Ctx $c): Response
+    {
+        try {
+            $key = $c->req->input('remove_logo') === '1' ? '' : Logo::store($c, (array)($c->req->files['logo'] ?? []));
+        } catch (HttpException $e) {
+            if ($e->status !== 422) {
+                throw $e;
+            }
+            $c->flash('error', $e->getMessage());
+            return $c->redirect('/platform#logo');
+        }
+        Logo::setPlatform($c, $key);
+        (new Audit($c->db()))->platform($c->userId(), $key === '' ? 'platform.logo_removed' : 'platform.logo', null);
+        $c->flash('success', $key === '' ? 'Standardlogo entfernt.' : 'Standardlogo gespeichert.');
+        return $c->redirect('/platform#logo');
     }
 }

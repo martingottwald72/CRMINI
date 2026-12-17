@@ -89,17 +89,37 @@ public actor APIClient {
         return r.opportunity
     }
 
+    /// Dateien eines Datensatzes (nur Metadaten; Inhalte werden einzeln geladen).
+    public func files(resource: String, uuid: String) async throws -> FileList {
+        try await send("GET", "/api/v1/records/\(resource)/\(uuid)/files")
+    }
+
+    /// Inhalt einer Datei.
+    public func downloadFile(_ id: Int) async throws -> Data {
+        let (data, _) = try await raw("GET", "/api/v1/files/\(id)", accept: "*/*")
+        return data
+    }
+
     // MARK: - Transport
 
     private func send<T: Decodable>(_ method: String, _ path: String, query: [URLQueryItem] = [], body: (any Encodable)? = nil, authorized: Bool = true) async throws -> T {
+        let (data, status) = try await raw(method, path, query: query, body: body, authorized: authorized)
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            throw APIError(status: status, message: "Antwort des Servers konnte nicht gelesen werden.")
+        }
+    }
+
+    private func raw(_ method: String, _ path: String, query: [URLQueryItem] = [], body: (any Encodable)? = nil, authorized: Bool = true, accept: String = "application/json") async throws -> (Data, Int) {
         guard var comps = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
             throw APIError(status: 0, message: "Ungültige Serveradresse.")
         }
         if !query.isEmpty { comps.queryItems = query }
         guard let url = comps.url else { throw APIError(status: 0, message: "Ungültige Serveradresse.") }
-        var req = URLRequest(url: url, timeoutInterval: 30)
+        var req = URLRequest(url: url, timeoutInterval: accept == "application/json" ? 30 : 120)
         req.httpMethod = method
-        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue(accept, forHTTPHeaderField: "Accept")
         if authorized, let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -111,10 +131,6 @@ public actor APIClient {
             let err = try? JSONDecoder().decode(ErrorBody.self, from: data)
             throw APIError(status: status, message: err?.error?.message ?? HTTPURLResponse.localizedString(forStatusCode: status), tenants: err?.tenants)
         }
-        do {
-            return try JSONDecoder().decode(T.self, from: data)
-        } catch {
-            throw APIError(status: status, message: "Antwort des Servers konnte nicht gelesen werden.")
-        }
+        return (data, status)
     }
 }

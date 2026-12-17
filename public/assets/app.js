@@ -24,6 +24,18 @@
       ta.focus();
     });
   });
+  // Kopieren-Knopf (z. B. HTML-Code eines Webformulars); ohne JavaScript bleibt das Feld zum Markieren
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var src = document.getElementById(b.getAttribute('data-copy'));
+      if (!src) { return; }
+      var label = b.textContent;
+      var done = function () { b.textContent = b.getAttribute('data-copied') || label; setTimeout(function () { b.textContent = label; }, 2000); };
+      src.focus(); src.select();
+      if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(src.value).then(done, function () { document.execCommand('copy'); done(); }); }
+      else { document.execCommand('copy'); done(); }
+    });
+  });
   // Druckknopf (Angebotsdokument)
   document.querySelectorAll('[data-print]').forEach(function (b) { b.addEventListener('click', function () { window.print(); }); });
   // Menü (details) mit Escape schließen

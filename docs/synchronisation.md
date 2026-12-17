@@ -51,11 +51,18 @@ Jeder synchronisierte Datensatz hat eine **UUID** (zusätzlich zur internen ID).
 | notification | ✓ (nur eigene) | gelesen markieren |
 | quote, order, project | ✓ | nur Web (Versionierung, Nummernkreise, Übergabe) |
 
-Online-Funktionen der App (benötigen Verbindung): Auswertungen, Kampagnenkennzahlen, Lead-Überführung, Kampagnenstart.
+Online-Funktionen der App (benötigen Verbindung): Auswertungen, Kampagnenkennzahlen, Lead-Überführung, Kampagnenstart, Dateien.
+
+**Verlauf** in der App = Aktivitäten mit Verweis auf den Datensatz (`company_id`, `contact_id`, `lead_id`, `opportunity_id`, `project_id`), inkl. Systemeinträgen (Statuswechsel); kommt über den normalen Abgleich und ist offline sichtbar.
+
+**Dateien** (Anhänge, nur lesen; Hochladen bleibt im Web):
+- `GET /api/v1/records/{resource}/{uuid}/files` → `{items: [{id, filename, mime, size_bytes, created_at, uploader}], can_upload}`; `resource` aus `Attachments::RESOURCES`, Sichtbarkeit über den Elterndatensatz (`Authorizer::find`, sonst 404).
+- `GET /api/v1/files/{id}` → Dateiinhalt mit denselben Kopfzeilen wie im Web (`attachment`, `nosniff`, CSP `sandbox`, `no-store`); fremder Mandant oder unsichtbarer Elterndatensatz → 404.
+- Die App lädt Inhalte nur auf Abruf in ihren temporären Ordner (Dateischutz „complete“), öffnet sie in Quick Look und löscht den Ordner beim Abmelden.
 
 ## Prüfungen
 
-- `tests/ApiSyncTest.php`: Token, Mandantenwahl, Erstabgleich nur sichtbar, Delta aus Web-Änderung, Tombstone bei Zuständigkeitswechsel, keine fremden Mandanten, Offline-Anlage idempotent, Konflikt + Auflösung, Rechte/Positivliste, Fachlogik, REST mit If-Match.
+- `tests/ApiSyncTest.php`: Token, Mandantenwahl, Erstabgleich nur sichtbar, Delta aus Web-Änderung, Tombstone bei Zuständigkeitswechsel, keine fremden Mandanten, Offline-Anlage idempotent, Konflikt + Auflösung, Rechte/Positivliste, Fachlogik, REST mit If-Match, Lead-Verlauf im Abgleich, Dateiliste/Download nur im Sichtbereich.
 - `apple/CRMiniKit/Tests`: Seitenweiser Erstabgleich, Delta/Tombstone, Wiederholung nach Netzfehler, Konflikt, 401.
 
 ## Agenten-API (E-030)

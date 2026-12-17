@@ -175,6 +175,7 @@ final class AppState {
         user = nil
         permissions = [:]
         repository.wipe()
+        try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent("Dateien", isDirectory: true))
         Self.defaults.removeObject(forKey: "tenant")
         Self.defaults.removeObject(forKey: "user")
         Self.defaults.removeObject(forKey: "permissions")
@@ -241,6 +242,24 @@ final class AppState {
         await syncNow()   // ausstehende Änderungen zuerst übertragen
         _ = try await api.convertLead(uuid)
         await syncNow()
+    }
+
+    func files(_ resource: String, _ uuid: String) async throws -> FileList {
+        guard let api else { throw APIError(status: 0, message: "Nicht angemeldet.") }
+        return try await api.files(resource: resource, uuid: uuid)
+    }
+
+    /// Lädt eine Datei in einen privaten, temporären Ordner der App (nicht im Backup, wird vom System bereinigt)
+    /// und liefert die Adresse für die Vorschau. Der Originalname bleibt für Vorschau und Teilen erhalten.
+    func openFile(_ file: RecordFile) async throws -> URL {
+        guard let api else { throw APIError(status: 0, message: "Nicht angemeldet.") }
+        let data = try await api.downloadFile(file.id)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Dateien/\(file.id)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let name = file.filename.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
+        let url = dir.appendingPathComponent(name.isEmpty ? "datei" : name)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        return url
     }
 
     func activateCampaign(_ uuid: String) async throws {

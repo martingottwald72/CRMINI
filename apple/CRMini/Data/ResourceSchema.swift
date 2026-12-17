@@ -197,6 +197,7 @@ struct ResourceSchema {
             FieldDef(key: "assignee_user_id", label: "Zuständig", kind: .member),
             FieldDef(key: "company_id", label: "Unternehmen", kind: .reference("company")),
             FieldDef(key: "contact_id", label: "Kontakt", kind: .reference("contact")),
+            FieldDef(key: "lead_id", label: "Lead", kind: .reference("lead")),
             FieldDef(key: "opportunity_id", label: "Verkaufschance", kind: .reference("opportunity")),
             FieldDef(key: "case_id", label: "Ticket", kind: .reference("case")),
             FieldDef(key: "done_at", label: "Erledigt", kind: .dateTime),

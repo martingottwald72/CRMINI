@@ -24,12 +24,13 @@ final class App
 
     /**
      * Optionen: auth (bool, Standard true), perm (string), operator (bool),
-     * agent (bool, Standard false: API-Endpunkt auch für Agenten-Schlüssel freigegeben, E-030).
+     * agent (bool, Standard false: API-Endpunkt auch für Agenten-Schlüssel freigegeben, E-030),
+     * csrf (bool, Standard true; false nur für das öffentliche Webformular, das auf fremden Websites eingebunden wird, E-032).
      * {tenant} im Muster aktiviert die Mandantenprüfung.
      */
     public function route(string $method, string $pattern, callable|array $handler, array $opts = []): void
     {
-        $this->routes[] = [$method, $pattern, $handler, $opts + ['auth' => true, 'perm' => null, 'operator' => false, 'api' => false, 'agent' => false]];
+        $this->routes[] = [$method, $pattern, $handler, $opts + ['auth' => true, 'perm' => null, 'operator' => false, 'api' => false, 'agent' => false, 'csrf' => true]];
     }
 
     public function handle(Request $req, Session $session): Response
@@ -37,7 +38,7 @@ final class App
         $ctx = new Ctx($this, $req, $session);
         $isApi = str_starts_with($req->path, '/api/');
         try {
-            if (is_file($this->cfg['storage'] . '/ops/maintenance') && $req->path !== '/health' && !str_starts_with($req->path, '/_ops/')) {
+            if (is_file($this->cfg['storage'] . '/ops/maintenance') && $req->path !== '/health' && !str_starts_with($req->path, '/_ops/') && !str_starts_with($req->path, '/logo/')) {
                 throw new HttpException(503, 'Wartungsarbeiten – bitte in wenigen Minuten erneut versuchen.');
             }
             [$handler, $opts, $params] = $this->match($req);
@@ -66,7 +67,7 @@ final class App
                 }
                 throw new HttpException(401, 'Bitte erneut anmelden.');
             }
-            if ($req->method === 'POST') {
+            if ($req->method === 'POST' && $opts['csrf']) {
                 $sent = $req->post['_csrf'] ?? '';
                 if (!is_string($sent) || !hash_equals($session->csrfToken(), $sent)) {
                     throw new HttpException(419, 'Das Formular ist abgelaufen. Bitte die Seite neu laden und erneut senden.');
@@ -86,6 +87,9 @@ final class App
             }
             $response = is_array($handler) ? (new $handler[0]())->{$handler[1]}($ctx) : $handler($ctx);
         } catch (HttpException $e) {
+            if (!$isApi && !$ctx->user && in_array($e->status, [404, 405], true)) {
+                $this->loadUser($ctx);   // unbekannte Adresse: Fehlerseite mit Menü und Logo der angemeldeten Person (E-033)
+            }
             $response = $isApi ? Response::json(['error' => ['status' => $e->status, 'message' => $e->getMessage()]], $e->status)
                 : $ctx->render('error', ['status' => $e->status, 'message' => $e->getMessage()], $e->status);
         } catch (\Throwable $e) {

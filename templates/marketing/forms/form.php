@@ -12,5 +12,5 @@
       ['success_text', 'Text nach dem Absenden', 'textarea', 'rows' => 2],
       ['is_active', 'Formular ist aktiv', 'checkbox'],
   ]]) ?>
-  <div class="form-actions"><button class="btn btn-primary" type="submit">Speichern</button><a class="btn" href="<?= e($c->t('/forms')) ?>">Abbrechen</a></div>
+  <div class="form-actions"><button class="btn btn-primary" type="submit">Speichern</button><a class="btn" href="<?= e($c->t('/forms')) ?>">Abbrechen</a><?php if (!$isNew): ?><a class="btn" href="<?= e($c->t('/forms/' . $row['id'] . '/embed')) ?>">Auf Website einbinden</a><?php endif ?></div>
 </form>

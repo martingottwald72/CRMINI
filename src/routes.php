@@ -46,6 +46,7 @@ return static function (App $app): void {
     $app->route('POST', '/_ops/migrate', [\App\Web\OpsController::class, 'migrate'], $pub);
     $app->route('GET', '/_ops/operator', [\App\Web\OpsController::class, 'operatorForm'], $pub);
     $app->route('POST', '/_ops/operator', [\App\Web\OpsController::class, 'operator'], $pub);
+    $app->route('GET', '/logo/{key}', static fn($c) => \App\Support\Logo::send($c, (string)$c->params['key']), $pub);   // E-033
     $app->route('GET', '/health', static fn($c) => Response::json(['status' => 'ok', 'version' => $c->app->cfg['version']]), $pub);
     $app->route('GET', '/login', [AuthController::class, 'form'], $pub);
     $app->route('POST', '/login', [AuthController::class, 'login'], $pub);
@@ -61,6 +62,7 @@ return static function (App $app): void {
     $app->route('GET', '/platform/tenants/new', [PlatformController::class, 'create'], $op);
     $app->route('POST', '/platform/tenants', [PlatformController::class, 'store'], $op);
     $app->route('POST', '/platform/tenants/{id}/status', [PlatformController::class, 'status'], $op);
+    $app->route('POST', '/platform/logo', [PlatformController::class, 'logo'], $op);
 
     // Mandantenbereich
     $t = '/t/{tenant}';
@@ -164,6 +166,8 @@ return static function (App $app): void {
         $app->route('GET', "$t/$path/{id}", [$ctl, 'edit'], $mk);
         $app->route('POST', "$t/$path/{id}", [$ctl, 'update'], $mk);
     }
+    $app->route('GET', "$t/forms/{id}/embed", [WebFormController::class, 'embed'], $mk);
+    $app->route('GET', "$t/forms/{id}/embed/preview", [WebFormController::class, 'embedPreview'], $mk);
     $app->route('POST', "$t/segments/{id}/nps", [SegmentController::class, 'nps'], ['perm' => 'marketing.send']);
     $app->route('GET', "$t/import", [ImportController::class, 'form'], ['perm' => 'import.run']);
     $app->route('POST', "$t/import", [ImportController::class, 'run'], ['perm' => 'import.run']);
@@ -202,7 +206,8 @@ return static function (App $app): void {
     $app->route('GET', '/f/confirm/{token}', [PublicController::class, 'formConfirmShow'], $pub);
     $app->route('POST', '/f/confirm/{token}', [PublicController::class, 'formConfirm'], $pub);
     $app->route('GET', '/f/{token}', [PublicController::class, 'formShow'], $pub);
-    $app->route('POST', '/f/{token}', [PublicController::class, 'formSubmit'], $pub);
+    // Ohne CSRF: das Formular wird auf fremden Websites eingebunden (reines HTML/iframe) und nutzt keine Anmeldung (E-032)
+    $app->route('POST', '/f/{token}', [PublicController::class, 'formSubmit'], $pub + ['csrf' => false]);
     $app->route('GET', '/r/{token}/{n}', [PublicController::class, 'click'], $pub);
     $app->route('GET', '/o/{token}.gif', [PublicController::class, 'open'], $pub);
     $app->route('GET', '/u/{token}', [PublicController::class, 'unsubscribeShow'], $pub);
@@ -226,6 +231,8 @@ return static function (App $app): void {
     $app->route('POST', '/api/v1/campaigns/{uuid}/activate', [ApiController::class, 'campaignActivate'], $api);
     $app->route('GET', '/api/v1/campaigns/{uuid}/stats', [ApiController::class, 'campaignStats'], $api);
     $app->route('POST', '/api/v1/leads/{uuid}/convert', [ApiController::class, 'leadConvert'], $api);
+    $app->route('GET', '/api/v1/records/{resource}/{uuid}/files', [ApiController::class, 'files'], $api);
+    $app->route('GET', '/api/v1/files/{id}', [ApiController::class, 'fileDownload'], $api);   // vor der generischen Ressourcenroute
     $app->route('POST', '/api/v1/inbound/{tenant}/{secret}', [ApiController::class, 'inbound'], $api + ['auth' => false]);
     $app->route('POST', '/api/v1/tasks/{uuid}/complete', [ApiController::class, 'taskComplete'], $agent);
     $app->route('POST', '/api/v1/tasks/{uuid}/reopen', [ApiController::class, 'taskReopen'], $agent);

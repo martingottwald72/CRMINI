@@ -14,3 +14,7 @@ Der Plattformbetrieb ist nur für den Betreiber von CRMini sichtbar (Betreiberko
 - `admin_email` **E-Mail der ersten Administration** – bekommt sofort eine Einladung als Mandantenadministration.
 - `status` **Start-Status** bzw. **Status** – *Aktiv*, *Testphase*, *Gesperrt* oder *Gekündigt*. Gesperrte und gekündigte Mandanten sind für alle Mitglieder unerreichbar, ihre Daten bleiben erhalten.
 - `is_demo` **Testmandant** – mit erfundenen Beispieldaten, ohne Versand an Kontakte.
+
+## Standardlogo {#logo}
+
+- `logo` **Logodatei** – Logo für Seiten ohne Mandant: Anmeldung, Mandantenwahl und Fehlerseiten vor der Anmeldung. SVG, PNG, JPG, GIF oder WebP, höchstens 1 MB. Seiten eines Mandanten zeigen nur dessen eigenes Logo (*Einstellungen → Eigenes Logo*), nie das Standardlogo.

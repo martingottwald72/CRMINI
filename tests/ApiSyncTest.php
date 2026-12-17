@@ -193,4 +193,46 @@ return [
         [$st] = $api->call('GET', '/api/v1/gibtsnicht');
         T::eq(404, $st, 'unbekannte Ressource');
     },
+
+    'App: Verlauf (Aktivitäten mit lead_id) und Dateien eines Leads nur im Sichtbereich' => function () {
+        extract(api_setup());
+        $vt = $env->teamId($t, 'Vertrieb');
+        $lead = $env->lead($t, 'Anfrage Ahoi', $cons, $vt);
+        $hidden = $env->lead($t, 'Fremdes Team', $other, $env->teamId($t, 'Projekte'));
+        $br = $env->browser();
+        $br->login('berater@alpha.de');
+        T::eq(303, $br->post("/t/alpha/leads/$lead/status", ['status' => 'contacted'])->status, 'Status geändert (Verlaufseintrag)');
+        T::eq(303, $br->upload('/t/alpha/files', ['resource' => 'lead', 'record_id' => (string)$lead], 'file', 'Angebot Entwurf.pdf', "%PDF-1.4 inhalt")->status, 'Datei am Lead');
+        $fid = (int)$env->db->value('SELECT id FROM attachments WHERE tenant_id = ? AND record_id = ?', [$t, $lead]);
+        $api = $env->api();
+        $api->login('berater@alpha.de', 'alpha');
+        $s = $api->syncAll();
+        $uuid = (string)$env->db->value('SELECT uuid FROM leads WHERE id = ?', [$lead]);
+        $hist = array_filter($s['records'], fn($r) => $r['resource'] === 'activity' && ($r['data']['lead_id'] ?? null) === $uuid);
+        T::ok(count($hist) >= 1, 'Verlaufseintrag des Leads im Abgleich (lead_id als UUID)');
+        [$st, $f] = $api->call('GET', "/api/v1/records/lead/$uuid/files");
+        T::eq(200, $st, 'Dateiliste');
+        T::eq('Angebot Entwurf.pdf', $f['items'][0]['filename'] ?? null, 'Dateiname');
+        T::eq(true, $f['can_upload'], 'Bearbeitungsrecht gemeldet');
+        [$st, $raw] = $api->call('GET', "/api/v1/files/$fid");
+        T::eq(200, $st, 'Download');
+        T::eq("%PDF-1.4 inhalt", $raw['_raw'] ?? null, 'Inhalt');
+        // Sichtbereich und Mandant
+        $hu = uuid_v4();
+        $env->db->run('UPDATE leads SET uuid = ? WHERE id = ?', [$hu, $hidden]);
+        [$st] = $api->call('GET', "/api/v1/records/lead/$hu/files");
+        T::eq(404, $st, 'fremdes Team → 404');
+        [$st] = $api->call('GET', "/api/v1/records/user/$uuid/files");
+        T::eq(404, $st, 'unbekannte Ressource → 404');
+        $o = $env->api();
+        $o->login('fremdteam@alpha.de', 'alpha');
+        [$st] = $o->call('GET', "/api/v1/files/$fid");
+        T::eq(404, $st, 'Datei am unsichtbaren Lead → 404');
+        $bApi = $env->api();
+        $bApi->login('chef@beta.de', 'beta');
+        [$st] = $bApi->call('GET', "/api/v1/files/$fid");
+        T::eq(404, $st, 'fremder Mandant → 404');
+        [$st] = $bApi->call('GET', "/api/v1/records/lead/$uuid/files");
+        T::eq(404, $st, 'fremder Mandant, Liste → 404');
+    },
 ];

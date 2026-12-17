@@ -82,6 +82,22 @@ Mit freundlichen Grüßen
     <div class="field"><label for="d-f">Fußzeile (Bankverbindung, USt-IdNr., Registergericht)</label><textarea id="d-f" name="doc_footer" rows="3" maxlength="1000"><?= e($settings['doc_footer']) ?></textarea></div>
     <button class="btn btn-sm" type="submit">Speichern</button></form>
 </section>
+<section class="card" id="logo" aria-labelledby="h-logo"><h2 id="h-logo">Eigenes Logo</h2>
+  <p class="muted small">Erscheint oben links auf allen Seiten dieses Mandanten – auch auf Fehlerseiten, öffentlichen Formularen, im Kundenportal und auf Angebotsdokumenten. SVG, PNG, JPG, GIF oder WebP, höchstens 1 MB. Am besten mit transparentem Hintergrund und im Querformat (etwa 4 : 1); angezeigt wird es höchstens 56 Pixel hoch.</p>
+  <?php if ($logoUrl = \App\Support\Logo::url($c)): ?>
+    <div class="logo-preview"><img src="<?= e($logoUrl) ?>" alt="Aktuelles Logo"></div>
+  <?php else: ?>
+    <p class="small">Noch kein eigenes Logo – oben links steht der Schriftzug „CRMini“.</p>
+  <?php endif ?>
+  <form method="post" action="<?= e($c->t('/settings')) ?>" enctype="multipart/form-data" class="filters"><?= $c->csrf() ?><input type="hidden" name="section" value="logo">
+    <label for="lg-f"><?= $logoUrl ? 'Neues Logo' : 'Logodatei' ?></label>
+    <input id="lg-f" type="file" name="logo" accept=".svg,.png,.jpg,.jpeg,.gif,.webp,image/svg+xml,image/png,image/jpeg,image/gif,image/webp" required>
+    <button class="btn btn-sm btn-primary" type="submit">Logo hochladen</button></form>
+  <?php if ($logoUrl): ?>
+  <form method="post" action="<?= e($c->t('/settings')) ?>" class="inline-form"><?= $c->csrf() ?><input type="hidden" name="section" value="logo"><input type="hidden" name="remove_logo" value="1">
+    <button class="btn-link small" type="submit">Logo entfernen (wieder „CRMini“ anzeigen)</button></form>
+  <?php endif ?>
+</section>
 <section class="card" id="design" aria-labelledby="h-design"><h2 id="h-design">Farbset der Oberfläche</h2>
   <p class="muted small">Gilt für alle Personen in diesem Mandanten, im Browser. Alle Farbsets erfüllen die Kontrastanforderungen (WCAG 2.2 AA).</p>
   <form method="post" action="<?= e($c->t('/settings')) ?>"><?= $c->csrf() ?><input type="hidden" name="section" value="design">

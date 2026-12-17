@@ -216,7 +216,7 @@ struct RecordDetailView: View {
 
     private func activityPreset(_ rec: CRMRecord) -> RecordData {
         var d: RecordData = ["type": .string("task")]
-        let field = ["company": "company_id", "contact": "contact_id", "opportunity": "opportunity_id", "case": "case_id"][resource]
+        let field = ["company": "company_id", "contact": "contact_id", "lead": "lead_id", "opportunity": "opportunity_id", "case": "case_id"][resource]
         if let field { d[field] = .string(rec.uuid) }
         if resource == "contact", let co = rec["company_id"], !co.isNull { d["company_id"] = co }
         if let uid = app.user?.id { d["assignee_user_id"] = .int(uid) }
@@ -237,15 +237,17 @@ struct RecordDetailView: View {
 
     @ViewBuilder
     private func related(_ rec: CRMRecord) -> some View {
-        let refField = ["company": "company_id", "contact": "contact_id", "opportunity": "opportunity_id", "case": "case_id", "campaign": "campaign_id"][resource]
+        let refField = ["company": "company_id", "contact": "contact_id", "lead": "lead_id", "opportunity": "opportunity_id", "case": "case_id",
+                        "project": "project_id", "campaign": "campaign_id"][resource]
         if let refField {
             let groups: [(String, String)] = {
                 switch resource {
-                case "company": return [("contact", "Kontakte"), ("opportunity", "Verkaufschancen"), ("case", "Tickets"), ("contract", "Verträge"), ("order", "Aufträge"), ("activity", "Aktivitäten")]
-                case "contact": return [("opportunity", "Verkaufschancen"), ("case", "Tickets"), ("activity", "Aktivitäten")]
-                case "opportunity": return [("quote", "Angebote"), ("activity", "Aktivitäten")]
+                case "company": return [("contact", "Kontakte"), ("opportunity", "Verkaufschancen"), ("case", "Tickets"), ("contract", "Verträge"), ("order", "Aufträge")]
+                case "contact": return [("opportunity", "Verkaufschancen"), ("case", "Tickets")]
+                case "opportunity": return [("quote", "Angebote")]
                 case "campaign": return [("lead", "Leads"), ("opportunity", "Verkaufschancen")]
-                default: return [("activity", "Aktivitäten")]
+                case "case": return [("activity", "Aktivitäten")]
+                default: return []
                 }
             }()
             ForEach(groups, id: \.0) { group in
@@ -262,6 +264,13 @@ struct RecordDetailView: View {
                     }
                 }
             }
+            // Verlauf wie im Web (Notizen, Gespräche, E-Mails, Aufgaben, Statuswechsel), neueste zuerst
+            if ["company", "contact", "lead", "opportunity", "project"].contains(resource) {
+                TimelineSection(field: refField, uuid: rec.uuid)
+            }
+        }
+        if FilesSection.resources.contains(resource) && !rec.isLocalOnly {
+            FilesSection(resource: resource, uuid: rec.uuid)
         }
     }
 }

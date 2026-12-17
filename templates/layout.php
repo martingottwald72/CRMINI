@@ -20,7 +20,7 @@ $nav = static function (string $href, string $label, bool $exact = false) use ($
 <a class="skip" href="#main">Zum Inhalt springen</a>
 <div class="app">
   <aside class="sidebar">
-    <div class="brand" aria-hidden="true"></div>
+    <?= $view->partial('partials/brand', ['c' => $c]) ?>
     <?php if ($c->user): ?>
     <div class="tenant-switch">
       <details>

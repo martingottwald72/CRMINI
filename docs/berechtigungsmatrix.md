@@ -41,7 +41,7 @@ Sonderfälle: Auftrag anlegen braucht `order.create` **und** `project.create` so
 
 ## Vollausbau (E-018)
 
-Neue Ressourcen im Scope-Modell: `campaign`, `case` (eigen = verantwortlich **oder zuständig**), `contract`, `product`, `kb`. Fachadministration: `marketing.admin` (Zielgruppen, Vorlagen, Formulare, Scoring), `marketing.send` (Kampagne starten), `import.run`, `service.admin` (SLA), `workflow.admin`, `reports.read`, `privacy.admin` (Datenschutzanfragen; nur Systemrolle Administration).
+Neue Ressourcen im Scope-Modell: `campaign`, `case` (eigen = verantwortlich **oder zuständig**), `contract`, `product`, `kb`. Fachadministration: `marketing.admin` (Zielgruppen, Vorlagen, Formulare inkl. Einbindungscode, Scoring), `marketing.send` (Kampagne starten), `import.run`, `service.admin` (SLA), `workflow.admin`, `reports.read`, `privacy.admin` (Datenschutzanfragen; nur Systemrolle Administration).
 
 Ergänzungen (crm-luecken): Zusammenführen über `contact.merge`/`company.merge`/`case.merge` (beide Datensätze im Sichtbereich des Zusammenführungsrechts), Listenexport über `<ressource>.export` mit Sichtbereich des Exportrechts, Dateien über die Rechte am Elterndatensatz, Pipelines/Phasen und eigene Felder über `tenant.admin`, Änderungsprotokoll über `users.admin`, Textbausteine über `service.admin`, NPS-Sammelversand über `marketing.send`. Korrektur: Produktkatalog und Wissensartikel sind für Beratung und Teamleitung mandantenweit lesbar.
 

@@ -15,6 +15,7 @@ use App\Marketing\Segments;
 use App\Reports\Reports;
 use App\Service\Cases;
 use App\Service\Inbound;
+use App\Support\Attachments;
 use App\Support\Settings;
 use App\Sync\Registry;
 use App\Sync\SyncService;
@@ -527,6 +528,36 @@ final class ApiController
         (new LeadController())->convert($c);
         $oppId = (int)$c->db()->value('SELECT converted_opportunity_id FROM leads WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $lead['id']]);
         return Response::json(['opportunity' => (new SyncService($c->db(), $c->authz(), $c->tenantId(), $c->userId()))->serializeOne('opportunity', $oppId)]);
+    }
+
+    /** Dateien eines Datensatzes (Liste). Sichtbarkeit wie in der Weboberfläche: über den Elterndatensatz. */
+    public function files(Ctx $c): Response
+    {
+        $res = (string)($c->params['resource'] ?? '');
+        if (!in_array($res, Attachments::RESOURCES, true)) {
+            throw new HttpException(404, 'Unbekannte Ressource.');
+        }
+        $uuid = strtolower((string)($c->params['uuid'] ?? ''));
+        $id = is_uuid($uuid) ? $c->db()->value('SELECT id FROM ' . Registry::TABLES[$res] . ' WHERE tenant_id = ? AND uuid = ?', [$c->tenantId(), $uuid]) : null;
+        if (!$id) {
+            throw new HttpException(404, 'Datensatz nicht gefunden.');
+        }
+        $row = $c->authz()->find($res, (int)$id);   // Sichtbereich wie überall (scopeSql), sonst 404
+        $items = array_map(static fn(array $f) => ['id' => (int)$f['id'], 'filename' => $f['filename'], 'mime' => $f['mime'],
+            'size_bytes' => (int)$f['size_bytes'], 'created_at' => $f['created_at'], 'uploader' => $f['uploader']], Attachments::list($c, $res, (int)$row['id']));
+        return Response::json(['items' => $items, 'can_upload' => $c->authz()->can($res, 'update', $row)]);
+    }
+
+    /** Datei herunterladen. Fremder Mandant oder unsichtbarer Elterndatensatz → 404. */
+    public function fileDownload(Ctx $c): Response
+    {
+        $id = (string)($c->params['id'] ?? '');
+        $a = ctype_digit($id) ? $c->db()->one('SELECT * FROM attachments WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$c->tenantId(), (int)$id]) : null;
+        if (!$a || !in_array($a['resource'], Attachments::RESOURCES, true)) {
+            throw new HttpException(404, 'Datei nicht gefunden.');
+        }
+        $c->authz()->find($a['resource'], (int)$a['record_id']);   // Elterndatensatz nicht sichtbar → 404
+        return Attachments::send($c, $a);
     }
 
     public function report(Ctx $c): Response

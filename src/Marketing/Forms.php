@@ -59,6 +59,63 @@ final class Forms
         return 'created';
     }
 
+    public const EMBED_VARIANTS = ['plain' => 'Reines HTML ohne Gestaltung', 'styled' => 'HTML mit schlichter Gestaltung', 'iframe' => 'Eingebettetes Fenster (iframe, CRMini-Gestaltung)'];
+
+    /** Breite für die Einbindung: Zahl mit px, %, rem oder em; Zahl ohne Einheit gilt als px. Ungültig oder leer → 100 %. */
+    public static function embedWidth(string $w): string
+    {
+        $w = strtolower(str_replace(' ', '', trim($w)));
+        if (!preg_match('/^(\d{1,4})(px|%|rem|em)?$/', $w, $m) || (int)$m[1] === 0) {
+            return '100%';
+        }
+        $unit = $m[2] ?? '';
+        $n = (int)$m[1];
+        return $unit === '%' ? min($n, 100) . '%' : $n . ($unit ?: 'px');
+    }
+
+    /** Höhe des iframes in px (200–3000, Standard 720). */
+    public static function embedHeight(string $h): int
+    {
+        $n = (int)preg_replace('/\D/', '', $h);
+        return $n >= 200 && $n <= 3000 ? $n : 720;
+    }
+
+    /**
+     * HTML zum Kopieren auf eine fremde Website (E-032). Alle Werte escaped; keine Skripte.
+     * plain: ohne jede Gestaltung (übernimmt das Aussehen der Website), styled: schlichte Inline-Stile, iframe: CRMini-Seite im Rahmen.
+     */
+    public static function embedCode(array $form, string $base, string $variant, string $width, int $height = 720): string
+    {
+        $h = fn(string $s) => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $url = rtrim($base, '/') . '/f/' . $form['public_token'];
+        $width = self::embedWidth($width);
+        if ($variant === 'iframe') {
+            return '<iframe src="' . $h($url . '?embed=1') . '" title="' . $h((string)$form['name']) . '" loading="lazy" style="width:100%;max-width:' . $width
+                . ';height:' . $height . 'px;border:0"></iframe>';
+        }
+        $styled = $variant === 'styled';
+        $st = fn(string $css) => $styled ? ' style="' . $css . '"' : '';
+        $input = 'display:block;width:100%;box-sizing:border-box;padding:8px 10px;margin-top:4px;border:1px solid #b8c0cc;border-radius:6px;font:inherit';
+        $field = fn(string $name, string $label, string $tag, bool $req = false, string $extra = '') =>
+            '  <p' . $st('margin:0 0 14px') . '><label for="crmini-' . $name . '"' . $st('display:block;font-weight:600') . '>' . $h($label) . ($req ? ' *' : '') . '</label>'
+            . ($tag === 'textarea'
+                ? '<textarea id="crmini-' . $name . '" name="' . $name . '" rows="5"' . $st($input) . '></textarea>'
+                : '<input id="crmini-' . $name . '" name="' . $name . '"' . $extra . ($req ? ' required' : '') . $st($input) . '>')
+            . "</p>\n";
+        $out = '<form action="' . $h($url) . '" method="post" accept-charset="UTF-8" style="max-width:' . $width . ($styled ? ';font-family:inherit' : '') . "\">\n";
+        $out .= $field('name', 'Name', 'input', true, ' maxlength="190" autocomplete="name"');
+        $out .= $field('email', 'E-Mail', 'input', true, ' type="email" autocomplete="email"');
+        $out .= $field('company', 'Firma', 'input', false, ' maxlength="190" autocomplete="organization"');
+        $out .= $field('phone', 'Telefon', 'input', false, ' type="tel" maxlength="60" autocomplete="tel"');
+        $out .= $field('message', 'Ihre Nachricht', 'textarea');
+        $out .= "  <div hidden aria-hidden=\"true\"><label>Website <input name=\"website\" tabindex=\"-1\" autocomplete=\"off\"></label></div>\n";
+        if ($form['target'] === 'lead') {
+            $out .= '  <p' . $st('margin:0 0 14px') . '><label><input type="checkbox" name="consent" value="1" required> ' . $h((string)$form['consent_text']) . "</label></p>\n";
+        }
+        $out .= '  <p' . $st('margin:0') . '><button type="submit"' . $st('padding:10px 18px;border:0;border-radius:6px;background:#1f5f99;color:#fff;font:inherit;font-weight:600;cursor:pointer') . ">Absenden</button></p>\n";
+        return $out . '</form>';
+    }
+
     /** Bestätigungslink (Double-Opt-In). Mehrfaches Klicken ist unschädlich. */
     public static function confirm(Db $db, string $token): ?array
     {
