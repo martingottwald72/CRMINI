@@ -309,6 +309,9 @@ final class Engine
             'campaign_member' => $out['campaign_id'] = $r['campaign_id'],
             default => null,
         };
+        if ($resource === 'contract' && !empty($r['renewal_opportunity_id'])) {
+            $out['opportunity_id'] = $r['renewal_opportunity_id'];   // Aufgaben zur Verlängerung hängen an der Verlängerungschance
+        }
         if ($resource === 'contract' && !$out['contact_id'] && $out['company_id']) {
             $out['contact_id'] = $this->db->value('SELECT id FROM contacts WHERE tenant_id = ? AND company_id = ? AND deleted_at IS NULL ORDER BY id LIMIT 1', [$tid, $out['company_id']]);
         }
