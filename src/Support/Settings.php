@@ -23,6 +23,7 @@ final class Settings
         'business_hours' => '',           // Geschäftszeiten für SLA, z. B. „1-5 08:00-17:00“ (leer = Kalenderzeit)
         'color_set' => 'hafenblau',       // Farbset der Oberfläche (E-029)
         'care_days' => '90',              // Kundenpflege: Hinweis, wenn so viele Tage kein Kontakt
+        'logo' => '',                     // eigenes Logo oben links: Schlüssel unter storage/logos (E-033)
     ];
 
     public static function get(Db $db, int $tid, string $name): string

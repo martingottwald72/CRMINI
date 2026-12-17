@@ -117,6 +117,14 @@ final class SettingsController
                     $c->authz()->require('tenant.admin');
                     Settings::set($db, $tid, 'color_set', \App\Support\Themes::valid($c->req->input('color_set')));
                     break;
+                case 'logo':
+                    $c->authz()->require('tenant.admin');
+                    if ($c->req->input('remove_logo') === '1') {
+                        \App\Support\Logo::setTenant($c, $db, $tid, '');
+                    } else {
+                        \App\Support\Logo::setTenant($c, $db, $tid, \App\Support\Logo::store($c, (array)($c->req->files['logo'] ?? [])));
+                    }
+                    break;
                 case 'general':
                     $c->authz()->require('tenant.admin');
                     Settings::set($db, $tid, 'click_tracking', $c->req->input('click_tracking') === '1' ? '1' : '0');

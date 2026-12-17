@@ -5,7 +5,7 @@ reihenfolge: 510
 zielgruppe: admin
 vorlagen: admin/settings
 ---
-Unter *Einstellungen* legt die Administration fest, wie CRMini in deinem Mandanten arbeitet: Bereiche und E-Mail-Eingang, Service-Level, Textbausteine, Lead-Scoring, Vertriebsziele, Angebotsdokumente, Farbset und Mail-Messung. Welche Abschnitte du siehst, hängt von deinen Rechten ab (`tenant.admin`, `service.admin`, `marketing.admin`).
+Unter *Einstellungen* legt die Administration fest, wie CRMini in deinem Mandanten arbeitet: Bereiche und E-Mail-Eingang, Service-Level, Textbausteine, Lead-Scoring, Vertriebsziele, Angebotsdokumente, Logo, Farbset und Mail-Messung. Welche Abschnitte du siehst, hängt von deinen Rechten ab (`tenant.admin`, `service.admin`, `marketing.admin`).
 
 ## Bereiche (Anfragekategorien) {#bereiche}
 
@@ -52,6 +52,10 @@ Punkte aus Regeln plus Interaktion: Klick +5, Anmeldung +15, Webformular +15, Re
 - `doc_sender` **Absender** – Anschrift, Telefon, E-Mail oben im Angebot.
 - `quote_terms` **Bedingungen** – Zahlungsziel, Leistungszeitraum, Annahme.
 - `doc_footer` **Fußzeile** – Bankverbindung, USt-IdNr., Registergericht.
+
+## Eigenes Logo {#logo}
+
+- `logo` **Logodatei** – SVG, PNG, JPG, GIF oder WebP, höchstens 1 MB. Erscheint oben links auf allen Seiten des Mandanten, auch auf Fehlerseiten, öffentlichen Webformularen, im Kundenportal, in der öffentlichen Hilfe und oben rechts auf Angebotsdokumenten. Am besten mit transparentem Hintergrund im Querformat; angezeigt wird es höchstens 56 Pixel hoch auf heller Fläche. SVG-Dateien mit Skripten oder Verweisen auf andere Dateien werden abgelehnt – dann als reines Bild exportieren oder PNG nehmen. **Logo entfernen** zeigt wieder den Schriftzug „CRMini“. In eingebetteten Formularen (iframe auf deiner Website) erscheint kein Logo.
 
 ## Farbset der Oberfläche {#farbset}
 

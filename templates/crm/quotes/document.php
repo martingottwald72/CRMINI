@@ -6,7 +6,7 @@ $recipient = trim(($company['name'] ?? '') . "\n" . ($contact ? trim($contact['f
 <article class="doc" aria-label="Angebot <?= e($q['number']) ?>">
   <header>
     <div class="recipient"><?= e($recipient) ?></div>
-    <div class="sender"><strong><?= e($tenant['name']) ?></strong><?= $sender !== '' ? "\n" . e($sender) : '' ?></div>
+    <div class="sender"><?php if ($logoUrl = \App\Support\Logo::url($c, (int)$tenantId)): ?><img class="doc-logo" src="<?= e($logoUrl) ?>" alt=""><?php endif ?><strong><?= e($tenant['name']) ?></strong><?= $sender !== '' ? "\n" . e($sender) : '' ?></div>
   </header>
   <h1>Angebot <?= e($q['number']) ?> · <?= e($q['title']) ?></h1>
   <p class="meta">Version <?= (int)$v['version_no'] ?> vom <?= e(fmt_date(substr($v['created_at'], 0, 10))) ?><?= $v['valid_until'] ? ' · gültig bis ' . e(fmt_date($v['valid_until'])) : '' ?></p>

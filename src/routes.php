@@ -46,6 +46,7 @@ return static function (App $app): void {
     $app->route('POST', '/_ops/migrate', [\App\Web\OpsController::class, 'migrate'], $pub);
     $app->route('GET', '/_ops/operator', [\App\Web\OpsController::class, 'operatorForm'], $pub);
     $app->route('POST', '/_ops/operator', [\App\Web\OpsController::class, 'operator'], $pub);
+    $app->route('GET', '/logo/{key}', static fn($c) => \App\Support\Logo::send($c, (string)$c->params['key']), $pub);   // E-033
     $app->route('GET', '/health', static fn($c) => Response::json(['status' => 'ok', 'version' => $c->app->cfg['version']]), $pub);
     $app->route('GET', '/login', [AuthController::class, 'form'], $pub);
     $app->route('POST', '/login', [AuthController::class, 'login'], $pub);
@@ -61,6 +62,7 @@ return static function (App $app): void {
     $app->route('GET', '/platform/tenants/new', [PlatformController::class, 'create'], $op);
     $app->route('POST', '/platform/tenants', [PlatformController::class, 'store'], $op);
     $app->route('POST', '/platform/tenants/{id}/status', [PlatformController::class, 'status'], $op);
+    $app->route('POST', '/platform/logo', [PlatformController::class, 'logo'], $op);
 
     // Mandantenbereich
     $t = '/t/{tenant}';

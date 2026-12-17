@@ -172,6 +172,12 @@ final class PublicController
 
     private function page(Ctx $c, string $tpl, array $vars, int $status = 200): Response
     {
+        // Logo des Mandanten auf seinen öffentlichen Seiten (Hilfe, Kundenportal); sonst Standardlogo der Plattform (E-033)
+        if (isset($vars['t']['id'])) {
+            $vars += ['brandTenantId' => (int)$vars['t']['id'], 'brandTenantName' => (string)$vars['t']['name']];
+        } elseif (isset($vars['case']['tenant_id'])) {
+            $vars += ['brandTenantId' => (int)$vars['case']['tenant_id'], 'brandTenantName' => (string)($vars['case']['tenant_name'] ?? '')];
+        }
         return $c->render($tpl, $vars, $status, 'layout-plain');
     }
 
@@ -194,7 +200,7 @@ final class PublicController
     private function formPage(Ctx $c, array $f, array $vars, int $status = 200): Response
     {
         $embed = $c->req->q('embed') === '1' || ($c->req->post['embed'] ?? '') === '1';
-        $r = $c->render('public/form', ['title' => $f['name'], 'f' => $f, 'embed' => $embed] + $vars, $status, $embed ? 'layout-embed' : 'layout-plain');
+        $r = $c->render('public/form', ['title' => $f['name'], 'f' => $f, 'embed' => $embed, 'brandTenantId' => (int)$f['tenant_id'], 'brandTenantName' => (string)$f['tenant_name']] + $vars, $status, $embed ? 'layout-embed' : 'layout-plain');
         $r->headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors *; base-uri 'none'; object-src 'none'";
         return $r;
     }

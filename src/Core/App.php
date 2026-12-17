@@ -38,7 +38,7 @@ final class App
         $ctx = new Ctx($this, $req, $session);
         $isApi = str_starts_with($req->path, '/api/');
         try {
-            if (is_file($this->cfg['storage'] . '/ops/maintenance') && $req->path !== '/health' && !str_starts_with($req->path, '/_ops/')) {
+            if (is_file($this->cfg['storage'] . '/ops/maintenance') && $req->path !== '/health' && !str_starts_with($req->path, '/_ops/') && !str_starts_with($req->path, '/logo/')) {
                 throw new HttpException(503, 'Wartungsarbeiten – bitte in wenigen Minuten erneut versuchen.');
             }
             [$handler, $opts, $params] = $this->match($req);
@@ -87,6 +87,9 @@ final class App
             }
             $response = is_array($handler) ? (new $handler[0]())->{$handler[1]}($ctx) : $handler($ctx);
         } catch (HttpException $e) {
+            if (!$isApi && !$ctx->user && in_array($e->status, [404, 405], true)) {
+                $this->loadUser($ctx);   // unbekannte Adresse: Fehlerseite mit Menü und Logo der angemeldeten Person (E-033)
+            }
             $response = $isApi ? Response::json(['error' => ['status' => $e->status, 'message' => $e->getMessage()]], $e->status)
                 : $ctx->render('error', ['status' => $e->status, 'message' => $e->getMessage()], $e->status);
         } catch (\Throwable $e) {

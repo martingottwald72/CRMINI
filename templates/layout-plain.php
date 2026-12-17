@@ -10,7 +10,7 @@
 <body>
 <main class="plain" id="main">
   <div class="card">
-    <div class="brand" aria-hidden="true"></div>
+    <?= $view->partial('partials/brand', ['c' => $c, 'tenantId' => $brandTenantId ?? null, 'tenantName' => $brandTenantName ?? null]) ?>
     <?= $view->partial('partials/flash', ['flash' => $flash]) ?>
     <?= $content ?>
   </div>

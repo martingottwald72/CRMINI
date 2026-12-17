@@ -474,3 +474,11 @@ textarea.code { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, C
 .embed-preview { display: block; width: 100%; height: 640px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
 body.embed { background: transparent; }
 main.embed { padding: var(--sp-3); max-width: none; }
+/* Eigenes Logo oben links (E-033). Helle Fläche, damit dunkle Logos auch auf dunklen Seitenleisten lesbar bleiben. */
+.brand-logo::before { content: none; }
+.brand-logo img { display: block; max-width: 100%; max-height: 56px; width: auto; height: auto; object-fit: contain; background: #fff; padding: 6px 8px; border-radius: var(--radius-sm); }
+main.plain .brand-logo img { max-height: 72px; padding: 0; }
+.logo-preview { display: inline-block; padding: var(--sp-3); border: 1px dashed var(--border); border-radius: var(--radius-sm); background: #fff; margin-bottom: var(--sp-3); }
+.logo-preview img { display: block; max-height: 72px; max-width: 280px; }
+.doc .doc-logo { display: block; max-height: 22mm; max-width: 60mm; margin: 0 0 .5rem auto; }
+@media (max-width: 767px) { .brand.brand-logo { display: block; padding: var(--sp-2) var(--sp-3) 0; } .brand-logo img { max-height: 32px; } }

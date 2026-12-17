@@ -355,7 +355,7 @@ final class QuoteController
         $tenant = $db->one('SELECT name FROM tenants WHERE id = ?', [$tid]);
         $set = fn($k) => \App\Support\Settings::get($db, $tid, $k);
         return ['title' => 'Angebot ' . $q['number'], 'q' => $q, 'v' => $v, 'items' => $items, 'totals' => $items ? QuoteItems::totals($items) : null,
-            'company' => $company, 'contact' => $contact, 'tenant' => $tenant, 'sender' => $set('doc_sender'), 'footer' => $set('doc_footer'), 'terms' => $set('quote_terms')];
+            'company' => $company, 'contact' => $contact, 'tenant' => $tenant, 'tenantId' => $tid, 'sender' => $set('doc_sender'), 'footer' => $set('doc_footer'), 'terms' => $set('quote_terms')];
     }
 
     /** Angebot per E-Mail mit Link zur Online-Ansicht senden (Transaktionsmail, keine Werbung). */

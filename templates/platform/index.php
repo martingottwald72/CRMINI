@@ -14,3 +14,15 @@
     </tr>
   <?php endforeach ?></tbody>
 </table></div>
+<section class="card" id="logo" aria-labelledby="h-plogo"><h2 id="h-plogo">Standardlogo</h2>
+  <p class="muted small">Erscheint oben links auf Seiten ohne Mandant: Anmeldung, Mandantenwahl und Fehlerseiten vor der Anmeldung. Mandanten legen ihr eigenes Logo unter Einstellungen fest; Seiten eines Mandanten zeigen nie das Standardlogo. SVG, PNG, JPG, GIF oder WebP, höchstens 1 MB.</p>
+  <?php $plogo = \App\Support\Logo::platformKey($c); ?>
+  <?php if ($plogo !== ''): ?><div class="logo-preview"><img src="/logo/<?= e(str_replace('.', '-', $plogo)) ?>" alt="Aktuelles Standardlogo"></div><?php endif ?>
+  <form method="post" action="/platform/logo" enctype="multipart/form-data" class="filters"><?= $c->csrf() ?>
+    <label for="pl-f">Logodatei</label>
+    <input id="pl-f" type="file" name="logo" accept=".svg,.png,.jpg,.jpeg,.gif,.webp,image/svg+xml,image/png,image/jpeg,image/gif,image/webp" required>
+    <button class="btn btn-sm btn-primary" type="submit">Standardlogo hochladen</button></form>
+  <?php if ($plogo !== ''): ?>
+  <form method="post" action="/platform/logo" class="inline-form"><?= $c->csrf() ?><input type="hidden" name="remove_logo" value="1"><button class="btn-link small" type="submit">Standardlogo entfernen</button></form>
+  <?php endif ?>
+</section>
