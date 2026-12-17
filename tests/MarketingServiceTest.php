@@ -242,6 +242,41 @@ return [
         T::eq(404, $pub->get('/f/' . $form['public_token'])->status, 'inaktives Formular');
     },
 
+    'Webformular einbinden (E-032): HTML-Code mit Breite, ohne CSRF von fremden Seiten, iframe erlaubt, Vorschau sendet nicht' => function () {
+        extract(ms_setup());
+        $br = $env->browser();
+        $br->login('marketing@alpha.de');
+        $br->post('/t/alpha/forms', ['name' => 'Kontakt <Web>', 'target' => 'lead', 'consent_text' => 'Ich willige ein "ja"', 'is_active' => '1']);
+        $form = $env->db->one('SELECT * FROM web_forms WHERE tenant_id = ?', [$t]);
+        $r = $br->get('/t/alpha/forms/' . $form['id'] . '/embed?variant=plain&width=600');
+        T::eq(200, $r->status, 'Einbindungsseite');
+        T::contains('max-width:600px', $r->body, 'Breite übernommen (Zahl → px)');
+        T::contains('/f/' . $form['public_token'], $r->body, 'Formularadresse im Code');
+        T::contains('Ich willige ein &amp;quot;ja&amp;quot;', $r->body, 'Einwilligungstext doppelt escaped (Code im Textfeld)');
+        T::notContains('<script', \App\Marketing\Forms::embedCode($form, 'https://crm.example.com', 'styled', '40rem'), 'kein Skript im Code');
+        T::contains('max-width:40rem', \App\Marketing\Forms::embedCode($form, 'https://crm.example.com', 'styled', '40rem'), 'rem-Breite');
+        T::eq('100%', \App\Marketing\Forms::embedWidth('1px;background:url(x)'), 'ungültige Breite → 100 %');
+        T::eq('100%', \App\Marketing\Forms::embedWidth('250%'), 'Prozent höchstens 100');
+        T::contains('<iframe src="https://crm.example.com/f/' . $form['public_token'] . '?embed=1"', \App\Marketing\Forms::embedCode($form, 'https://crm.example.com', 'iframe', '80%', 900), 'iframe-Code');
+        $p = $br->get('/t/alpha/forms/' . $form['id'] . '/embed/preview?variant=styled');
+        T::contains("form-action 'none'", $p->headers['Content-Security-Policy'], 'Vorschau kann nicht absenden');
+        T::contains("frame-ancestors 'self'", $p->headers['Content-Security-Policy'], 'Vorschau nur im eigenen Rahmen');
+        $sv = $env->browser();
+        $sv->login('service@alpha.de');
+        T::eq(403, $sv->get('/t/alpha/forms/' . $form['id'] . '/embed')->status, 'ohne marketing.admin kein Einbindungscode');
+        // Fremde Website: kein Sitzungs-Token, trotzdem angenommen
+        $pub = $env->browser();
+        $r = $pub->post('/f/' . $form['public_token'], ['name' => 'Wanda Web', 'email' => 'wanda@example.com', 'consent' => '1'], false);
+        T::eq(200, $r->status, 'Absenden ohne CSRF-Token von fremder Seite');
+        T::eq(1, (int)$env->db->value("SELECT COUNT(*) FROM form_submissions WHERE email = 'wanda@example.com'"), 'Eingang gespeichert');
+        T::contains('frame-ancestors *', $pub->get('/f/' . $form['public_token'] . '?embed=1')->headers['Content-Security-Policy'], 'Formular darf eingebettet werden');
+        $e = $pub->get('/f/' . $form['public_token'] . '?embed=1');
+        T::contains('name="embed" value="1"', $e->body, 'iframe-Modus bleibt beim Absenden erhalten');
+        T::notContains('class="brand"', $e->body, 'iframe ohne CRMini-Rahmen');
+        T::contains("frame-ancestors 'none'", $pub->get('/login')->headers['Content-Security-Policy'], 'andere Seiten weiter nicht einbettbar');
+        T::eq(419, $pub->post('/f/confirm/irgendwas', [], false)->status, 'andere öffentliche POST-Routen prüfen CSRF weiter');
+    },
+
     'Service: E-Mail-Eingang klassifiziert (Ticket/Lead), Antwort mit Ticketnummer, SLA-Verstoß, CSAT, NPS-Kritiker' => function () {
         extract(ms_setup());
         $db = $env->db;

@@ -6,7 +6,7 @@
 | Anmeldung | Kontoaufzählung | gleiche Antwort/Laufzeit für unbekannte E-Mail (Dummy-Hash) | umgesetzt |
 | Privilegierte Konten | Übernahme | MFA (TOTP) für Betreiber und Mandantenadmins vor Livebetrieb | geplant, Blocker für Echtbetrieb |
 | Sitzungen | Fixation, Diebstahl | `session_regenerate_id` bei Login/Rechteänderung, Cookie `Secure`/`HttpOnly`/`SameSite=Lax`, Leerlauf 2 h, absolut 12 h, `session_epoch` | umgesetzt |
-| Sitzungen | CSRF | Token je Sitzung, Prüfung auf allen POST, `SameSite` | umgesetzt |
+| Sitzungen | CSRF | Token je Sitzung, Prüfung auf allen POST außer dem öffentlichen Webformular `POST /f/{token}` (keine Anmeldung, Fangfeld, Ratenbegrenzung, Double-Opt-In; E-032), `SameSite` | umgesetzt |
 | Mandanten | Zugriff auf fremden Mandanten über URL/ID | Mitgliedschaftsprüfung je Anfrage, zusammengesetzte FKs, `findInTenant`, 404 statt 403 | umgesetzt + Tests |
 | Rollen | Rechteausweitung durch Mandantenadmin | Betreiberrechte nicht vergebbar; Rollen nur im eigenen Mandanten | umgesetzt |
 | Einladungen | Token-Diebstahl/-Scanner | 32 Byte Zufall, nur Hash gespeichert, 72 h gültig, einmalig, GET zeigt nur Formular, Annahme per POST, an E-Mail + Mandant + Rolle gebunden | umgesetzt |

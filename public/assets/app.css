@@ -469,3 +469,8 @@ body { background: var(--page-bg); }
 [data-swatch="lagune"] .sw-side { background: #ffffff; } [data-swatch="lagune"] .sw-acc { background: #0e7490; } [data-swatch="lagune"] .sw-soft { background: #e0f4f8; } [data-swatch="lagune"] .sw-acc2 { background: #f97316; }
 [data-swatch="bernstein"] .sw-side { background: #ffffff; } [data-swatch="bernstein"] .sw-acc { background: #a16207; } [data-swatch="bernstein"] .sw-soft { background: #fdf7e6; } [data-swatch="bernstein"] .sw-acc2 { background: #1d4ed8; }
 [data-swatch="graphit"] .sw-side { background: #1f2937; } [data-swatch="graphit"] .sw-acc { background: #374151; } [data-swatch="graphit"] .sw-soft { background: #eceef2; } [data-swatch="graphit"] .sw-acc2 { background: #10b981; }
+/* Webformular einbinden (E-032) */
+textarea.code { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-sm); white-space: pre; overflow: auto; }
+.embed-preview { display: block; width: 100%; height: 640px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
+body.embed { background: transparent; }
+main.embed { padding: var(--sp-3); max-width: none; }

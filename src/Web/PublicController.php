@@ -184,7 +184,19 @@ final class PublicController
     public function formShow(Ctx $c, ?string $error = null, array $old = []): Response
     {
         $f = $this->form($c);
-        return $this->page($c, 'public/form', ['title' => $f['name'], 'f' => $f, 'error' => $error, 'old' => $old, 'done' => null], $error ? 422 : 200);
+        return $this->formPage($c, $f, ['error' => $error, 'old' => $old, 'done' => null], $error ? 422 : 200);
+    }
+
+    /**
+     * Formularseite; mit embed=1 schlank für den iframe auf fremden Websites (E-032).
+     * Nur diese Seite darf in fremde Seiten eingebettet werden (frame-ancestors *), alle übrigen bleiben bei 'none'.
+     */
+    private function formPage(Ctx $c, array $f, array $vars, int $status = 200): Response
+    {
+        $embed = $c->req->q('embed') === '1' || ($c->req->post['embed'] ?? '') === '1';
+        $r = $c->render('public/form', ['title' => $f['name'], 'f' => $f, 'embed' => $embed] + $vars, $status, $embed ? 'layout-embed' : 'layout-plain');
+        $r->headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors *; base-uri 'none'; object-src 'none'";
+        return $r;
     }
 
     public function formSubmit(Ctx $c): Response
@@ -192,7 +204,7 @@ final class PublicController
         $f = $this->form($c);
         $this->limit($c, 'form', 10);
         if (($c->req->post['website'] ?? '') !== '') {   // Honeypot gegen Bots
-            return $this->page($c, 'public/form', ['title' => $f['name'], 'f' => $f, 'error' => null, 'old' => [], 'done' => 'created']);
+            return $this->formPage($c, $f, ['error' => null, 'old' => [], 'done' => 'created']);
         }
         try {
             // Bestätigungsmail sofort versenden; misslingt das, bleibt sie in der Warteschlange bzw. wird als fehlgeschlagen vermerkt (Cronjob als Rückfall)
@@ -204,7 +216,7 @@ final class PublicController
             }
             return $this->formShow($c, $e->getMessage(), $c->req->post);
         }
-        return $this->page($c, 'public/form', ['title' => $f['name'], 'f' => $f, 'error' => null, 'old' => [], 'done' => $done]);
+        return $this->formPage($c, $f, ['error' => null, 'old' => [], 'done' => $done]);
     }
 
     /** Bestätigungsseite (GET ändert nichts – Mail-Scanner rufen Links vorab auf). */

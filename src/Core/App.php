@@ -24,12 +24,13 @@ final class App
 
     /**
      * Optionen: auth (bool, Standard true), perm (string), operator (bool),
-     * agent (bool, Standard false: API-Endpunkt auch für Agenten-Schlüssel freigegeben, E-030).
+     * agent (bool, Standard false: API-Endpunkt auch für Agenten-Schlüssel freigegeben, E-030),
+     * csrf (bool, Standard true; false nur für das öffentliche Webformular, das auf fremden Websites eingebunden wird, E-032).
      * {tenant} im Muster aktiviert die Mandantenprüfung.
      */
     public function route(string $method, string $pattern, callable|array $handler, array $opts = []): void
     {
-        $this->routes[] = [$method, $pattern, $handler, $opts + ['auth' => true, 'perm' => null, 'operator' => false, 'api' => false, 'agent' => false]];
+        $this->routes[] = [$method, $pattern, $handler, $opts + ['auth' => true, 'perm' => null, 'operator' => false, 'api' => false, 'agent' => false, 'csrf' => true]];
     }
 
     public function handle(Request $req, Session $session): Response
@@ -66,7 +67,7 @@ final class App
                 }
                 throw new HttpException(401, 'Bitte erneut anmelden.');
             }
-            if ($req->method === 'POST') {
+            if ($req->method === 'POST' && $opts['csrf']) {
                 $sent = $req->post['_csrf'] ?? '';
                 if (!is_string($sent) || !hash_equals($session->csrfToken(), $sent)) {
                     throw new HttpException(419, 'Das Formular ist abgelaufen. Bitte die Seite neu laden und erneut senden.');

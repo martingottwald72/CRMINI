@@ -2,7 +2,7 @@
 titel: Webformulare
 gruppe: Marketing
 reihenfolge: 230
-vorlagen: marketing/forms/index, marketing/forms/form
+vorlagen: marketing/forms/index, marketing/forms/form, marketing/forms/embed
 ---
 Webformulare sammeln Anfragen auf deiner Website: neue Interessenten (als Lead, mit Double-Opt-In) oder Service-Anfragen (als Ticket). Jedes Formular hat einen öffentlichen Link, den du verlinkst oder einbindest.
 
@@ -17,3 +17,13 @@ Webformulare sammeln Anfragen auf deiner Website: neue Interessenten (als Lead, 
 - `is_active` **Formular ist aktiv** – inaktive Formulare zeigen „nicht verfügbar“.
 
 Das Formular fragt Name, E-Mail, Firma, Telefon und Nachricht ab. Ein unsichtbares Fangfeld hält einfache Spam-Roboter ab.
+
+## Auf der Website einbinden {#einbinden}
+
+Über **Auf Website einbinden** (in der Übersicht und beim Bearbeiten) erzeugst du HTML-Code zum Kopieren in deine Website, z. B. in einen HTML-Block von WordPress, Jimdo oder Wix.
+
+- `variant` **Art der Einbindung** – *Reines HTML ohne Gestaltung* übernimmt Schrift und Farben deiner Website. *HTML mit schlichter Gestaltung* bringt einfache Rahmen und einen Knopf mit. *Eingebettetes Fenster (iframe)* zeigt die CRMini-Seite in einem Rahmen.
+- `width` **Breite** – Höchstbreite des Formulars, z. B. `100%`, `600px` oder `40rem`. Auf schmalen Bildschirmen wird es automatisch schmaler.
+- `height` **Höhe in Pixeln (nur iframe)** – Höhe des Rahmens; ein iframe wächst nicht mit dem Inhalt.
+
+Mit **HTML kopieren** landet der Code in der Zwischenablage. Die Vorschau zeigt das Formular ohne die Gestaltung deiner Website und sendet nichts ab. Nach dem Absenden sieht die Person die Danke-Seite von CRMini. Änderst du Name oder Einwilligungstext, kopiere den Code beim reinen HTML erneut – das iframe zeigt Änderungen sofort.

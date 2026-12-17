@@ -164,6 +164,8 @@ return static function (App $app): void {
         $app->route('GET', "$t/$path/{id}", [$ctl, 'edit'], $mk);
         $app->route('POST', "$t/$path/{id}", [$ctl, 'update'], $mk);
     }
+    $app->route('GET', "$t/forms/{id}/embed", [WebFormController::class, 'embed'], $mk);
+    $app->route('GET', "$t/forms/{id}/embed/preview", [WebFormController::class, 'embedPreview'], $mk);
     $app->route('POST', "$t/segments/{id}/nps", [SegmentController::class, 'nps'], ['perm' => 'marketing.send']);
     $app->route('GET', "$t/import", [ImportController::class, 'form'], ['perm' => 'import.run']);
     $app->route('POST', "$t/import", [ImportController::class, 'run'], ['perm' => 'import.run']);
@@ -202,7 +204,8 @@ return static function (App $app): void {
     $app->route('GET', '/f/confirm/{token}', [PublicController::class, 'formConfirmShow'], $pub);
     $app->route('POST', '/f/confirm/{token}', [PublicController::class, 'formConfirm'], $pub);
     $app->route('GET', '/f/{token}', [PublicController::class, 'formShow'], $pub);
-    $app->route('POST', '/f/{token}', [PublicController::class, 'formSubmit'], $pub);
+    // Ohne CSRF: das Formular wird auf fremden Websites eingebunden (reines HTML/iframe) und nutzt keine Anmeldung (E-032)
+    $app->route('POST', '/f/{token}', [PublicController::class, 'formSubmit'], $pub + ['csrf' => false]);
     $app->route('GET', '/r/{token}/{n}', [PublicController::class, 'click'], $pub);
     $app->route('GET', '/o/{token}.gif', [PublicController::class, 'open'], $pub);
     $app->route('GET', '/u/{token}', [PublicController::class, 'unsubscribeShow'], $pub);

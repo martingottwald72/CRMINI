@@ -7,6 +7,7 @@ use App\Core\Ctx;
 use App\Core\HttpException;
 use App\Core\Response;
 use App\Crm\Support;
+use App\Marketing\Forms;
 
 /** Verwaltung der öffentlichen Webformulare (Web-to-Lead, Kontakt/Service). */
 final class WebFormController
@@ -50,6 +51,35 @@ final class WebFormController
             $c->flash('success', 'Webformular gespeichert.');
             return $c->redirect($c->t('/forms'));
         }, fn($err) => $this->edit($c, ['id' => $row['id']] + $c->req->post, $err));
+    }
+
+    /** Einbindung auf der eigenen Website: Variante und Breite wählen, HTML kopieren (E-032). Nur Lesen – GET. */
+    public function embed(Ctx $c): Response
+    {
+        $row = $this->find($c);
+        $o = $this->embedOptions($c);
+        $code = Forms::embedCode($row, (string)$c->app->cfg['url'], $o['variant'], $o['width'], $o['height']);
+        return $c->render('marketing/forms/embed', ['title' => 'Auf Website einbinden', 'row' => $row, 'code' => $code, 'variants' => Forms::EMBED_VARIANTS] + $o);
+    }
+
+    /** Vorschau des erzeugten HTML als eigenes Dokument (nur für den Vorschaurahmen; Absenden per CSP und sandbox gesperrt). */
+    public function embedPreview(Ctx $c): Response
+    {
+        $row = $this->find($c);
+        $o = $this->embedOptions($c);
+        $code = Forms::embedCode($row, (string)$c->app->cfg['url'], $o['variant'], $o['width'], $o['height']);
+        $html = '<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Vorschau</title></head><body style="margin:16px;font-family:system-ui,sans-serif;background:#fff">'
+            . $code . '</body></html>';
+        return new Response($html, 200, ['Content-Type' => 'text/html; charset=utf-8',
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'"]);
+    }
+
+    /** @return array{variant: string, width: string, height: int} */
+    private function embedOptions(Ctx $c): array
+    {
+        $v = $c->req->q('variant', 'plain');
+        return ['variant' => isset(Forms::EMBED_VARIANTS[$v]) ? $v : 'plain', 'width' => Forms::embedWidth($c->req->q('width', '100%')),
+            'height' => Forms::embedHeight($c->req->q('height', '720'))];
     }
 
     private function find(Ctx $c): array
