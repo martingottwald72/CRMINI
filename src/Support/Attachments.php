@@ -33,6 +33,25 @@ final class Attachments
             WHERE a.tenant_id = ? AND a.resource = ? AND a.record_id = ? AND a.deleted_at IS NULL ORDER BY a.id DESC', [$c->tenantId(), $resource, $id]);
     }
 
+    /** Auslieferung einer (bereits über den Elterndatensatz geprüften) Datei; inline nur für PDF und Bilder. */
+    public static function send(Ctx $c, array $a, bool $inline = false): \App\Core\Response
+    {
+        $path = self::dir($c) . '/' . $a['storage_key'];
+        if (!is_file($path)) {
+            throw new HttpException(404, 'Datei nicht gefunden.');
+        }
+        $inline = $inline && in_array($a['mime'], ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'], true);
+        $fallback = preg_replace('/[^A-Za-z0-9._-]+/', '_', $a['filename']);
+        return new \App\Core\Response((string)file_get_contents($path), 200, [
+            'Content-Type' => $a['mime'],
+            'Content-Disposition' => ($inline ? 'inline' : 'attachment') . '; filename="' . $fallback . '"; filename*=UTF-8\'\'' . rawurlencode($a['filename']),
+            'Content-Length' => (string)$a['size_bytes'],
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
     public static function dir(Ctx $c): string
     {
         return rtrim($c->app->cfg['storage'], '/') . '/files/' . $c->tenantId();

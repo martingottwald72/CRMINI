@@ -221,6 +221,8 @@ return static function (App $app): void {
     $app->route('POST', '/api/v1/campaigns/{uuid}/activate', [ApiController::class, 'campaignActivate'], $api);
     $app->route('GET', '/api/v1/campaigns/{uuid}/stats', [ApiController::class, 'campaignStats'], $api);
     $app->route('POST', '/api/v1/leads/{uuid}/convert', [ApiController::class, 'leadConvert'], $api);
+    $app->route('GET', '/api/v1/records/{resource}/{uuid}/files', [ApiController::class, 'files'], $api);
+    $app->route('GET', '/api/v1/files/{id}', [ApiController::class, 'fileDownload'], $api);   // vor der generischen Ressourcenroute
     $app->route('POST', '/api/v1/inbound/{tenant}/{secret}', [ApiController::class, 'inbound'], $api + ['auth' => false]);
     $app->route('GET', '/api/v1/{resource}', [ApiController::class, 'list'], $api);
     $app->route('POST', '/api/v1/{resource}', [ApiController::class, 'write'], $api);

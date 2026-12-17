@@ -193,3 +193,38 @@ public struct Meta: Codable, Sendable, Equatable {
     public func stage(_ id: Int?) -> Stage? { allStages.first(where: { $0.id == id }) }
     public func member(_ id: Int?) -> Member? { members.first(where: { $0.id == id }) }
 }
+
+/// Datei an einem Datensatz (Anhang), wie in der Weboberfläche unter „Dateien“.
+public struct RecordFile: Codable, Sendable, Hashable, Identifiable {
+    public var id: Int
+    public var filename: String
+    public var mime: String
+    public var sizeBytes: Int
+    public var createdAt: String?
+    public var uploader: String?
+
+    public init(id: Int, filename: String, mime: String, sizeBytes: Int, createdAt: String? = nil, uploader: String? = nil) {
+        self.id = id
+        self.filename = filename
+        self.mime = mime
+        self.sizeBytes = sizeBytes
+        self.createdAt = createdAt
+        self.uploader = uploader
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, filename, mime, uploader
+        case sizeBytes = "size_bytes"
+        case createdAt = "created_at"
+    }
+}
+
+public struct FileList: Codable, Sendable {
+    public var items: [RecordFile]
+    public var canUpload: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case items
+        case canUpload = "can_upload"
+    }
+}
