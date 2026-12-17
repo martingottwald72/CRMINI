@@ -162,3 +162,5 @@ Die UI-Tests (`CRMiniUITests/AccessibilityAuditTests.swift`) rufen `performAcces
 - **iPad:** Inhalte werden ohne die schwebende Seitenleiste geprüft. Deren Glas-Material liegt über wechselndem Inhalt.
 
 Die Debug-Umgebungsvariable `CRMINI_UITEST_SECTION` öffnet einen Bereich direkt. Der Test nutzt sie als Rückfall, wenn die Seitenleiste nicht antippbar ist.
+
+Stand 17.12.2026: Das Audit auf iPhone und iPad ist ohne Befund. Der Mac-Teil läuft als nicht blockierender Schritt. Auf den CI-Rechnern ist das App-Fenster ohne Bildschirm-Fokus teils gesperrt („Disabled“), deshalb ist das Ergebnis dort nicht verlässlich. Auf dem Mac bitte einmal den Accessibility Inspector laufen lassen (Xcode → Open Developer Tool → Accessibility Inspector → Audit).
