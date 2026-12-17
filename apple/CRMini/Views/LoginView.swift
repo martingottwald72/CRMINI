@@ -15,14 +15,14 @@ struct LoginView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Server", text: $server, prompt: Text("crm.ihre-firma.de"))
+                    TextField("Server", text: $server, prompt: Text("crm.ihre-firma.de"), axis: .vertical)
                         #if os(iOS)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .textContentType(.URL)
                         #endif
                         .autocorrectionDisabled()
-                    TextField("E-Mail", text: $email)
+                    TextField("E-Mail", text: $email, axis: .vertical)
                         #if os(iOS)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
@@ -35,8 +35,11 @@ struct LoginView: View {
                         #endif
                 } header: {
                     Text("Anmelden")
-                } footer: {
+                }
+                Section {
                     Text("Die App arbeitet auch offline. Änderungen werden automatisch mit der Web-Version abgeglichen.")
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if !tenants.isEmpty {
                     Section("Mandant") {
@@ -74,6 +77,9 @@ struct LoginView: View {
                 }
             }
             .formStyle(.grouped)
+            .headerProminence(.increased)
+            .scrollDismissesKeyboard(.interactively)
+            .crispScrollEdges()
             .navigationTitle("CRMini")
             #if os(macOS)
             .frame(minWidth: 420, idealWidth: 460, minHeight: 420)

@@ -20,7 +20,7 @@ struct ConflictsView: View {
                         Text(title(p)).font(.headline)
                     }
                     Text(p.state == "conflict" ? "Der Eintrag wurde zwischenzeitlich auf dem Server geändert." : "Vom Server abgelehnt: \(p.message ?? "unbekannter Grund")")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.subdued)
                     let mine = JSONCoding.decode(p.dataJSON)
                     let server = JSONCoding.decode(p.serverJSON)
                     Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
@@ -58,6 +58,7 @@ struct ConflictsView: View {
                 ContentUnavailableView("Keine Konflikte", systemImage: "checkmark.seal", description: Text("Alle Änderungen sind mit dem Server abgeglichen."))
             }
         }
+        .contentListStyle()
         .navigationTitle("Konflikte")
     }
 

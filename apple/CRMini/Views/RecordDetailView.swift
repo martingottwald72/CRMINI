@@ -45,7 +45,7 @@ struct RecordDetailView: View {
             Section(schema.singular) {
                 ForEach(schema.fields) { f in
                     if let text = display(rec, f), !text.isEmpty {
-                        LabeledContent(f.label) {
+                        InfoRow(f.label) {
                             fieldValue(f, text: text, rec: rec)
                         }
                     }
@@ -54,10 +54,11 @@ struct RecordDetailView: View {
             actions(rec)
             related(rec)
             if let message {
-                Section { Text(message).foregroundStyle(.secondary) }
+                Section { Text(message).foregroundStyle(.subdued) }
             }
         }
         .formStyle(.grouped)
+        .headerProminence(.increased)
         .navigationTitle(rec.title)
         .toolbar {
             if schema.canEdit && app.can("\(resource).update") {
@@ -283,7 +284,7 @@ struct CaseThreadSection: View {
                     let dir = m.string("direction")
                     VStack(alignment: .leading, spacing: 4) {
                         Text(dir == "in" ? "Kunde" : dir == "out" ? "Antwort" : "Interne Notiz")
-                            .font(.caption).foregroundStyle(dir == "note" ? Color.orange : Color.secondary)
+                            .font(.caption).foregroundStyle(dir == "note" ? AnyShapeStyle(Color.orange) : .subdued)
                         Text(m.string("body")).textSelection(.enabled)
                     }
                     .padding(.vertical, 2)
@@ -343,11 +344,11 @@ struct CampaignStatsSection: View {
     var body: some View {
         Section("Erfolg") {
             if let s = stats {
-                LabeledContent("Teilnehmer", value: "\(s["members"]?.intValue ?? 0)")
-                LabeledContent("Reaktionsquote", value: pct(s["response_rate"]))
-                LabeledContent("Leads / Chancen", value: "\(s["leads"]?.intValue ?? 0) / \(s["opportunities"]?.intValue ?? 0)")
-                LabeledContent("Gewonnener Umsatz", value: Fmt.money(s["won_cents"]?.intValue))
-                LabeledContent("ROI", value: pct(s["roi"]))
+                InfoRow("Teilnehmer", "\(s["members"]?.intValue ?? 0)")
+                InfoRow("Reaktionsquote", pct(s["response_rate"]))
+                InfoRow("Leads / Chancen", "\(s["leads"]?.intValue ?? 0) / \(s["opportunities"]?.intValue ?? 0)")
+                InfoRow("Gewonnener Umsatz", Fmt.money(s["won_cents"]?.intValue))
+                InfoRow("ROI", pct(s["roi"]))
                 let steps = s["steps"]?.arrayValue ?? []
                 if !steps.isEmpty {
                     DisclosureGroup("Ablauf (\(steps.count) Schritte)") {
@@ -357,7 +358,7 @@ struct CampaignStatsSection: View {
                     }
                 }
             } else if let error {
-                Text(error).foregroundStyle(.secondary)
+                Text(error).foregroundStyle(.subdued)
             } else {
                 ProgressView()
             }

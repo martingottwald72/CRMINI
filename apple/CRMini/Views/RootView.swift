@@ -20,6 +20,17 @@ enum SidebarItem: Hashable {
         }
     }
 
+    /// Stabile Kennung (UI-Tests, Zustandswiederherstellung)
+    var id: String {
+        switch self {
+        case .dashboard: return "dashboard"
+        case .resource(let r): return r
+        case .pipeline: return "pipeline"
+        case .reports: return "reports"
+        case .problems: return "problems"
+        }
+    }
+
     var symbol: String {
         switch self {
         case .dashboard: return "house"
@@ -51,7 +62,22 @@ struct RootView: View {
 
 struct MainView: View {
     @Environment(AppState.self) private var app
-    @State private var section: SidebarItem? = .dashboard
+    @State private var section: SidebarItem? = MainView.initialSection
+
+    /// Nur für UI-Tests (Debug): Startbereich über die Umgebung wählen, z. B. CRMINI_UITEST_SECTION=contact.
+    private static var initialSection: SidebarItem {
+        #if DEBUG
+        switch ProcessInfo.processInfo.environment["CRMINI_UITEST_SECTION"] ?? "" {
+        case "", "dashboard": return .dashboard
+        case "pipeline": return .pipeline
+        case "reports": return .reports
+        case "problems": return .problems
+        case let r: return .resource(r)
+        }
+        #else
+        return .dashboard
+        #endif
+    }
     @State private var selection: String?
     @State private var columnVisibility = NavigationSplitViewVisibility.all
 
@@ -71,10 +97,13 @@ struct MainView: View {
                     Section(group.0) {
                         ForEach(group.1, id: \.self) { item in
                             Label(item.title, systemImage: item.symbol).tag(item)
+                                .accessibilityIdentifier("sidebar.\(item.id)")
                         }
                     }
                 }
             }
+            .headerProminence(.increased)   // Gruppentitel der Seitenleiste in Primärfarbe (Kontrast)
+            .accessibilityLabel("Bereiche")
             .navigationTitle(app.tenant?.name ?? "CRMini")
             #if os(macOS)
             .navigationSplitViewColumnWidth(min: 200, ideal: 230)
@@ -89,6 +118,7 @@ struct MainView: View {
                         SettingsView()
                     } label: {
                         Label("Einstellungen", systemImage: "gearshape")
+                            .accessibilityIdentifier("sidebar.settings")
                     }
                 }
                 #endif
@@ -112,7 +142,11 @@ struct MainView: View {
                 RecordDetailView(resource: parts.0, uuid: parts.1)
                     .id(selection)
             } else {
-                ContentUnavailableView("Kein Eintrag ausgewählt", systemImage: "sidebar.right", description: Text("Wählen Sie links einen Eintrag."))
+                ContentUnavailableView {
+                    Label("Kein Eintrag ausgewählt", systemImage: "sidebar.right")
+                } description: {
+                    Text("Wählen Sie links einen Eintrag.").foregroundStyle(.subdued)
+                }
             }
         }
         .onChange(of: section) { _, _ in selection = nil }

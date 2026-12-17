@@ -21,7 +21,11 @@ struct ReportsView: View {
             if loading {
                 ProgressView().frame(maxWidth: .infinity)
             } else if let error {
-                ContentUnavailableView("Auswertung nicht verfügbar", systemImage: "wifi.slash", description: Text(error))
+                ContentUnavailableView {
+                    Label("Auswertung nicht verfügbar", systemImage: "wifi.slash")
+                } description: {
+                    Text(error).foregroundStyle(.subdued)
+                }
             } else if let d = data {
                 content(d)
             }
@@ -119,7 +123,7 @@ struct ReportsView: View {
             }
             Section("Gefährdete Kunden") {
                 let risk = d["at_risk"]?.arrayValue ?? []
-                if risk.isEmpty { Text("Keine Auffälligkeiten.").foregroundStyle(.secondary) }
+                if risk.isEmpty { Text("Keine Auffälligkeiten.").foregroundStyle(.subdued) }
                 ForEach(risk, id: \.self) { r in Text(r["name"]?.stringValue ?? "") }
             }
             Section("Verlängerungen in 90 Tagen") {
@@ -131,7 +135,7 @@ struct ReportsView: View {
     }
 
     private func row(_ label: String, _ value: String) -> some View {
-        LabeledContent(label, value: value)
+        InfoRow(label, value)
     }
 
     private func pct(_ v: JSONValue?) -> String {

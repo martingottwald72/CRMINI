@@ -68,6 +68,15 @@ final class AppState {
     /// Steuerung über Umgebungsvariablen CRMINI_UITEST_SERVER/_EMAIL/_PASSWORD/_TENANT/_STATUS.
     private func startUITestSessionIfRequested() {
         let env = ProcessInfo.processInfo.environment
+        if env["CRMINI_UITEST_SIGNOUT"] == "1" {
+            // UI-Test des Anmeldebildschirms: lokalen Zustand ohne Netzwerk zurücksetzen
+            if let url = serverURL { Keychain.delete(account: url.absoluteString) }
+            timer?.invalidate()
+            api = nil; engine = nil; tenant = nil; user = nil; permissions = [:]
+            repository.wipe()
+            for k in ["tenant", "user", "permissions"] { Self.defaults.removeObject(forKey: k) }
+            return
+        }
         guard let server = env["CRMINI_UITEST_SERVER"], let email = env["CRMINI_UITEST_EMAIL"], let password = env["CRMINI_UITEST_PASSWORD"] else { return }
         Task {
             var result: [String: String] = [:]

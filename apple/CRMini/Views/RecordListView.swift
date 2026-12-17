@@ -75,6 +75,7 @@ struct RecordListView: View {
             }
             ForEach(visible) { rec in
                 RecordRow(record: rec)
+                    .accessibilityIdentifier("record.row")
                     .tag(rec.key)
                     .swipeActions(edge: .trailing) {
                         if schema.canEdit && app.can("\(schema.resource).delete") {
@@ -108,6 +109,7 @@ struct RecordListView: View {
             }
         }
         .searchable(text: $search, prompt: "\(schema.plural) durchsuchen")
+        .contentListStyle()
         .navigationTitle(schema.plural)
         .refreshable { await app.syncNow() }
         .toolbar {
@@ -150,9 +152,9 @@ struct RecordRow: View {
                 .frame(width: iconWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(record.title).font(.body).lineLimit(2)
+                Text(record.title).font(.body)
                 if !subtitle.isEmpty {
-                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(subtitle).font(.subheadline).foregroundStyle(.subdued)
                 }
             }
             Spacer(minLength: 4)
@@ -168,7 +170,7 @@ struct RecordRow: View {
                         }
                         Text(d, format: .dateTime.day().month().year())
                     }
-                    .font(.caption).foregroundStyle(overdue ? Color.red : Color.secondary)
+                    .font(.caption).foregroundStyle(overdue ? AnyShapeStyle(Color.red) : .subdued)
                     .accessibilityLabel(overdue ? Text("überfällig seit \(d.formatted(date: .abbreviated, time: .omitted))") : Text(d.formatted(date: .abbreviated, time: .omitted)))
                 }
             }

@@ -120,6 +120,60 @@ jobs:
           echo "::notice::iPhone-App Status: $(cat "$C/Documents/uitest-status.json" 2>/dev/null || echo fehlt)"
           xcrun simctl spawn "$DEV" launchctl list | grep -q crmini && echo "::notice::iPhone-App läuft nach 30 s stabil"
           grep -q '"created_synced":"yes"' "$C/Documents/uitest-status.json"
+      - name: Barrierefreiheits-Audit (Apple performAccessibilityAudit) – Mac (Intel-Runner; auf Apple-Silicon-Runnern scheitert die Symbol-Übersetzung)
+        # nicht blockierend: auf den CI-Rechnern ist das App-Fenster ohne Bildschirm-Fokus oft gesperrt („Disabled“) –
+        # die Ergebnisse stehen als Hinweise im Protokoll; iPhone und iPad prüft der eigene Job streng
+        continue-on-error: true
+        timeout-minutes: 25
+        working-directory: apple
+        env:
+          TEST_RUNNER_CRMINI_UITEST_SERVER: http://127.0.0.1:8080
+          TEST_RUNNER_CRMINI_UITEST_EMAIL: ci@example.com
+          TEST_RUNNER_CRMINI_UITEST_PASSWORD: ci-ein-langes-passwort
+          TEST_RUNNER_CRMINI_UITEST_TENANT: tom-kyle-demo
+        run: |
+          set +e
+          fail=0
+          IPHONE=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | head -1 | grep -oE "[0-9A-F-]{36}")
+          IPAD=$(xcrun simctl list devices available | grep -E "iPad (Air|Pro)" | head -1 | grep -oE "[0-9A-F-]{36}")
+          for DEST in "platform=macOS"; do
+            NAME=$(echo "$DEST" | sed 's/platform=//; s/,id=.*//')
+            [ "$DEST" = "platform=iOS Simulator,id=$IPAD" ] && NAME="iPad Simulator"
+            [ "$DEST" = "platform=iOS Simulator,id=$IPHONE" ] && NAME="iPhone Simulator"
+            SIGN=(CODE_SIGNING_ALLOWED=NO)
+            # nur ein Simulator gleichzeitig: die Intel-Runner sind sonst zu langsam für die Barrierefreiheits-Abfragen
+            if [ "$NAME" != "macOS" ]; then
+              xcrun simctl shutdown all || true
+              ID=${DEST##*id=}
+              xcrun simctl boot "$ID" || true
+              xcrun simctl bootstatus "$ID" -b > /dev/null 2>&1 || true
+              sleep 15
+            fi
+            # macOS: Symbol nicht „ausgedünnt“ übersetzen (actool scheitert sonst auf macOS-15-Runnern an der Icon-Composer-Datei)
+            [ "$NAME" = "macOS" ] && SIGN=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= ENABLE_ONLY_ACTIVE_RESOURCES=NO)
+            xcodebuild test -project CRMini.xcodeproj -scheme CRMini -destination "$DEST" -derivedDataPath "build/dd-ui-${NAME// /-}" \
+              -resultBundlePath "build/a11y-${NAME// /-}.xcresult" "${SIGN[@]}" > "a11y-${NAME// /-}.log" 2>&1
+            code=$?
+            echo "--- $NAME: xcodebuild test beendet mit $code"
+            awk '/A11Y-BAUM:/{f=1;n=0} f&&n<150{print;n++}' "a11y-${NAME// /-}.log"
+            grep "A11Y-INFO:" "a11y-${NAME// /-}.log" | sort -u | head -20
+            grep -n "error\b\|error:" "a11y-${NAME// /-}.log" | grep -iv "errorhandling\|error-limit\|-ferror" | head -40
+            grep -E "A11Y(-OK)?:|Test Case .*(passed|failed|skipped)|error:|XCTAssert|Testing failed|\*\* TEST" "a11y-${NAME// /-}.log" | grep -v "^ *$" | head -120
+            [ $code -ne 0 ] && tail -40 "a11y-${NAME// /-}.log"
+            grep -E "A11Y(-OK)?:" "a11y-${NAME// /-}.log" | sort -u > /tmp/a11y.txt
+            n=$(grep -c "^A11Y:" /tmp/a11y.txt || true)
+            ok=$(grep -c "^A11Y-OK:" /tmp/a11y.txt || true)
+            grep "^A11Y:" /tmp/a11y.txt | head -40 | while IFS= read -r l; do echo "::error title=Barrierefreiheit $NAME::${l#A11Y: }"; done
+            grep "A11Y-HINWEIS:" "a11y-${NAME// /-}.log" | sort -u | sed 's/.*A11Y-HINWEIS: //' | head -60 | while IFS= read -r l; do echo "::warning title=Hinweis $NAME::$l"; done
+            if [ $code -eq 0 ]; then
+              echo "::notice::Barrierefreiheits-Audit $NAME: $ok Ansichten ohne Befund"
+            else
+              grep -E "error:|Test Case .* failed|skipped" "a11y-${NAME// /-}.log" | sort -u | head -15 | while IFS= read -r l; do echo "::error title=$NAME::$l"; done
+              echo "::error::Barrierefreiheits-Audit $NAME: $n Befund(e), $ok Ansichten ohne Befund"
+              fail=1
+            fi
+          done
+          exit $fail
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -128,4 +182,82 @@ jobs:
             /tmp/iphone.png
             /tmp/mac.png
             /tmp/appicon.png
+            apple/a11y-*.log
             /tmp/server.log
+
+  a11y:
+    # eigener Job auf Apple-Silicon: die Barrierefreiheits-Abfragen laufen auf den Intel-Simulatoren in Zeitüberschreitungen
+    name: Barrierefreiheit · iPhone, iPad, Mac
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode wählen
+        # App-Store-Uploads verlangen seit 28.04.2026 Xcode 26 / SDK 26 (developer.apple.com/news/upcoming-requirements)
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version && xcodebuild -version | grep -q "Xcode 26"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, mbstring
+          coverage: none
+      - name: PHP-Server mit Demo-Daten starten
+        run: |
+          php bin/console seed
+          CRMINI_PASSWORD='ci-ein-langes-passwort' php bin/console dev:member ci@example.com tom-kyle-demo admin
+          nohup php -S 127.0.0.1:8080 -t public public/index.php > /tmp/server.log 2>&1 &
+          sleep 2 && curl -sf http://127.0.0.1:8080/health
+      - name: Barrierefreiheits-Audit (Apple performAccessibilityAudit) – iPhone, iPad
+        working-directory: apple
+        env:
+          TEST_RUNNER_CRMINI_UITEST_SERVER: http://127.0.0.1:8080
+          TEST_RUNNER_CRMINI_UITEST_EMAIL: ci@example.com
+          TEST_RUNNER_CRMINI_UITEST_PASSWORD: ci-ein-langes-passwort
+          TEST_RUNNER_CRMINI_UITEST_TENANT: tom-kyle-demo
+        run: |
+          set +e
+          fail=0
+          IPHONE=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | head -1 | grep -oE "[0-9A-F-]{36}")
+          IPAD=$(xcrun simctl list devices available | grep -E "iPad (Air|Pro)" | head -1 | grep -oE "[0-9A-F-]{36}")
+          for DEST in "platform=iOS Simulator,id=$IPHONE" "platform=iOS Simulator,id=$IPAD"; do
+            NAME=$(echo "$DEST" | sed 's/platform=//; s/,id=.*//')
+            [ "$DEST" = "platform=iOS Simulator,id=$IPAD" ] && NAME="iPad Simulator"
+            [ "$DEST" = "platform=iOS Simulator,id=$IPHONE" ] && NAME="iPhone Simulator"
+            SIGN=(CODE_SIGNING_ALLOWED=NO)
+            # nur ein Simulator gleichzeitig: die Intel-Runner sind sonst zu langsam für die Barrierefreiheits-Abfragen
+            if [ "$NAME" != "macOS" ]; then
+              xcrun simctl shutdown all || true
+              ID=${DEST##*id=}
+              xcrun simctl boot "$ID" || true
+              xcrun simctl bootstatus "$ID" -b > /dev/null 2>&1 || true
+              sleep 15
+            fi
+            # macOS: Symbol nicht „ausgedünnt“ übersetzen (actool scheitert sonst auf macOS-15-Runnern an der Icon-Composer-Datei)
+            [ "$NAME" = "macOS" ] && SIGN=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= ENABLE_ONLY_ACTIVE_RESOURCES=NO)
+            xcodebuild test -project CRMini.xcodeproj -scheme CRMini -destination "$DEST" -derivedDataPath "build/dd-ui-${NAME// /-}" \
+              -resultBundlePath "build/a11y-${NAME// /-}.xcresult" "${SIGN[@]}" > "a11y-${NAME// /-}.log" 2>&1
+            code=$?
+            echo "--- $NAME: xcodebuild test beendet mit $code"
+            awk '/A11Y-BAUM:/{f=1;n=0} f&&n<150{print;n++}' "a11y-${NAME// /-}.log"
+            grep "A11Y-INFO:" "a11y-${NAME// /-}.log" | sort -u | head -20
+            grep -n "error\b\|error:" "a11y-${NAME// /-}.log" | grep -iv "errorhandling\|error-limit\|-ferror" | head -40
+            grep -E "A11Y(-OK)?:|Test Case .*(passed|failed|skipped)|error:|XCTAssert|Testing failed|\*\* TEST" "a11y-${NAME// /-}.log" | grep -v "^ *$" | head -120
+            [ $code -ne 0 ] && tail -40 "a11y-${NAME// /-}.log"
+            grep -E "A11Y(-OK)?:" "a11y-${NAME// /-}.log" | sort -u > /tmp/a11y.txt
+            n=$(grep -c "^A11Y:" /tmp/a11y.txt || true)
+            ok=$(grep -c "^A11Y-OK:" /tmp/a11y.txt || true)
+            grep "^A11Y:" /tmp/a11y.txt | head -40 | while IFS= read -r l; do echo "::error title=Barrierefreiheit $NAME::${l#A11Y: }"; done
+            grep "A11Y-HINWEIS:" "a11y-${NAME// /-}.log" | sort -u | sed 's/.*A11Y-HINWEIS: //' | head -60 | while IFS= read -r l; do echo "::warning title=Hinweis $NAME::$l"; done
+            if [ $code -eq 0 ]; then
+              echo "::notice::Barrierefreiheits-Audit $NAME: $ok Ansichten ohne Befund"
+            else
+              grep -E "error:|Test Case .* failed|skipped" "a11y-${NAME// /-}.log" | sort -u | head -15 | while IFS= read -r l; do echo "::error title=$NAME::$l"; done
+              echo "::error::Barrierefreiheits-Audit $NAME: $n Befund(e), $ok Ansichten ohne Befund"
+              fail=1
+            fi
+          done
+          exit $fail
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a11y-logs
+          path: apple/a11y-*.log

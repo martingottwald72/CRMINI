@@ -9,6 +9,7 @@ struct DashboardView: View {
     @Environment(AppState.self) private var app
     @Query private var all: [CRMRecord]
     @ScaledMetric(relativeTo: .body) private var tileWidth: CGFloat = 150
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private func of(_ r: String) -> [CRMRecord] { all.filter { $0.resource == r } }
 
@@ -31,7 +32,8 @@ struct DashboardView: View {
 
         List(selection: $selection) {
             Section {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth), spacing: 12)], spacing: 12) {
+                // bei Barrierefreiheits-Schriftgrößen eine Spalte, damit lange Wörter nicht abgeschnitten werden
+                LazyVGrid(columns: typeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: tileWidth), spacing: 12)], spacing: 12) {
                     kpi("Heute fällig", "\(due.count)", "checklist", .resource("activity"))
                     kpi("Neue Leads", "\(newLeads.count)", "person.badge.plus", .resource("lead"))
                     kpi("Pipeline gewichtet", Fmt.money(weighted), "chart.line.uptrend.xyaxis", .pipeline)
@@ -44,7 +46,7 @@ struct DashboardView: View {
             }
             Section("Meine Aufgaben") {
                 if tasks.isEmpty {
-                    Text("Keine offenen Aufgaben.").foregroundStyle(.secondary)
+                    Text("Keine offenen Aufgaben.").foregroundStyle(.subdued)
                 }
                 ForEach(tasks.prefix(15)) { t in
                     RecordRow(record: t).tag(t.key)
@@ -71,6 +73,9 @@ struct DashboardView: View {
                 }
             }
         }
+        .contentListStyle()
+        .crispScrollEdges()
+        .headerProminence(.increased)   // Abschnittstitel in Primärfarbe und Textgröße (Kontrast, Dynamic Type)
         .navigationTitle("Übersicht")
         .refreshable { await app.syncNow() }
     }
@@ -78,8 +83,10 @@ struct DashboardView: View {
     private func kpi(_ title: String, _ value: String, _ symbol: String, _ target: SidebarItem) -> some View {
         Button { section = target } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Label(title, systemImage: symbol).font(.caption).foregroundStyle(.secondary)
+                Label(title, systemImage: symbol).font(.subheadline).foregroundStyle(.subdued)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(value).font(.title2.weight(.semibold)).monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)

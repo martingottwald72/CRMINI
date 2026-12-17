@@ -13,14 +13,27 @@ struct PipelineBoardView: View {
 
     var body: some View {
         let stages = app.meta.defaultPipeline?.stages ?? []
-        ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(stages) { stage in
-                    column(stage)
+        GeometryReader { geo in
+            // So viele ganze Spalten wie in die Breite passen; Blättern rastet an Spalten ein (keine angeschnittenen Spalten)
+            let visible = max(1, min(stages.count, Int((geo.size.width - 24) / (columnWidth + 12))))
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(stages) { stage in
+                        column(stage)
+                            .containerRelativeFrame(.horizontal, count: visible, span: 1, spacing: 12)
+                    }
                 }
+                .scrollTargetLayout()
+                .padding(.vertical)
             }
-            .padding()
+            .contentMargins(.horizontal, 12, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
         }
+        .crispScrollEdges()
+        .clipped()   // Spalten außerhalb der Inhaltsspalte nicht unter der Detailspalte zeichnen (iPad)
+        #if os(iOS)
+        .navigationSplitViewColumnWidth(min: 320, ideal: 560, max: 900)
+        #endif
         .overlay {
             if stages.isEmpty {
                 ContentUnavailableView("Noch keine Pipeline", systemImage: "rectangle.split.3x1", description: Text("Bitte einmal mit dem Server synchronisieren."))
@@ -40,7 +53,7 @@ struct PipelineBoardView: View {
         return VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(stage.name).font(.headline)
-                Text("\(items.count) · \(Fmt.money(sum)) · \(stage.probability) %").font(.caption).foregroundStyle(.secondary)
+                Text("\(items.count) · \(Fmt.money(sum)) · \(stage.probability) %").font(.caption).foregroundStyle(.subdued)
             }
             .accessibilityElement(children: .combine)
             ForEach(items) { rec in
@@ -48,12 +61,13 @@ struct PipelineBoardView: View {
                     selection = rec.key
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(rec.title).font(.subheadline.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
-                        Text(Fmt.money(rec.amountCents)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        Text(rec.title).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
+                        Text(Fmt.money(rec.amountCents)).font(.caption).foregroundStyle(.subdued).monospacedDigit()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
-                    .background(selection == rec.key ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                    .foregroundStyle(.primary)
+                    .background(selection == rec.key ? Color.accentColor.opacity(0.15) : Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
                 .draggable(rec.uuid)
@@ -65,7 +79,7 @@ struct PipelineBoardView: View {
             }
             Spacer(minLength: 40)
         }
-        .frame(width: columnWidth, alignment: .top)
+        .frame(maxWidth: .infinity, alignment: .top)
         .frame(minHeight: 300, alignment: .top)
         .padding(10)
         .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
