@@ -10,7 +10,7 @@ permissions:
 jobs:
   kit:
     name: CRMiniKit · swift test
-    runs-on: macos-15
+    runs-on: macos-15-intel   # arm64-Runner sind bei GitHub häufig ausgelastet
     steps:
       - uses: actions/checkout@v4
       - name: Xcode wählen
@@ -24,7 +24,7 @@ jobs:
   app:
     # macOS- und iOS-Build nacheinander auf einem Runner (macOS-Runner sind knapp)
     name: App · macOS + iOS
-    runs-on: macos-15
+    runs-on: macos-15-intel   # arm64-Runner sind bei GitHub häufig ausgelastet
     steps:
       - uses: actions/checkout@v4
       - name: Xcode wählen
@@ -47,11 +47,29 @@ jobs:
           codesign -d --entitlements - --xml "$APP" > /tmp/ent.xml 2>/dev/null; cat /tmp/ent.xml; echo
           grep -q "com.apple.security.app-sandbox" /tmp/ent.xml || { echo "::error::Sandbox-Entitlement fehlt im signierten Paket"; exit 1; }
           test -f "$APP/Contents/Resources/PrivacyInfo.xcprivacy" || { echo "::error::PrivacyInfo.xcprivacy fehlt im Paket"; exit 1; }
+          # App-Symbol aus Icon Composer (AppIcon.icon): Xcode erzeugt daraus auch das .icns für macOS 14/15
+          ls "$APP/Contents/Resources" | grep -E "icns|Assets.car"
+          test -f "$APP/Contents/Resources/AppIcon.icns" || { echo "::error::AppIcon.icns fehlt – Icon-Composer-Datei nicht verarbeitet"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIconName" "$APP/Contents/Info.plist" | grep -qx AppIcon || { echo "::error::CFBundleIconName fehlt"; exit 1; }
+          sips -s format png "$APP/Contents/Resources/AppIcon.icns" --out /tmp/appicon.png >/dev/null && echo "::notice::App-Symbol aus Icon Composer im Paket (AppIcon.icns + Assets.car)"
           codesign -d -vvv "$APP" 2>&1 | grep -E "flags|Runtime" || true
           "$APP/Contents/MacOS/CRMini" & PID=$!; sleep 12
           kill -0 $PID || { echo "::error::Release-App startet nicht in der Sandbox"; exit 1; }
           test -d "$HOME/Library/Containers/de.crmini.app" && echo "::notice::Release-App läuft in der App Sandbox (Container angelegt), Manifest im Paket" || { echo "::error::kein Sandbox-Container"; exit 1; }
           kill $PID || true
+      - name: Archiv-Build macOS und iOS-Gerät (wie für App Store Connect, ohne Team-Signierung)
+        working-directory: apple
+        run: |
+          set -o pipefail
+          for P in "generic/platform=macOS" "generic/platform=iOS"; do
+            N=$(echo "$P" | sed 's#.*=##')
+            xcodebuild -project CRMini.xcodeproj -scheme CRMini -configuration Release -destination "$P" \
+              -archivePath "build/CRMini-$N.xcarchive" CODE_SIGNING_ALLOWED=NO archive > "archive-$N.log" 2>&1 \
+              || { grep -E "error:" "archive-$N.log" | sort -u | head -40 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
+            test -d "build/CRMini-$N.xcarchive/Products/Applications/CRMini.app" || { echo "::error::Archiv $N ohne App"; exit 1; }
+            /usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleIdentifier" "build/CRMini-$N.xcarchive/Info.plist"
+          done
+          echo "::notice::Archiv-Builds macOS und iOS (Gerät) erfolgreich, Bundle-ID de.crmini.app"
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
@@ -109,4 +127,5 @@ jobs:
           path: |
             /tmp/iphone.png
             /tmp/mac.png
+            /tmp/appicon.png
             /tmp/server.log

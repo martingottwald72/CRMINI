@@ -119,10 +119,16 @@ Status: **erfüllt** · **teilweise** · **nicht erfüllt** · **nicht prüfbar*
 | Signierter Lauf / Sandbox nie aktiv | Neuer CI-Schritt: Release-Build ad hoc signiert, Prüfung von Sandbox-Entitlement und Manifest im Paket, Start und Nachweis des Sandbox-Containers | CI-Annotation „Release-App läuft in der App Sandbox“ |
 
 **Bewusst offen:**
-- **Mac-App-Symbol:** Die App unterstützt macOS 14 und 15. Dort muss das Symbol die abgerundete Form selbst mitbringen (HIG vor macOS 26). Für macOS 26 braucht es zusätzlich eine Icon-Composer-Datei. Die lässt sich nur mit Icon Composer in Xcode 26 auf einem Mac sinnvoll gestalten und gehört zur finalen Gestaltung des App-Symbols vor der Einreichung.
+- ~~Mac-App-Symbol~~ **erledigt:** `CRMini/Resources/AppIcon.icon` (Icon Composer: Hintergrund mit automatischem Verlauf, zwei Glas-Ebenen als SVG, „squares: shared“ für iOS, iPadOS und macOS). Xcode 26 rendert daraus Liquid Glass sowie die Varianten für dunkel, getönt und klar und erzeugt das flache Symbol für macOS 14/15 und iOS 17/18. Die CI prüft `AppIcon.icns` und `CFBundleIconName` im signierten Paket.
 - **Text-Katalog:** Xcode füllt `Localizable.xcstrings` beim Build (Quellsprache Deutsch).
 - **Nur auf echtem Mac/Gerät oder in App Store Connect prüfbar:**
   - VoiceOver- und Tastaturdurchgang
   - Liquid-Glass-Darstellung
   - Archiv-Build mit Team-Signierung
   - Angaben in App Store Connect: Datenschutz- und Support-URL, Altersfreigabe, Demo-Zugang für das Review
+
+## Nachtrag: Archiv-Build
+Die CI erstellt Archive für macOS und ein iOS-Gerät (Konfiguration Release, wie für App Store Connect) und prüft App und Bundle-ID. Was noch fehlt, ist an Martins Apple-Konto gebunden:
+- Signierung mit dem Team (Zertifikat, Provisioning)
+- Upload
+- Angaben in App Store Connect: Datenschutz-URL = `https://<server>/datenschutz`, Support-URL, Altersfreigabe, Demo-Zugang für das Review
