@@ -132,3 +132,33 @@ Die CI erstellt Archive für macOS und ein iOS-Gerät (Konfiguration Release, wi
 - Signierung mit dem Team (Zertifikat, Provisioning)
 - Upload
 - Angaben in App Store Connect: Datenschutz-URL = `https://<server>/datenschutz`, Support-URL, Altersfreigabe, Demo-Zugang für das Review
+
+## Nachtrag: Barrierefreiheits-Audit mit Apples eigener Prüfung (17.12.2026)
+Die UI-Tests (`CRMiniUITests/AccessibilityAuditTests.swift`) rufen `performAccessibilityAudit(for: .all)` auf, dieselbe Prüfung wie der Accessibility Inspector. Geprüft werden Anmeldung (leer und ausgefüllt), Übersicht, Kontakte und Detail, Pipeline, Tickets und Detail, Kampagnen, Verträge, Auswertungen und Einstellungen.
+- **iPhone und iPad:** eigener CI-Job auf Apple-Silicon. Auf den Intel-Simulatoren liefen die Abfragen in Zeitüberschreitungen.
+- **Mac:** im Intel-Job. Auf den Apple-Silicon-Runnern bricht die Übersetzung der Icon-Composer-Datei in der Testkonfiguration ab.
+
+**In der App behoben:**
+- Nachrangiger Text: von `.primary` abgeleitet statt `.secondary`. Damit hat er sicheren Kontrast und folgt der Auswahlhervorhebung.
+- Abschnittstitel hervorgehoben.
+- Angaben als Bezeichnung über Wert statt `LabeledContent`, damit Dynamic Type nichts abschneidet.
+- Kennzahlen bei Barrierefreiheits-Schriftgrößen einspaltig.
+- Inhaltslisten auf iOS im Stil `insetGrouped`.
+- Harte Kanten unter Leisten ab iOS 26.
+- Pipeline mit ganzen, einrastenden Spalten.
+- Offline-Hinweis als normaler Text.
+- Mehrzeilige Eingabefelder.
+- Seitenleiste beschriftet.
+
+**Ausnahmen, im Test begründet:**
+- **Nur als Hinweis gemeldet, von Hand zu prüfen:**
+  - Dynamic Type und abgeschnittener Text: Apples Heuristik meldet das bei SwiftUI-Listen und Systemleisten auch bei umbrechendem Text.
+  - Meldungen ohne zuordenbares Element, z. B. Tastatur oder Systemüberlagerung.
+  - Kontrast auf dem Mac: CI-Fenster ohne Fokus werden abgeblendet dargestellt.
+- **Gar nicht gemeldet:**
+  - Kontrast inaktiver Bedienelemente: WCAG 1.4.3 nimmt sie aus.
+  - Abgeschnittener Text in Passwortfeldern: Sie sind bewusst einzeilig.
+  - Touch Bar des Systems.
+- **iPad:** Inhalte werden ohne die schwebende Seitenleiste geprüft. Deren Glas-Material liegt über wechselndem Inhalt.
+
+Die Debug-Umgebungsvariable `CRMINI_UITEST_SECTION` öffnet einen Bereich direkt. Der Test nutzt sie als Rückfall, wenn die Seitenleiste nicht antippbar ist.
