@@ -32,7 +32,7 @@ h3 { font-size: var(--fs-md); font-weight: 600; }
 
 /* App-Hülle */
 .app { display: grid; grid-template-columns: var(--sidebar-w) 1fr; min-height: 100vh; }
-.sidebar { background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
+.sidebar { background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; }
 .brand { font-weight: 700; font-size: var(--fs-lg); padding: var(--sp-4) var(--sp-4) var(--sp-2); }
 .brand::before { content: var(--brand-logo-text); }
 .tenant-switch { padding: 0 var(--sp-3) var(--sp-3); border-bottom: 1px solid var(--border); position: relative; }
@@ -41,7 +41,12 @@ h3 { font-size: var(--fs-md); font-weight: 600; }
 .tenant-switch summary:hover { background: var(--surface-3); }
 .tenant-name { display: block; font-weight: 600; font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .tenant-switch .menu { position: absolute; left: var(--sp-3); right: var(--sp-3); z-index: 5; }
-.nav { list-style: none; margin: 0; padding: var(--sp-3); flex: 1; overflow-y: auto; }
+/* Der Navigationsbereich (<nav> um .nav) füllt den Platz zwischen Mandantenwahl und Fußbereich und scrollt selbst.
+   Eine feste min-height (statt auto) erlaubt dem Flex-Element, kleiner als sein Inhalt zu werden – sonst greift
+   overflow-y nie und die unteren Menüpunkte sind bei hoher Zoomstufe unerreichbar. */
+.sidebar > nav { flex: 1 1 auto; min-height: 6rem; overflow-y: auto; overscroll-behavior: contain; }
+.nav { list-style: none; margin: 0; padding: var(--sp-3); }
+.brand, .tenant-switch, .sidebar-foot { flex-shrink: 0; }
 .nav a { display: flex; align-items: center; gap: var(--sp-2); padding: 7px var(--sp-3); border-radius: var(--radius-sm); color: var(--text); font-weight: 500; }
 .nav a:hover { background: var(--surface-2); text-decoration: none; }
 .nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
@@ -175,9 +180,10 @@ main.plain .brand { padding: 0 0 var(--sp-4); font-size: var(--fs-xl); }
 @media (max-width: 1023px) { .detail, .grid-3 { grid-template-columns: 1fr; } .main { padding: var(--sp-4); } }
 @media (max-width: 767px) {
   .app { grid-template-columns: 1fr; }
-  .sidebar { position: sticky; height: auto; z-index: 4; flex-direction: column; background: rgba(255,255,255,.88); backdrop-filter: saturate(180%) blur(12px); }
+  .sidebar { position: sticky; height: auto; overflow: visible; z-index: 4; flex-direction: column; background: rgba(255,255,255,.88); backdrop-filter: saturate(180%) blur(12px); }
   .brand { display: none; }
   .tenant-switch { padding: var(--sp-2) var(--sp-3); }
+  .sidebar > nav { flex: none; min-height: 0; overflow: visible; }
   .nav { display: flex; gap: var(--sp-1); overflow-x: auto; padding: var(--sp-2) var(--sp-3); flex: none; }
   .nav li { flex: none; }
   .nav .sep { display: none; }

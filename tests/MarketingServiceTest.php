@@ -207,7 +207,7 @@ return [
         T::eq(403, $sv->post('/t/alpha/import', ['entity' => 'contact', 'csv' => $csv])->status, 'Service darf nicht importieren');
     },
 
-    'Webformular: Double-Opt-In legt Lead erst nach Bestätigung an, Kampagnenanmeldung, Wiederholung unschädlich, Honeypot' => function () {
+    'Webformular: Double-Opt-In legt Lead erst nach Bestätigung an, Bestätigungsmail sofort, Kampagnenanmeldung, Wiederholung unschädlich, Honeypot' => function () {
         extract(ms_setup());
         $now = utc_now();
         $camp = $env->db->insert('campaigns', ['tenant_id' => $t, 'name' => 'Webinar', 'type' => 'webinar', 'status' => 'active', 'created_at' => $now, 'updated_at' => $now]);
@@ -221,6 +221,7 @@ return [
         $r = $pub->post('/f/' . $form['public_token'], ['name' => 'Ina Interessiert', 'email' => 'ina@kunde-ina.de', 'company' => 'Ina GmbH', 'consent' => '1']);
         T::contains('bestätigen', $r->body, 'Bestätigung angefordert');
         T::eq(0, (int)$env->db->value('SELECT COUNT(*) FROM leads WHERE tenant_id = ?', [$t]), 'noch kein Lead');
+        T::eq('sent', $env->db->value("SELECT status FROM outbound_messages WHERE to_email = 'ina@kunde-ina.de'"), 'Bestätigungsmail sofort versendet, ohne Cronjob');
         $body = $env->db->value("SELECT body FROM outbound_messages WHERE to_email = 'ina@kunde-ina.de'");
         preg_match('#/f/confirm/([A-Za-z0-9_-]+)#', (string)$body, $m);
         T::eq(200, $pub->get('/f/confirm/' . $m[1])->status, 'Bestätigungsseite');

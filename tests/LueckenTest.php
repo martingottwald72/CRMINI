@@ -1117,4 +1117,36 @@ return [
         T::ok(!App\Core\Request::fromGlobals()->https, 'Port 80 ohne Header');
         $_SERVER = $save;
     },
+    'Betreiberkonto ohne Kommandozeile (E-031): nur mit Schlüssel + CSRF, nur bestehende aktive Konten, protokolliert' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        T::eq(404, $env->browser()->get('/_ops/operator')->status, 'ohne Schlüssel abgeschaltet');
+        T::eq(404, $env->browser()->post('/_ops/operator', ['key' => 'x', 'email' => 'chef@alpha.de'])->status, 'POST ohne Schlüssel abgeschaltet');
+        $key = str_repeat('Ab3_', 10);
+        $env->app = new App\Core\App(array_replace_recursive($env->cfg, ['ops' => ['key' => $key]]), $db);
+        $uid = (int)$db->value('SELECT id FROM users WHERE email = ?', ['chef@alpha.de']);
+        $br = $env->browser();
+        T::contains('Betriebsschlüssel', $br->get('/_ops/operator')->body, 'Formular erreichbar');
+        T::eq(419, $br->post('/_ops/operator', ['key' => $key, 'email' => 'chef@alpha.de'], false)->status, 'ohne CSRF abgelehnt');
+        T::eq(403, $br->post('/_ops/operator', ['key' => 'falsch', 'email' => 'chef@alpha.de'])->status, 'falscher Schlüssel abgelehnt');
+        T::eq(0, (int)$db->value('SELECT is_operator FROM users WHERE id = ?', [$uid]), 'noch kein Betreiber');
+        $r = $br->post('/_ops/operator', ['key' => $key, 'email' => 'niemand@example.com']);
+        T::eq(422, $r->status, 'unbekannte Adresse');
+        T::eq(0, (int)$db->value('SELECT COUNT(*) FROM users WHERE email = ?', ['niemand@example.com']), 'legt kein Konto an');
+        $db->run("UPDATE users SET status = 'disabled' WHERE id = ?", [$uid]);
+        T::eq(422, $br->post('/_ops/operator', ['key' => $key, 'email' => 'chef@alpha.de'])->status, 'gesperrtes Konto nicht freischaltbar');
+        $db->run("UPDATE users SET status = 'active' WHERE id = ?", [$uid]);
+        // vorher kein Zugriff auf die Plattformverwaltung
+        $u = $env->browser();
+        $u->login('chef@alpha.de');
+        T::eq(404, $u->get('/platform')->status, 'vorher keine Plattformverwaltung');
+        $r = $br->post('/_ops/operator', ['key' => $key, 'email' => ' Chef@Alpha.de ']);
+        T::eq(200, $r->status, 'freigeschaltet');
+        T::contains('jetzt Betreiberkonto', $r->body, 'Bestätigung');
+        T::eq(1, (int)$db->value('SELECT is_operator FROM users WHERE id = ?', [$uid]), 'Betreiber gesetzt');
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM platform_audit WHERE action = 'operator.grant' AND actor_user_id IS NULL"), 'protokolliert');
+        T::eq(200, $u->get('/platform')->status, 'Plattformverwaltung sofort erreichbar');
+        T::contains('bereits Betreiberkonto', $br->post('/_ops/operator', ['key' => $key, 'email' => 'chef@alpha.de'])->body, 'zweiter Aufruf ändert nichts');
+        T::eq(1, (int)$db->value("SELECT COUNT(*) FROM platform_audit WHERE action = 'operator.grant'"), 'nur einmal protokolliert');
+    },
 ];
