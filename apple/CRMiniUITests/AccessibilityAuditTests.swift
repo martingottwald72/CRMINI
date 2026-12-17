@@ -234,7 +234,8 @@ final class AccessibilityAuditTests: XCTestCase {
         #if os(iOS)
         // nur echte Zurück-Schaltflächen – auf der Seitenleiste ist die erste Schaltfläche „Einstellungen“
         let b = app.navigationBars.buttons.element(boundBy: 0)
-        if b.exists && b.isHittable && b.identifier != "sidebar.settings" && b.label != "Einstellungen" {
+        if b.exists && b.isHittable && b.identifier != "sidebar.settings" && b.label != "Einstellungen"
+            && !b.label.localizedCaseInsensitiveContains("Seitenleiste") && !b.label.localizedCaseInsensitiveContains("Sidebar") {
             b.tap(); sleep(1)
         }
         #endif
