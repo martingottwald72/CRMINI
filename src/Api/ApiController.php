@@ -20,12 +20,16 @@ use App\Sync\Registry;
 use App\Sync\SyncService;
 
 /**
- * JSON-API v1 für native Clients (Apple-App) und Integrationen.
- * Authentifizierung: Geräte-Token (Bearer), gebunden an genau eine Mitgliedschaft; Rechte = Rechte der Mitgliedschaft (je Anfrage neu).
+ * JSON-API v1 für native Clients (Apple-App), Integrationen und KI-Agenten.
+ * Authentifizierung: Geräte-Token oder Agenten-Schlüssel (Bearer), gebunden an genau eine Mitgliedschaft;
+ * Rechte = Rechte der Mitgliedschaft (je Anfrage neu), bei Agenten-Schlüsseln zusätzlich eingeschränkt (E-030).
  */
 final class ApiController
 {
     public const TOKEN_DAYS = 180;
+
+    /** Ratenbegrenzung je Agenten-Schlüssel: Anfragen je Zeitfenster (Sekunden). */
+    public const AGENT_RATE = [600, 300];
 
     /** Wird vom Kernel vor jedem geschützten Endpunkt aufgerufen. */
     public static function authenticate(Ctx $c): void
@@ -52,6 +56,13 @@ final class ApiController
         $c->tenant = array_intersect_key($row, array_flip(['id', 'slug', 'name', 'status', 'is_demo', 'plan', 'timezone', 'membership_id']));
         $c->authz = new Authorizer($db, (int)$row['id'], (int)$row['uid'], (int)$row['membership_id']);
         $c->params['_token_id'] = (string)$tok['id'];
+        $c->params['_token_kind'] = ($tok['kind'] ?? 'device') === 'agent' ? 'agent' : 'device';
+        $c->params['_token_name'] = (string)$tok['name'];
+        $c->params['_token_write'] = (string)(int)($tok['can_write'] ?? 0);
+        $c->params['_token_delete'] = (string)(int)($tok['can_delete'] ?? 0);
+        if ($c->params['_token_kind'] === 'agent' && !(new Auth($db))->hit('api-agent:' . $tok['id'], self::AGENT_RATE[0], self::AGENT_RATE[1])) {
+            throw new HttpException(429, 'Zu viele Anfragen mit diesem Agenten-Schlüssel. Bitte kurz warten.');
+        }
         if (!$tok['last_used_at'] || $tok['last_used_at'] < gmdate('Y-m-d H:i:s', time() - 300)) {
             $db->run('UPDATE api_tokens SET last_used_at = ? WHERE id = ?', [utc_now(), $tok['id']]);
         }
@@ -106,7 +117,10 @@ final class ApiController
             }
         }
         return Response::json(['user' => $c->user, 'tenant' => ['slug' => $c->tenant['slug'], 'name' => $c->tenant['name'], 'timezone' => $c->tz(), 'is_demo' => (bool)$c->tenant['is_demo']],
-            'permissions' => $perms, 'server_time' => utc_now(), 'api_version' => 1]);
+            'permissions' => $perms, 'server_time' => utc_now(), 'api_version' => 1,
+            'key' => ['kind' => $c->params['_token_kind'] ?? 'device', 'name' => $c->params['_token_name'] ?? '',
+                'can_write' => ($c->params['_token_write'] ?? '0') === '1', 'can_delete' => ($c->params['_token_delete'] ?? '0') === '1',
+                'resources' => self::isAgent($c) ? self::AGENT_RESOURCES : array_keys(Registry::TABLES)]]);
     }
 
     /** Stammdaten für Auswahllisten in der App. */
@@ -122,6 +136,14 @@ final class ApiController
             }
             return $r;
         }, $rows);
+        if (self::isAgent($c)) {
+            // Datenminimierung: nur, was für Leads, Unternehmen, Kontakte, Notizen und Aufgaben nötig ist
+            return Response::json([
+                'members' => $int($db->all("SELECT u.id, u.name FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = ? AND m.status = 'active' AND u.status = 'active' ORDER BY u.name", [$tid]), ['id']),
+                'areas' => $int($db->all('SELECT id, name, kind FROM areas WHERE tenant_id = ? ORDER BY position, name', [$tid]), ['id']),
+                'enums' => array_filter(Registry::ENUMS, fn($k) => in_array(explode('.', $k)[0], self::AGENT_RESOURCES, true), ARRAY_FILTER_USE_KEY),
+            ]);
+        }
         $stages = $int($db->all('SELECT s.id, s.pipeline_id, s.name, s.position, s.probability, s.kind FROM pipeline_stages s WHERE s.tenant_id = ? ORDER BY s.pipeline_id, s.position', [$tid]),
             ['id', 'pipeline_id', 'position', 'probability']);
         $pipelines = $int($db->all('SELECT id, name, is_default FROM pipelines WHERE tenant_id = ? ORDER BY is_default DESC, name', [$tid]), ['id', 'is_default']);
@@ -151,61 +173,291 @@ final class ApiController
         return Response::json(['results' => $svc->push(is_array($in['mutations'] ?? null) ? $in['mutations'] : [], (int)$c->params['_token_id'])]);
     }
 
-    // ----------------------------------------------------------- REST je Ressource (Web-Integrationen, einfache Clients)
+    // ----------------------------------------------------------- REST je Ressource (Web-Integrationen, Agenten, einfache Clients)
 
-    private function resource(Ctx $c): string
+    /** Ressourcen, die Agenten-Schlüssel lesen und schreiben dürfen (E-030). Alles andere: 403. */
+    public const AGENT_RESOURCES = ['company', 'contact', 'lead', 'activity'];
+
+    /** Fachliche Sichten auf Aktivitäten: /notes = Notizen, /tasks = Aufgaben. */
+    private const ACTIVITY_VIEWS = ['notes' => 'note', 'tasks' => 'task'];
+
+    /** Verschachtelte Pfade /{eltern}/{uuid}/{notes|tasks|activities}: Eltern-Ressource und Verknüpfungsfeld der Aktivität. */
+    private const PARENTS = ['leads' => ['lead', 'lead_id'], 'companies' => ['company', 'company_id'], 'contacts' => ['contact', 'contact_id']];
+
+    /** Exakte Listenfilter (nur Felder, die die Ressource ausliefert). */
+    private const FILTERS = ['email', 'status', 'type', 'priority', 'customer_status', 'lifecycle_stage', 'source'];
+
+    private static function isAgent(Ctx $c): bool
+    {
+        return ($c->params['_token_kind'] ?? '') === 'agent';
+    }
+
+    /** Verweisfelder, deren Ziel für Agenten gesperrt ist (z. B. activity.case_id, lead.campaign_id). */
+    private static function blockedRefs(string $res): array
+    {
+        return array_keys(array_filter(Registry::spec($res)['refs'], fn($target) => !in_array($target, self::AGENT_RESOURCES, true)));
+    }
+
+    /** Für Agenten: Verweise auf gesperrte Ressourcen aus der Ausgabe entfernen. */
+    private static function redact(Ctx $c, string $res, ?array $rec): ?array
+    {
+        if ($rec === null || !self::isAgent($c) || !isset($rec['data']) || !is_array($rec['data'])) {
+            return $rec;
+        }
+        foreach (self::blockedRefs($res) as $f) {
+            unset($rec['data'][$f]);
+        }
+        return $rec;
+    }
+
+    private function resource(Ctx $c, ?string $segment = null): string
     {
         $map = ['companies' => 'company', 'contacts' => 'contact', 'leads' => 'lead', 'opportunities' => 'opportunity', 'activities' => 'activity',
+            'notes' => 'activity', 'tasks' => 'activity',
             'quotes' => 'quote', 'orders' => 'order', 'projects' => 'project', 'campaigns' => 'campaign', 'campaign-members' => 'campaign_member',
             'cases' => 'case', 'case-messages' => 'case_message', 'contracts' => 'contract', 'products' => 'product', 'kb' => 'kb', 'notifications' => 'notification'];
-        return $map[$c->params['resource'] ?? ''] ?? throw new HttpException(404, 'Unbekannte Ressource.');
+        $res = $map[$segment ?? $c->params['resource'] ?? ''] ?? throw new HttpException(404, 'Unbekannte Ressource.');
+        if (self::isAgent($c) && !in_array($res, self::AGENT_RESOURCES, true)) {
+            throw new HttpException(403, 'Diese Ressource ist für Agenten-Schlüssel nicht freigegeben.');
+        }
+        return $res;
+    }
+
+    /** Aktivitätstyp der Sicht (/notes → note, /tasks → task), sonst null. */
+    private function view(Ctx $c, ?string $segment = null): ?string
+    {
+        return self::ACTIVITY_VIEWS[$segment ?? $c->params['resource'] ?? ''] ?? null;
     }
 
     public function list(Ctx $c): Response
     {
-        $res = $this->resource($c);
+        return $this->listing($c, $this->resource($c), $this->view($c));
+    }
+
+    /** Liste mit Sichtbereichsfilter, Suche, exakten Filtern und Seitenblättern. $fixed: zusätzliche Bedingungen (Spalte => Wert). */
+    private function listing(Ctx $c, string $res, ?string $type, array $fixed = []): Response
+    {
         $svc = new SyncService($c->db(), $c->authz(), $c->tenantId(), $c->userId());
         [$where, $params] = $svc->visibleWhere($res, 'x');
         $spec = Registry::spec($res);
+        $limit = max(1, min(500, (int)$c->req->q('limit', '100')));
+        $offset = max(0, (int)$c->req->q('offset', '0'));
         $q = $c->req->q('q');
         if ($q !== '') {
-            $cols = array_values(array_intersect(['name', 'title', 'subject', 'last_name', 'email', 'number', 'company_name', 'text'], $spec['read']));
+            $cols = array_values(array_intersect(['name', 'title', 'subject', 'last_name', 'first_name', 'email', 'number', 'company_name', 'contact_name', 'text'], $spec['read']));
             if ($cols) {
                 $where .= ' AND (' . implode(' OR ', array_map(fn($col) => "LOWER(COALESCE(x.$col,'')) LIKE LOWER(?) ESCAPE '!'", $cols)) . ')';
                 array_push($params, ...array_fill(0, count($cols), \App\Crm\Support::like($q)));
             }
         }
-        $limit = max(1, min(500, (int)$c->req->q('limit', '100')));
-        $offset = max(0, (int)$c->req->q('offset', '0'));
+        if ($type !== null) {
+            $fixed['type'] = $type;
+        }
+        foreach ($fixed as $col => $v) {
+            $where .= " AND x.$col = ?";   // Spaltennamen nur aus Konstanten dieser Klasse
+            $params[] = $v;
+        }
+        foreach (self::FILTERS as $f) {
+            $v = $c->req->q($f);
+            if ($v === '' || !in_array($f, $spec['read'], true) || isset($fixed[$f])) {
+                continue;
+            }
+            $where .= $f === 'email' ? ' AND LOWER(x.email) = LOWER(?)' : " AND x.$f = ?";
+            $params[] = $v;
+        }
+        foreach ($spec['refs'] as $f => $refRes) {
+            $v = $c->req->q($f);
+            if ($v === '' || isset($fixed[$f])) {
+                continue;
+            }
+            if (self::isAgent($c) && !in_array($refRes, self::AGENT_RESOURCES, true)) {
+                throw new HttpException(403, "Filter $f ist für Agenten-Schlüssel nicht freigegeben.");
+            }
+            if (!is_uuid($v)) {
+                throw new HttpException(422, "Filter $f erwartet eine UUID.");
+            }
+            [$rw, $rp] = $svc->visibleWhere($refRes, 'r');
+            $refId = $c->db()->value('SELECT r.id FROM ' . Registry::TABLES[$refRes] . " r WHERE $rw AND r.uuid = ?", [...$rp, strtolower($v)]);
+            if (!$refId) {
+                return Response::json(['items' => [], 'limit' => $limit, 'offset' => $offset]);   // unsichtbar = nicht vorhanden
+            }
+            $where .= " AND x.$f = ?";
+            $params[] = (int)$refId;
+        }
+        if ($res === 'activity') {
+            $open = $c->req->q('open');
+            if ($open !== '') {
+                $where .= $open === '1' || $open === 'true' ? ' AND x.done_at IS NULL' : ' AND x.done_at IS NOT NULL';
+            }
+            if (($due = $c->req->q('due_before')) !== '') {
+                $where .= ' AND x.due_at IS NOT NULL AND x.due_at < ?';
+                $params[] = self::utc($due, 'due_before');
+            }
+        }
+        if (($since = $c->req->q('updated_since')) !== '') {
+            $where .= ' AND x.updated_at >= ?';
+            $params[] = self::utc($since, 'updated_since');
+        }
         $rows = $c->db()->all("SELECT x.* FROM {$spec['table']} x WHERE $where ORDER BY x.id DESC LIMIT $limit OFFSET $offset", $params);
-        return Response::json(['items' => $svc->serializeRows($res, $rows), 'limit' => $limit, 'offset' => $offset]);
+        $items = array_map(fn($r) => self::redact($c, $res, $r), $svc->serializeRows($res, $rows));
+        return Response::json(['items' => $items, 'limit' => $limit, 'offset' => $offset]);
+    }
+
+    /** Zeitangabe ohne Offset gilt als UTC (Regel 6). */
+    private static function utc(string $v, string $field): string
+    {
+        try {
+            return (new \DateTimeImmutable($v, new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        } catch (\Exception) {
+            throw new HttpException(422, "Filter $field: ungültiger Zeitpunkt.");
+        }
     }
 
     public function get(Ctx $c): Response
     {
         $res = $this->resource($c);
         $svc = new SyncService($c->db(), $c->authz(), $c->tenantId(), $c->userId());
-        $id = $c->db()->value('SELECT id FROM ' . Registry::TABLES[$res] . ' WHERE tenant_id = ? AND uuid = ?', [$c->tenantId(), strtolower($c->params['uuid'] ?? '')]);
-        $rec = $id ? $svc->serializeOne($res, (int)$id) : null;
+        $row = $c->db()->one('SELECT id, ' . ($res === 'activity' ? 'type' : "'' AS type") . ' FROM ' . Registry::TABLES[$res] . ' WHERE tenant_id = ? AND uuid = ?',
+            [$c->tenantId(), strtolower($c->params['uuid'] ?? '')]);
+        $type = $this->view($c);
+        $rec = $row && ($type === null || $row['type'] === $type) ? $svc->serializeOne($res, (int)$row['id']) : null;
         if (!$rec) {
             throw new HttpException(404, 'Datensatz nicht gefunden.');
         }
-        return Response::json($rec);
+        return Response::json(self::redact($c, $res, $rec));
     }
 
     public function write(Ctx $c): Response
     {
         $res = $this->resource($c);
-        $in = $c->req->json();
         $method = $c->req->method;
         $op = $method === 'POST' ? 'create' : ($method === 'DELETE' ? 'delete' : 'update');
-        $uuid = $op === 'create' ? (is_uuid($in['id'] ?? null) ? $in['id'] : uuid_v4()) : ($c->params['uuid'] ?? '');
+        return $this->mutate($c, $res, $this->view($c), $op, $c->params['uuid'] ?? null, $c->req->json());
+    }
+
+    /** GET /api/v1/{leads|companies|contacts}/{uuid}/{notes|tasks|activities} – Aktivitäten eines sichtbaren Datensatzes. */
+    public function childList(Ctx $c): Response
+    {
+        [$parentRes, $col, $parent, $type] = $this->nested($c);
+        return $this->listing($c, 'activity', $type, [$col => (int)$parent['id']]);
+    }
+
+    /** POST /api/v1/{leads|companies|contacts}/{uuid}/{notes|tasks|activities} – Aktivität anlegen und verknüpfen. */
+    public function childCreate(Ctx $c): Response
+    {
+        [$parentRes, $col, $parent, $type] = $this->nested($c);
+        $in = $c->req->json();
+        $data = is_array($in['data'] ?? null) ? $in['data'] : $in;
+        $data[$col] = $parent['uuid'];
+        return $this->mutate($c, 'activity', $type, 'create', null, ['id' => $in['id'] ?? null, 'data' => $data]);
+    }
+
+    /** @return array{0:string,1:string,2:array,3:?string} */
+    private function nested(Ctx $c): array
+    {
+        [$parentRes, $col] = self::PARENTS[$c->params['parent'] ?? ''] ?? throw new HttpException(404, 'Unbekannte Ressource.');
+        $sub = $c->params['sub'] ?? '';
+        if ($sub !== 'activities' && !isset(self::ACTIVITY_VIEWS[$sub])) {
+            throw new HttpException(404, 'Unbekannte Ressource.');
+        }
+        $this->resource($c, 'activities');    // Agenten-Freigabe prüfen
+        $parent = $this->byUuid($c, $parentRes, 'read');
+        return [$parentRes, $col, $parent, $this->view($c, $sub)];
+    }
+
+    /** POST /api/v1/tasks/{uuid}/complete bzw. /reopen – Aufgabe erledigen oder wieder öffnen. */
+    public function taskComplete(Ctx $c): Response
+    {
+        $row = $c->db()->one("SELECT id, done_at FROM activities WHERE tenant_id = ? AND uuid = ? AND type = 'task' AND deleted_at IS NULL",
+            [$c->tenantId(), strtolower($c->params['uuid'] ?? '')]);
+        $rec = $row ? (new SyncService($c->db(), $c->authz(), $c->tenantId(), $c->userId()))->serializeOne('activity', (int)$row['id']) : null;
+        if ($row && $row['done_at'] !== null && $rec) {
+            return Response::json(['status' => 'applied', 'unchanged' => true, 'record' => self::redact($c, 'activity', $rec)]);   // Erledigt-Zeitpunkt bleibt
+        }
+        return $this->mutate($c, 'activity', 'task', 'update', $c->params['uuid'] ?? null,
+            ['base_version' => $c->req->json()['base_version'] ?? null, 'data' => ['done_at' => utc_now()]]);
+    }
+
+    public function taskReopen(Ctx $c): Response
+    {
+        return $this->mutate($c, 'activity', 'task', 'update', $c->params['uuid'] ?? null,
+            ['base_version' => $c->req->json()['base_version'] ?? null, 'data' => ['done_at' => null]]);
+    }
+
+    /**
+     * Eine Änderung über denselben Weg wie die App (SyncService::push): Positivliste, Rechte, Statusregeln, Workflows, Versionen.
+     * $type fixiert den Aktivitätstyp (Sicht /notes, /tasks). Idempotency-Key macht Wiederholungen ungefährlich.
+     */
+    private function mutate(Ctx $c, string $res, ?string $type, string $op, ?string $uuid, array $in): Response
+    {
+        if (self::isAgent($c)) {
+            if (($c->params['_token_write'] ?? '0') !== '1') {
+                throw new HttpException(403, 'Dieser Agenten-Schlüssel darf nur lesen.');
+            }
+            if ($op === 'delete' && ($c->params['_token_delete'] ?? '0') !== '1') {
+                throw new HttpException(403, 'Dieser Agenten-Schlüssel darf nicht löschen.');
+            }
+        }
+        $data = is_array($in['data'] ?? null) ? $in['data'] : $in;
+        if (self::isAgent($c)) {
+            foreach (self::blockedRefs($res) as $f) {
+                if (array_key_exists($f, $data) && $data[$f] !== null && $data[$f] !== '') {
+                    throw new HttpException(422, "Feld $f ist für Agenten-Schlüssel nicht freigegeben.");
+                }
+            }
+        }
+        if ($type !== null) {
+            if ($op === 'create') {
+                $data['type'] = $type;
+            } else {
+                $cur = $c->db()->value('SELECT type FROM activities WHERE tenant_id = ? AND uuid = ?', [$c->tenantId(), strtolower((string)$uuid)]);
+                if ($cur !== $type) {
+                    throw new HttpException(404, 'Datensatz nicht gefunden.');
+                }
+                if (isset($data['type']) && $data['type'] !== $type) {
+                    throw new HttpException(422, 'Der Typ lässt sich hier nicht ändern – bitte /api/v1/activities verwenden.');
+                }
+            }
+        }
+        $tokenId = (int)$c->params['_token_id'];
+        $mid = uuid_v4();
+        $key = $c->req->header('idempotency-key');
+        if ($key !== '') {
+            if (!preg_match('/^[A-Za-z0-9._:-]{8,128}$/', $key)) {
+                throw new HttpException(422, 'Idempotency-Key: 8 bis 128 Zeichen aus A–Z, a–z, 0–9, . _ : -');
+            }
+            $mid = self::hashUuid("mutation|$tokenId|$key");
+        }
+        if ($op === 'create') {
+            $uuid = is_uuid($in['id'] ?? null) ? $in['id'] : ($key !== '' ? self::hashUuid("record|$tokenId|$key") : uuid_v4());
+        }
         $ifMatch = $c->req->header('if-match');
         $svc = new SyncService($c->db(), $c->authz(), $c->tenantId(), $c->userId());
-        $r = $svc->push([['mutation_id' => uuid_v4(), 'resource' => $res, 'op' => $op, 'id' => $uuid,
-            'base_version' => $ifMatch !== '' ? (int)trim($ifMatch, '"W/') : ($in['base_version'] ?? null), 'data' => $in['data'] ?? $in]], (int)$c->params['_token_id'])[0];
-        $status = match ($r['status']) { 'applied' => $op === 'create' ? 201 : 200, 'conflict' => 409, default => $r['code'] ?? 422 };
+        $r = $svc->push([['mutation_id' => $mid, 'resource' => $res, 'op' => $op, 'id' => (string)$uuid,
+            'base_version' => $ifMatch !== '' ? (int)trim($ifMatch, '"W/') : ($in['base_version'] ?? null), 'data' => $data]], $tokenId)[0];
+        if (self::isAgent($c) && $r['status'] === 'applied' && empty($r['replayed'])) {
+            $rid = $c->db()->value('SELECT id FROM ' . Registry::TABLES[$res] . ' WHERE tenant_id = ? AND uuid = ?', [$c->tenantId(), strtolower((string)$uuid)]);
+            (new \App\Core\Audit($c->db()))->log($c->tenantId(), $c->userId(), "api.agent_$op", $res, $rid ? (int)$rid : null,
+                ['key' => (string)($c->params['_token_name'] ?? ''), 'token_id' => $tokenId] + ($type ? ['type' => $type] : []));
+        }
+        if (isset($r['record'])) {
+            $r['record'] = self::redact($c, $res, $r['record']);
+        }
+        $status = match ($r['status']) { 'applied' => $op === 'create' && empty($r['replayed']) ? 201 : 200, 'conflict' => 409, default => $r['code'] ?? 422 };
         return Response::json($r, $status);
+    }
+
+    /** Deterministische UUID aus einem Schlüssel (für Idempotenz). */
+    private static function hashUuid(string $seed): string
+    {
+        $h = hash('sha256', $seed);
+        return sprintf('%s-%s-5%s-%x%s-%s', substr($h, 0, 8), substr($h, 8, 4), substr($h, 13, 3), (hexdec($h[16]) & 0x3) | 0x8, substr($h, 17, 3), substr($h, 20, 12));
+    }
+
+    /** GET /api/v1/openapi.json – maschinenlesbare Beschreibung der Agenten-API (enthält keine Mandantendaten). */
+    public function openapi(Ctx $c): Response
+    {
+        return Response::json(OpenApi::spec(rtrim((string)($c->app->cfg['url'] ?? ''), '/')));
     }
 
     // ----------------------------------------------------------- Fachaktionen

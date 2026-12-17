@@ -57,3 +57,29 @@ Online-Funktionen der App (benötigen Verbindung): Auswertungen, Kampagnenkennza
 
 - `tests/ApiSyncTest.php`: Token, Mandantenwahl, Erstabgleich nur sichtbar, Delta aus Web-Änderung, Tombstone bei Zuständigkeitswechsel, keine fremden Mandanten, Offline-Anlage idempotent, Konflikt + Auflösung, Rechte/Positivliste, Fachlogik, REST mit If-Match.
 - `apple/CRMiniKit/Tests`: Seitenweiser Erstabgleich, Delta/Tombstone, Wiederholung nach Netzfehler, Konflikt, 401.
+
+## Agenten-API (E-030)
+
+Für KI-Agenten und Automatisierungen: Leads, Unternehmen, Kontakte anlegen und ändern, Notizen und Aufgaben dazu erfassen und bearbeiten. Beschreibung zum Einlesen: `GET /api/v1/openapi.json`.
+
+**Schlüssel:** „Apps & Geräte“ → *Agenten-Schlüssel (API)* → Name, Gültigkeit, Rechte. Anfrage mit `Authorization: Bearer crm_…`. Der Schlüssel handelt mit den Rechten der Person, die ihn erstellt hat.
+
+| Zweck | Aufruf |
+| --- | --- |
+| Suchen / Dubletten prüfen | `GET /api/v1/contacts?email=ada@example.com`, `GET /api/v1/companies?q=Werft`, `GET /api/v1/leads?status=new` |
+| Anlegen | `POST /api/v1/companies` `{"name": "Werft Nord GmbH", "city": "Kiel"}` → 201, `record.id` (UUID) |
+| Kontakt zum Unternehmen | `POST /api/v1/contacts` `{"last_name": "Kapitän", "company_id": "<uuid>"}` |
+| Ändern | `PATCH /api/v1/leads/<uuid>` mit `If-Match: <version>` → 409 bei zwischenzeitlicher Änderung |
+| Notiz zu Lead/Unternehmen/Kontakt | `POST /api/v1/leads/<uuid>/notes` `{"subject": "Telefonat", "body": "…"}` |
+| Aufgabe | `POST /api/v1/contacts/<uuid>/tasks` `{"subject": "Rückruf", "due_at": "2026-12-24T09:00:00+01:00", "assignee_user_id": 3}` |
+| Aufgaben/Notizen lesen | `GET /api/v1/leads/<uuid>/tasks`, `GET /api/v1/tasks?open=1&due_before=2026-12-31` |
+| Notiz/Aufgabe bearbeiten | `PATCH /api/v1/notes/<uuid>`, `PATCH /api/v1/tasks/<uuid>` |
+| Aufgabe erledigen / öffnen | `POST /api/v1/tasks/<uuid>/complete`, `…/reopen` |
+| Personen für Zuweisung | `GET /api/v1/meta` → `members` |
+
+- Felder und Pflichtfelder wie in `App\Sync\Registry`; nicht schreibbare Felder (Zuständigkeit, Punkte, Nummern) werden ignoriert. Lead-Status nur über erlaubte Wechsel; Überführung in eine Chance bleibt im Web.
+- `Idempotency-Key: <8–128 Zeichen>` bei POST/PATCH: Wiederholung liefert das erste Ergebnis (`replayed: true`, 200) statt einer Dublette. Den Key nur für genau dieselbe Anfrage wiederverwenden – der Inhalt wird nicht verglichen.
+- Verweise auf gesperrte Ressourcen (`case_id`, `opportunity_id`, `campaign_id`, `project_id`) sind für Agenten weder schreibbar noch filterbar und fehlen in der Ausgabe; `meta` liefert nur Personen (ID, Name), Bereiche und Aufzählungen.
+- Ergebnis jeder Änderung: `{status: applied|conflict|rejected, record, error}`; HTTP 201/200, 409, 403, 422. Zu viele Anfragen: 429.
+- Gesperrt für Agenten-Schlüssel (403): Abgleich, Berichte, Chancen, Angebote, Aufträge, Projekte, Tickets, Kampagnen, Verträge, Produkte, Wissensdatenbank.
+- Tests: `tests/AgentApiTest.php`.

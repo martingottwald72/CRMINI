@@ -23,12 +23,13 @@ final class App
     }
 
     /**
-     * Optionen: auth (bool, Standard true), perm (string), operator (bool).
+     * Optionen: auth (bool, Standard true), perm (string), operator (bool),
+     * agent (bool, Standard false: API-Endpunkt auch für Agenten-Schlüssel freigegeben, E-030).
      * {tenant} im Muster aktiviert die Mandantenprüfung.
      */
     public function route(string $method, string $pattern, callable|array $handler, array $opts = []): void
     {
-        $this->routes[] = [$method, $pattern, $handler, $opts + ['auth' => true, 'perm' => null, 'operator' => false, 'api' => false]];
+        $this->routes[] = [$method, $pattern, $handler, $opts + ['auth' => true, 'perm' => null, 'operator' => false, 'api' => false, 'agent' => false]];
     }
 
     public function handle(Request $req, Session $session): Response
@@ -45,6 +46,10 @@ final class App
                 // API: zustandslos, Bearer-Token statt Sitzung, daher keine CSRF-Prüfung (kein Umgebungs-Credential)
                 if ($opts['auth']) {
                     \App\Api\ApiController::authenticate($ctx);
+                    // Agenten-Schlüssel nur an ausdrücklich freigegebenen Endpunkten (deny by default)
+                    if (($ctx->params['_token_kind'] ?? '') === 'agent' && !$opts['agent']) {
+                        throw new HttpException(403, 'Dieser Endpunkt ist für Agenten-Schlüssel nicht freigegeben.');
+                    }
                 }
                 if ($opts['perm'] !== null) {
                     $ctx->authz()->require($opts['perm']);

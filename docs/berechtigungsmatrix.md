@@ -55,3 +55,5 @@ Ergänzungen (crm-luecken): Zusammenführen über `contact.merge`/`company.merge
 | Lesen | alles lesen |
 
 API und App nutzen exakt dieselben Rechte; Berichte, Synchronisation (Tombstones bei Rechteverlust) und Workflows filtern über `Authorizer::scopeSql`.
+
+**Agenten-Schlüssel (E-030):** Rechte der erstellenden Person, zusätzlich eingeschränkt auf Unternehmen, Kontakte, Leads und Aktivitäten (Notizen, Aufgaben) sowie auf die beim Erstellen gewählten Rechte (nur lesen / lesen und schreiben / zusätzlich löschen). Erstellen und Widerrufen darf jede Person nur für sich selbst.

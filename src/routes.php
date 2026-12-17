@@ -183,6 +183,7 @@ return static function (App $app): void {
     $app->route('POST', "$t/notifications/read", [NotificationController::class, 'read']);
     $app->route('GET', "$t/devices", [DeviceController::class, 'index']);
     $app->route('POST', "$t/devices/{id}/revoke", [DeviceController::class, 'revoke']);
+    $app->route('POST', "$t/devices/agent-key", [DeviceController::class, 'agentKey']);
     $app->route('POST', "$t/contacts/{id}/consent", [ContactController::class, 'consent'], ['perm' => 'contact.update']);
     $app->route('POST', "$t/tags", [\App\Web\TagController::class, 'store']);
 
@@ -209,10 +210,12 @@ return static function (App $app): void {
 
     // ---------- JSON-API v1 (native App, Integrationen) ----------
     $api = ['api' => true];
+    $agent = $api + ['agent' => true];   // auch für Agenten-Schlüssel (E-030); Ressourcen weiter eingeschränkt im Controller
     $app->route('POST', '/api/v1/auth/token', [ApiController::class, 'token'], $api + ['auth' => false]);
-    $app->route('DELETE', '/api/v1/auth/token', [ApiController::class, 'revoke'], $api);
-    $app->route('GET', '/api/v1/me', [ApiController::class, 'me'], $api);
-    $app->route('GET', '/api/v1/meta', [ApiController::class, 'meta'], $api);
+    $app->route('DELETE', '/api/v1/auth/token', [ApiController::class, 'revoke'], $agent);
+    $app->route('GET', '/api/v1/openapi.json', [ApiController::class, 'openapi'], $api + ['auth' => false]);
+    $app->route('GET', '/api/v1/me', [ApiController::class, 'me'], $agent);
+    $app->route('GET', '/api/v1/meta', [ApiController::class, 'meta'], $agent);
     $app->route('GET', '/api/v1/sync', [ApiController::class, 'syncPull'], $api);
     $app->route('POST', '/api/v1/sync', [ApiController::class, 'syncPush'], $api);
     $app->route('GET', '/api/v1/reports/{name}', [ApiController::class, 'report'], $api);
@@ -222,9 +225,13 @@ return static function (App $app): void {
     $app->route('GET', '/api/v1/campaigns/{uuid}/stats', [ApiController::class, 'campaignStats'], $api);
     $app->route('POST', '/api/v1/leads/{uuid}/convert', [ApiController::class, 'leadConvert'], $api);
     $app->route('POST', '/api/v1/inbound/{tenant}/{secret}', [ApiController::class, 'inbound'], $api + ['auth' => false]);
-    $app->route('GET', '/api/v1/{resource}', [ApiController::class, 'list'], $api);
-    $app->route('POST', '/api/v1/{resource}', [ApiController::class, 'write'], $api);
-    $app->route('GET', '/api/v1/{resource}/{uuid}', [ApiController::class, 'get'], $api);
-    $app->route('PATCH', '/api/v1/{resource}/{uuid}', [ApiController::class, 'write'], $api);
-    $app->route('DELETE', '/api/v1/{resource}/{uuid}', [ApiController::class, 'write'], $api);
+    $app->route('POST', '/api/v1/tasks/{uuid}/complete', [ApiController::class, 'taskComplete'], $agent);
+    $app->route('POST', '/api/v1/tasks/{uuid}/reopen', [ApiController::class, 'taskReopen'], $agent);
+    $app->route('GET', '/api/v1/{parent}/{uuid}/{sub}', [ApiController::class, 'childList'], $agent);
+    $app->route('POST', '/api/v1/{parent}/{uuid}/{sub}', [ApiController::class, 'childCreate'], $agent);
+    $app->route('GET', '/api/v1/{resource}', [ApiController::class, 'list'], $agent);
+    $app->route('POST', '/api/v1/{resource}', [ApiController::class, 'write'], $agent);
+    $app->route('GET', '/api/v1/{resource}/{uuid}', [ApiController::class, 'get'], $agent);
+    $app->route('PATCH', '/api/v1/{resource}/{uuid}', [ApiController::class, 'write'], $agent);
+    $app->route('DELETE', '/api/v1/{resource}/{uuid}', [ApiController::class, 'write'], $agent);
 };
