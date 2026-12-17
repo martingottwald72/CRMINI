@@ -60,6 +60,13 @@ final class CaseController
             } else {
                 $d['assignee_user_id'] = $c->userId();
             }
+            // ohne ausdrücklich gewähltes Team: Team des Bereichs (Sichtbereich und Teamberichte des Service), nicht das der anlegenden Person
+            if (empty($c->req->post['team_id']) && !empty($d['area_id'])) {
+                $areaTeam = $c->db()->value('SELECT default_team_id FROM areas WHERE tenant_id = ? AND id = ?', [$c->tenantId(), (int)$d['area_id']]);
+                if ($areaTeam) {
+                    $own['team_id'] = (int)$areaTeam;
+                }
+            }
             $id = Cases::create($c->db(), $c->tenantId(), $c->userId(), $d + $own);
             Support::audit($c, 'case.created', 'case', $id);
             $c->flash('success', 'Ticket angelegt.');

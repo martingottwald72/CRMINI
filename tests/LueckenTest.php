@@ -1011,4 +1011,28 @@ return [
             $db->insert('leads', ['tenant_id' => $t, 'title' => "Q5 $i", 'status' => 'new', 'priority' => 'normal', 'owner_user_id' => $u, 'created_at' => $now, 'updated_at' => $now]);
         }
     },
+    'Fachabnahme 3: Ticket erhält das Team des Bereichs, Verlängerungschance mit stimmigen Werten und Aufgabe an der Chance' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $now = utc_now();
+        $st = $env->teamId($t, 'Service');
+        $area = $db->insert('areas', ['tenant_id' => $t, 'name' => 'Service-Telefon F3', 'kind' => 'service', 'default_team_id' => $st, 'position' => 1, 'created_at' => $now, 'updated_at' => $now]);
+        $br = $env->browser();
+        $br->login('berater@alpha.de');
+        T::eq(303, $br->post('/t/alpha/cases', ['subject' => 'Telefonat Segel', 'priority' => 'normal', 'channel' => 'phone', 'area_id' => (string)$area])->status, 'Ticket angelegt');
+        T::eq($st, (int)$db->value("SELECT team_id FROM cases WHERE tenant_id = ? AND subject = 'Telefonat Segel'", [$t]), 'Team des Bereichs');
+        // Verlängerung
+        $db->insert('workflow_rules', ['tenant_id' => $t, 'name' => 'Verlängerung', 'trigger_event' => 'contract.renewal_due', 'match_mode' => 'all', 'conditions' => '[]',
+            'actions' => json_encode([['type' => 'create_task', 'subject' => 'Verlängerung besprechen', 'due_days' => 1]]), 'is_active' => 1, 'priority' => 1, 'created_at' => $now, 'updated_at' => $now]);
+        $co = $env->company($t, 'Kunde V3', $admin);
+        $cid = $db->insert('contracts', ['tenant_id' => $t, 'number' => 'V-F3-1', 'title' => 'Wartung', 'company_id' => $co, 'status' => 'active', 'start_date' => gmdate('Y-m-d', time() - 330 * 86400),
+            'end_date' => gmdate('Y-m-d', time() + 20 * 86400), 'notice_period_days' => 90, 'renewal_term_months' => 12, 'value_cents' => 10000, 'billing_interval' => 'monthly',
+            'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        App\Ops\Tick::run($db, new App\Core\Mailer($env->cfg), $env->cfg);
+        $opp = $db->one('SELECT o.*, s.probability AS stage_prob FROM opportunities o JOIN pipeline_stages s ON s.id = o.stage_id WHERE o.id = (SELECT renewal_opportunity_id FROM contracts WHERE id = ?)', [$cid]);
+        T::ok($opp !== null, 'Verlängerungschance angelegt');
+        T::eq((int)$opp['stage_prob'], (int)$opp['probability'], 'Wahrscheinlichkeit wie die Phase');
+        T::ok($opp['expected_close_date'] >= gmdate('Y-m-d'), 'Abschlussdatum nicht in der Vergangenheit');
+        T::eq((int)$opp['id'], (int)$db->value("SELECT opportunity_id FROM activities WHERE tenant_id = ? AND subject = 'Verlängerung besprechen'", [$t]), 'Aufgabe an der Chance');
+    },
 ];

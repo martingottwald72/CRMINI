@@ -180,9 +180,12 @@ final class Contracts
         }
         $months = (int)$c['renewal_term_months'];
         $now = utc_now();
+        // Abschluss bis zur Kündigungsfrist; ist sie schon verstrichen, bis zum Laufzeitende. Wahrscheinlichkeit wie die Phase.
+        $close = max(self::noticeDeadline($c), gmdate('Y-m-d'));
+        $close = min($close, (string)$c['end_date']);
         $id = $db->insert('opportunities', ['tenant_id' => $tid, 'title' => mb_substr('Verlängerung ' . $c['number'] . ': ' . $c['title'], 0, 190),
             'company_id' => $c['company_id'], 'contact_id' => $c['contact_id'], 'pipeline_id' => $stage['pipeline_id'], 'stage_id' => $stage['id'],
-            'probability' => 75, 'amount_cents' => self::mrr($c) * $months, 'currency' => $c['currency'], 'expected_close_date' => self::noticeDeadline($c),
+            'probability' => (int)$stage['probability'], 'amount_cents' => self::mrr($c) * $months, 'currency' => $c['currency'], 'expected_close_date' => $close,
             'owner_user_id' => $c['owner_user_id'], 'team_id' => $c['team_id'], 'created_at' => $now, 'updated_at' => $now]);
         Events::emit($db, $tid, null, 'opportunity.created', 'opportunity', $id);
         return $id;
