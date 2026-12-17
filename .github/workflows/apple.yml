@@ -5,6 +5,8 @@ on:
     paths: ['apple/**', '.github/workflows/apple.yml']
   pull_request:
     paths: ['apple/**', '.github/workflows/apple.yml']
+  # „Run workflow“-Knopf unter Actions: baut die Mac-App auch ohne Codeänderung neu zum Herunterladen
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -57,6 +59,46 @@ jobs:
           kill -0 $PID || { echo "::error::Release-App startet nicht in der Sandbox"; exit 1; }
           test -d "$HOME/Library/Containers/de.crmini.app" && echo "::notice::Release-App läuft in der App Sandbox (Container angelegt), Manifest im Paket" || { echo "::error::kein Sandbox-Container"; exit 1; }
           kill $PID || true
+      - name: Mac-App zum Herunterladen packen (ad hoc signiert, nicht notarisiert)
+        working-directory: apple
+        run: |
+          set -e
+          APP=$(find build/dd -path "*Release/CRMini.app" -maxdepth 5 | head -1)
+          BIN="$APP/Contents/MacOS/CRMini"
+          ARCHS=$(lipo -archs "$BIN"); echo "Architekturen: $ARCHS"
+          # Universal-Build: muss auf Apple-Silicon- und Intel-Macs laufen
+          echo "$ARCHS" | grep -qw arm64 && echo "$ARCHS" | grep -qw x86_64 || { echo "::error::Mac-App ist kein Universal-Build ($ARCHS)"; exit 1; }
+          codesign --verify --deep --strict "$APP"
+          VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")
+          SHA=$(git rev-parse --short HEAD)
+          mkdir -p build/download
+          # ditto erhält Signatur, Rechte und erweiterte Attribute (zip würde die Signatur beschädigen)
+          ditto -c -k --sequesterRsrc --keepParent "$APP" build/download/CRMini-mac.zip
+          cat > build/download/LIESMICH.txt <<EOF
+          CRMini für Mac – Version $VER ($BUILD), Stand $SHA
+          Läuft auf macOS 14 oder neuer, Apple Silicon und Intel.
+
+          Installation
+          1. CRMini-mac.zip doppelklicken und CRMini in den Ordner „Programme“ ziehen.
+          2. CRMini öffnen. macOS meldet beim ersten Start, dass die App nicht geprüft werden kann
+             (sie ist noch nicht von Apple notarisiert). Auf „Fertig“ klicken.
+          3. Systemeinstellungen › Datenschutz & Sicherheit öffnen, nach unten scrollen und bei
+             „CRMini wurde blockiert“ auf „Dennoch öffnen“ klicken, dann bestätigen.
+             Danach startet die App normal.
+          4. In der App Serveradresse (z. B. crm.hafenkante-digital.de), E-Mail und Passwort eingeben.
+
+          Diese Version ist für eigene Tests gedacht. Für die Weitergabe an Kunden folgt eine
+          signierte und notarisierte Version (Apple-Entwicklerkonto nötig).
+          EOF
+          shasum -a 256 build/download/CRMini-mac.zip | tee build/download/SHA256.txt
+          echo "::notice::Mac-App $VER ($BUILD) zum Herunterladen bereit: Artefakt „CRMini-Mac-App“ unten auf der Lauf-Seite"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CRMini-Mac-App
+          path: apple/build/download/
+          retention-days: 30
+          if-no-files-found: error
       - name: Archiv-Build macOS und iOS-Gerät (wie für App Store Connect, ohne Team-Signierung)
         working-directory: apple
         run: |
