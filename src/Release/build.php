@@ -20,7 +20,7 @@ function crmini_release_build(string $version, callable $out, callable $fail): i
     }
     $out('    ' . $summary);
 
-    $include = ['public', 'src', 'templates', 'migrations', 'config/app.php', 'bin/console', '.htaccess', 'storage/.htaccess', 'DESIGN.md'];
+    $include = ['public', 'src', 'templates', 'migrations', 'config/app.php', 'bin/console', '.htaccess', 'storage/.htaccess', 'DESIGN.md', 'help'];
     $files = [];
     foreach ($include as $entry) {
         $path = "$root/$entry";

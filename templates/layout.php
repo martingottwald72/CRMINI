@@ -95,5 +95,6 @@ $nav = static function (string $href, string $label, bool $exact = false) use ($
     <?= $content ?>
   </main>
 </div>
+<?= $view->partial('help/button', ['helpTemplate' => $helpTemplate ?? '']) ?>
 </body>
 </html>
