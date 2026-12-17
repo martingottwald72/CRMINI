@@ -177,7 +177,8 @@ jobs:
               xcrun simctl bootstatus "$ID" -b > /dev/null 2>&1 || true
               sleep 15
             fi
-            [ "$NAME" = "macOS" ] && SIGN=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=)
+            # macOS: Symbol nicht „ausgedünnt“ übersetzen (actool scheitert sonst auf macOS-15-Runnern an der Icon-Composer-Datei)
+            [ "$NAME" = "macOS" ] && SIGN=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= ENABLE_ONLY_ACTIVE_RESOURCES=NO)
             xcodebuild test -project CRMini.xcodeproj -scheme CRMini -destination "$DEST" -derivedDataPath "build/dd-ui-${NAME// /-}" \
               -resultBundlePath "build/a11y-${NAME// /-}.xcresult" "${SIGN[@]}" > "a11y-${NAME// /-}.log" 2>&1
             code=$?

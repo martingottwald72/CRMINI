@@ -45,6 +45,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .headerProminence(.increased)
         #if os(iOS)
         .navigationTitle("Einstellungen")
         #endif

@@ -215,19 +215,30 @@ final class AccessibilityAuditTests: XCTestCase {
     }
 
     private func tapScrolling(_ app: XCUIApplication, _ e: XCUIElement) -> Bool {
+        // erst nach oben, dann nach unten scrollen, bis der Eintrag antippbar ist
         var tries = 0
-        while !e.isHittable && tries < 6 {
+        while e.exists && !e.isHittable && tries < 8 {
             let list = sidebarList(app)
             #if os(macOS)
-            list.scroll(byDeltaX: 0, deltaY: -200)
+            list.scroll(byDeltaX: 0, deltaY: tries < 3 ? 200 : -200)
             #else
-            list.swipeUp()
+            if tries < 3 { list.swipeDown() } else { list.swipeUp() }
             #endif
             tries += 1
         }
-        guard e.isHittable else { return false }
-        e.tap()
-        return true
+        guard e.exists else { return false }
+        if e.isHittable {
+            e.tap()
+            return true
+        }
+        // sichtbar, aber vom Barrierefreiheitsbaum nicht als antippbar gemeldet (z. B. kurz nach dem Einblenden der Seitenleiste)
+        let frame = e.frame
+        print("A11Y-INFO: \(e.identifier) nicht antippbar · Rahmen \(frame) · Fenster \(app.windows.firstMatch.frame)")
+        if app.windows.firstMatch.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) {
+            e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            return true
+        }
+        return false
     }
 
     private func back(_ app: XCUIApplication) {

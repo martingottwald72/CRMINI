@@ -22,6 +22,10 @@ struct PipelineBoardView: View {
             .padding()
         }
         .crispScrollEdges()
+        .clipped()   // Spalten außerhalb der Inhaltsspalte nicht unter der Detailspalte zeichnen (iPad)
+        #if os(iOS)
+        .navigationSplitViewColumnWidth(min: 320, ideal: 560, max: 900)
+        #endif
         .overlay {
             if stages.isEmpty {
                 ContentUnavailableView("Noch keine Pipeline", systemImage: "rectangle.split.3x1", description: Text("Bitte einmal mit dem Server synchronisieren."))
