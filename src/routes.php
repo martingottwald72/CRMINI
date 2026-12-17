@@ -44,6 +44,8 @@ return static function (App $app): void {
     $app->route('GET', '/_ops/tick', [\App\Web\OpsController::class, 'tick'], $pub);
     $app->route('GET', '/_ops/migrate', [\App\Web\OpsController::class, 'migrateForm'], $pub);
     $app->route('POST', '/_ops/migrate', [\App\Web\OpsController::class, 'migrate'], $pub);
+    $app->route('GET', '/_ops/operator', [\App\Web\OpsController::class, 'operatorForm'], $pub);
+    $app->route('POST', '/_ops/operator', [\App\Web\OpsController::class, 'operator'], $pub);
     $app->route('GET', '/health', static fn($c) => Response::json(['status' => 'ok', 'version' => $c->app->cfg['version']]), $pub);
     $app->route('GET', '/login', [AuthController::class, 'form'], $pub);
     $app->route('POST', '/login', [AuthController::class, 'login'], $pub);
