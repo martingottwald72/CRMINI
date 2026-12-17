@@ -45,6 +45,7 @@ struct InfoRow<Value: View>: View {
             value.fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isStaticText)   // eindeutige Rolle (macOS meldet sonst „Unknown role“)
     }
 }
 

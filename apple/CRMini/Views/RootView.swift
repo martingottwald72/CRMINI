@@ -103,6 +103,7 @@ struct MainView: View {
                 }
             }
             .headerProminence(.increased)   // Gruppentitel der Seitenleiste in Primärfarbe (Kontrast)
+            .accessibilityLabel("Bereiche")
             .navigationTitle(app.tenant?.name ?? "CRMini")
             #if os(macOS)
             .navigationSplitViewColumnWidth(min: 200, ideal: 230)
