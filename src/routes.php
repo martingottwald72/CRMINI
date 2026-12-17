@@ -36,6 +36,11 @@ use App\Web\WorkflowController;
 
 return static function (App $app): void {
     $pub = ['auth' => false];
+    // Anleitung (E-028): öffentlich lesbar, keine Mandantendaten
+    $app->route('GET', '/anleitung', [\App\Web\HelpController::class, 'index'], $pub);
+    $app->route('GET', '/anleitung/kontext', [\App\Web\HelpController::class, 'context'], $pub);
+    $app->route('GET', '/anleitung/suche', [\App\Web\HelpController::class, 'searchJson'], $pub);
+    $app->route('GET', '/anleitung/{id}', [\App\Web\HelpController::class, 'show'], $pub);
     $app->route('GET', '/_ops/tick', [\App\Web\OpsController::class, 'tick'], $pub);
     $app->route('GET', '/_ops/migrate', [\App\Web\OpsController::class, 'migrateForm'], $pub);
     $app->route('POST', '/_ops/migrate', [\App\Web\OpsController::class, 'migrate'], $pub);

@@ -16,7 +16,8 @@ final class View
         if ($layout === null) {
             return $content;
         }
-        return $this->partial($layout, $vars + ['content' => $content]);
+        // Seitenvorlage für die kontextbezogene Hilfe (E-028)
+        return $this->partial($layout, $vars + ['content' => $content, 'helpTemplate' => $template]);
     }
 
     public function partial(string $template, array $vars = []): string

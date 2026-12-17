@@ -15,5 +15,6 @@
     <?= $content ?>
   </div>
 </main>
+<?php if (str_starts_with((string)($helpTemplate ?? ''), 'auth/')): /* Hilfe nur auf Anmelde-Seiten, nicht auf Kundenseiten */ ?><?= $view->partial('help/button', ['helpTemplate' => $helpTemplate]) ?><?php endif ?>
 </body>
 </html>
