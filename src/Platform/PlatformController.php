@@ -4,12 +4,14 @@ declare(strict_types=1);
 namespace App\Platform;
 
 use App\Core\Audit;
+use App\Core\Auth;
 use App\Core\Ctx;
 use App\Core\HttpException;
 use App\Core\Response;
 use App\Support\Logo;
 use App\Tenancy\Invitations;
 use App\Tenancy\Provisioner;
+use App\Tenancy\TenantDeleter;
 
 /**
  * Betreiberbereich: Mandanten anlegen, Status ändern. Zeigt nur technische Metadaten –
@@ -76,6 +78,79 @@ final class PlatformController
         (new Audit($c->db()))->platform($c->userId(), 'tenant.status', $c->id(), ['status' => $status]);
         $c->flash('success', 'Status geändert: ' . self::STATUS[$status] . '.');
         return $c->redirect('/platform');
+    }
+
+    /**
+     * Bestätigungsseite für das endgültige Löschen (E-034). Zeigt nur Metadaten (Zeilen je Tabelle, Dateien),
+     * keine Inhalte. Nur Testmandanten sowie gesperrte oder gekündigte Mandanten.
+     */
+    public function deleteForm(Ctx $c, ?string $error = null, int $status = 200): Response
+    {
+        $tenant = $c->db()->one('SELECT id, slug, name, status, is_demo, created_at FROM tenants WHERE id = ?', [$c->id()]);
+        if (!$tenant) {
+            throw new HttpException(404, 'Mandant nicht gefunden.');
+        }
+        $del = new TenantDeleter($c->db(), (string)$c->app->cfg['storage']);
+        return $c->render('platform/delete', ['title' => 'Mandant endgültig löschen', 'tenant' => $tenant, 'error' => $error,
+            'blocker' => TenantDeleter::blocker($tenant), 'keySet' => strlen($this->opsKey($c)) >= 32,
+            'counts' => $del->counts((int)$tenant['id']), 'files' => $del->fileCount((int)$tenant['id']),
+            'days' => $this->backupDays($c)], $status);
+    }
+
+    /** Doppelte Bestätigung: Kürzel eintippen + Betriebsschlüssel, dazu die Bestätigung der Unumkehrbarkeit. */
+    public function destroy(Ctx $c): Response
+    {
+        $db = $c->db();
+        $tenant = $db->one('SELECT id, slug, name, status, is_demo FROM tenants WHERE id = ?', [$c->id()]);
+        if (!$tenant) {
+            throw new HttpException(404, 'Mandant nicht gefunden.');
+        }
+        if ($why = TenantDeleter::blocker($tenant)) {
+            return $this->deleteForm($c, $why, 422);
+        }
+        $key = $this->opsKey($c);
+        if (strlen($key) < 32) {
+            return $this->deleteForm($c, 'Ohne Betriebsschlüssel in config/app.local.php ist Löschen abgeschaltet.', 422);
+        }
+        if (!(new Auth($db))->hit('tenant-delete:' . $c->userId(), 5, 600)) {
+            throw new HttpException(429, 'Zu viele Versuche. Bitte in zehn Minuten erneut versuchen.');
+        }
+        $audit = new Audit($db);
+        $given = (string)($c->req->post['key'] ?? '');
+        if (!hash_equals(hash('sha256', $key), hash('sha256', $given))) {
+            $audit->platform($c->userId(), 'tenant.delete_denied', (int)$tenant['id'], ['reason' => 'key']);
+            return $this->deleteForm($c, 'Betriebsschlüssel ungültig. Es wurde nichts gelöscht.', 403);
+        }
+        if (!hash_equals((string)$tenant['slug'], trim((string)($c->req->post['confirm_slug'] ?? '')))) {
+            $audit->platform($c->userId(), 'tenant.delete_denied', (int)$tenant['id'], ['reason' => 'slug']);
+            return $this->deleteForm($c, 'Das eingetippte Kürzel stimmt nicht. Es wurde nichts gelöscht.', 422);
+        }
+        if (($c->req->post['confirm_final'] ?? '') !== '1') {
+            return $this->deleteForm($c, 'Bitte bestätigen, dass das Löschen nicht rückgängig zu machen ist.', 422);
+        }
+        try {
+            $r = (new TenantDeleter($db, (string)$c->app->cfg['storage']))->delete((int)$tenant['id']);
+        } catch (\DomainException $e) {
+            return $this->deleteForm($c, $e->getMessage(), 422);
+        }
+        $audit->platform($c->userId(), 'tenant.deleted', (int)$tenant['id'], ['slug' => $tenant['slug'], 'name' => $tenant['name'],
+            'status' => $tenant['status'], 'is_demo' => (int)$tenant['is_demo'], 'rows' => $r['total'], 'tables' => $r['rows'],
+            'files' => $r['files'], 'files_moved' => $r['files_moved'], 'backup' => $r['backup'], 'backup_sha256' => $r['sha256'],
+            'backup_days' => $this->backupDays($c)]);
+        $c->flash('success', "Mandant „{$tenant['name']}“ endgültig gelöscht ({$r['total']} Datensätze, {$r['files']} Dateien). "
+            . "Sicherung: storage/backups/tenants/{$r['backup']} (SHA-256 " . substr($r['sha256'], 0, 16) . "…), wird nach "
+            . $this->backupDays($c) . ' Tagen automatisch entfernt.' . ($r['files_moved'] ? '' : ' Achtung: Dateien konnten nicht verschoben werden, bitte per FTP prüfen.'));
+        return $c->redirect('/platform');
+    }
+
+    private function opsKey(Ctx $c): string
+    {
+        return (string)($c->app->cfg['ops']['key'] ?? '');
+    }
+
+    private function backupDays(Ctx $c): int
+    {
+        return max(1, (int)($c->app->cfg['ops']['tenant_backup_days'] ?? TenantDeleter::BACKUP_DAYS));
     }
 
     /** Standardlogo der Plattform für Seiten ohne Mandant und für Mandanten ohne eigenes Logo (E-033). */

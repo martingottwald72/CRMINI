@@ -14,7 +14,7 @@ Keine Rechtsberatung. Vor Einsatz mit echten Kundendaten mit einer fachkundigen 
 | Berichtigung | Bearbeiten im CRM, Audit-Eintrag |
 | Auskunft (Art. 15) | Kontakt/Lead → „Datenschutz“ → Auskunft als JSON: alle Kontakte und Leads mit derselben E-Mail, Einwilligungen, Kampagnen, Mails, Aktivitäten, Tickets mit Nachrichten, Chancen, Verträge, Bewertungen, Formulareingaben, Dateien, eigene Felder (Recht `privacy.admin`, E-021) |
 | Löschung (Art. 17) | Anonymisierung der Person samt Dubletten gleicher Adresse: Namen, Kontaktdaten, Notizen, Formulareingaben, Mailinhalte, Dateien, eigene Felder, Ticketinhalte und -nachrichten, verknüpfte Leads; Namen, Telefon und Ort in Verlauf, Benachrichtigungen und Protokoll der Person geschwärzt, E-Mail-Adressen mandantenweit, Sync-Antwortspeicher gelöscht (E-024); Geschäftsunterlagen bleiben ohne Personenbezug; Widerspruch bleibt als Prüfsumme; Audit-Eintrag |
-| Mandantenkündigung | Sperre → Export bereitstellen → Löschfrist → Löschung; Backups laufen nach Rotationsfrist aus |
+| Mandantenkündigung | Sperre → Export bereitstellen → Löschfrist → Löschung durch den Betreiber unter *Plattformbetrieb* (Kürzel + Betriebsschlüssel, E-034); dabei automatische Sicherung unter `storage/backups/tenants/`, die `tick` nach 30 Tagen entfernt; Protokoll in `platform_audit` |
 | Protokolle | minimal: Aktion, Ressource, ID, Zeit, Akteur – keine Inhalte |
 
 ## ⚠ Von Martin vor Echtbetrieb zu entscheiden

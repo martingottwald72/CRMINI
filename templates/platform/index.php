@@ -10,7 +10,8 @@
       <td><form method="post" action="/platform/tenants/<?= (int)$r['id'] ?>/status" class="filters"><?= $c->csrf() ?>
         <label class="visually-hidden" for="st-<?= (int)$r['id'] ?>">Status für <?= e($r['name']) ?></label>
         <select id="st-<?= (int)$r['id'] ?>" name="status"><?php foreach (PlatformController::STATUS as $k => $l): ?><option value="<?= e($k) ?>"<?= $r['status'] === $k ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach ?></select>
-        <button class="btn btn-sm" type="submit">Ändern</button></form></td>
+        <button class="btn btn-sm" type="submit">Ändern</button></form>
+        <?php if (\App\Tenancy\TenantDeleter::blocker($r) === null): ?><a class="btn-link small btn-danger" href="/platform/tenants/<?= (int)$r['id'] ?>/delete">Endgültig löschen …<span class="visually-hidden"> (<?= e($r['name']) ?>)</span></a><?php endif ?></td>
     </tr>
   <?php endforeach ?></tbody>
 </table></div>
