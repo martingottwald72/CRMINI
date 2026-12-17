@@ -2,7 +2,7 @@
 
 ## Ebenen
 
-1. **Plattformbetrieb** (`users.is_operator`): Mandanten anlegen, Status/Tarif ändern, erste Einladung auslösen, technische Metadaten. **Kein** Zugriff auf CRM-Daten. Supportzugriff später als eigener, befristeter, protokollierter Vorgang mit Kundenfreigabe.
+1. **Plattformbetrieb** (`users.is_operator`): Mandanten anlegen, Status/Tarif ändern, erste Einladung auslösen, technische Metadaten. **Kein** Zugriff auf CRM-Daten. Supportzugriff später als eigener, befristeter, protokollierter Vorgang mit Kundenfreigabe. Vergabe per `operator:create` (Kommandozeile) oder ohne SSH über `/_ops/operator` mit Betriebsschlüssel (E-031, nur bestehende aktive Konten, protokolliert).
 2. **Mandantenrollen**: konfigurierbare Vorlagen aus Einzelrechten, je Mitgliedschaft mehrere.
 
 ## Einzelrechte

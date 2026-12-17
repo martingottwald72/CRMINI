@@ -34,6 +34,7 @@ Einladungslinks stehen in `storage/mail/*.eml` (Base64-Text). Optional:
 
 ```bash
 php bin/console operator:create betrieb@example.de    # Betreiberkonto (Passwort verdeckt oder über CRMINI_PASSWORD)
+# ohne SSH (Shared Hosting): /_ops/operator im Browser, mit Betriebsschlüssel – nur für bestehende Konten (E-031)
 php bin/console dev:member kollege@example.de tom-kyle-demo consultant
 php bin/console test                                   # automatisierte Prüfungen (SQLite)
 CRMINI_TEST_MYSQL="127.0.0.1;3306;user;pass" php bin/console test   # dieselben Prüfungen gegen MariaDB
