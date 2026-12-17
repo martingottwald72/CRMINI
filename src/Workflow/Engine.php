@@ -167,6 +167,9 @@ final class Engine
     /** Platzhalter {{feld}} aus dem Datensatz (nur skalare Werte, gekürzt). */
     public static function render(string $text, array $record): string
     {
+        // {{name}}: Personenname, sonst Titel/Betreff/Name des Datensatzes
+        $person = trim(($record['first_name'] ?? '') . ' ' . ($record['last_name'] ?? ''));
+        $record['name'] = $person !== '' ? $person : ($record['contact_name'] ?? $record['name'] ?? $record['title'] ?? $record['subject'] ?? '');
         return preg_replace_callback('/\{\{\s*([a-z_]+)\s*\}\}/', static function ($m) use ($record) {
             $v = $record[$m[1]] ?? '';
             return is_scalar($v) ? mb_substr((string)$v, 0, 120) : '';
@@ -208,7 +211,7 @@ final class Engine
                         default => [],
                     };
                     if ($resource === 'campaign_member') {
-                        Campaigns::setStatus($this->db, $tid, (int)$record['id'], (string)$a['value'], true);
+                        Campaigns::changeStatus($this->db, $tid, (int)$record['id'], (string)$a['value']);
                         return 'Status gesetzt';
                     }
                     if (!in_array($a['value'], $allowedTo, true)) {
@@ -280,7 +283,11 @@ final class Engine
                 if (!$refs['contact_id'] || !in_array($a['stage'] ?? '', $allowed, true)) {
                     return 'kein Kontakt oder ungültige Stufe';
                 }
+                $from = (string)$this->db->value('SELECT lifecycle_stage FROM contacts WHERE tenant_id = ? AND id = ?', [$tid, $refs['contact_id']]);
                 $this->db->run('UPDATE contacts SET lifecycle_stage = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?', [$a['stage'], $now, $tid, $refs['contact_id']]);
+                if ($from !== $a['stage']) {
+                    Events::emit($this->db, $tid, null, 'contact.lifecycle_changed', 'contact', (int)$refs['contact_id'], ['field' => 'lifecycle_stage', 'from' => $from, 'to' => $a['stage']]);
+                }
                 return 'Lebenszyklus gesetzt';
         }
         return 'unbekannt';

@@ -8,6 +8,9 @@ use App\Core\Response;
 
 final class ContactController
 {
+    /** Rolle im Kaufprozess (Buying Center). */
+    public const ROLES = ['decider' => 'Entscheider', 'influencer' => 'Beeinflusser', 'user' => 'Anwender', 'buyer' => 'Einkauf', 'gatekeeper' => 'Assistenz/Gatekeeper', 'champion' => 'Fürsprecher'];
+
     public function index(Ctx $c): Response
     {
         [$w, $p] = $c->authz()->scopeSql('contact', 'read', 'x');
@@ -34,6 +37,24 @@ final class ContactController
     {
         return Support::form($c, function () use ($c) {
             $data = $this->input($c) + Support::ownership($c, 'contact');
+            if (($c->req->post['allow_duplicate'] ?? '') !== '1') {
+                // Dublettenwarnung nur aus dem eigenen Sichtbereich (verrät keine fremden Datensätze)
+                [$w, $p] = $c->authz()->scopeSql('contact', 'read', 'x');
+                $dup = $data['email'] ? $c->db()->one("SELECT x.id, x.first_name, x.last_name FROM contacts x WHERE $w AND LOWER(x.email) = ? LIMIT 1", [...$p, mb_strtolower($data['email'])]) : null;
+                if (!$dup && trim($data['first_name']) !== '') {
+                    // gleicher Vor- und Nachname mit anderer Adresse: ebenfalls nachfragen
+                    $dup = $c->db()->one("SELECT x.id, x.first_name, x.last_name FROM contacts x WHERE $w AND LOWER(x.first_name) = ? AND LOWER(x.last_name) = ? AND x.first_name <> '' LIMIT 1",
+                        [...$p, mb_strtolower(trim($data['first_name'])), mb_strtolower(trim($data['last_name']))]);
+                    if ($dup) {
+                        throw new \App\Core\HttpException(422, 'Es gibt bereits einen Kontakt mit diesem Namen (mit anderer E-Mail-Adresse): ' . trim($dup['first_name'] . ' ' . $dup['last_name'])
+                            . ' (Nr. ' . $dup['id'] . '). Ist es dieselbe Person? Dann bitte dort ergänzen – oder „Trotzdem neu anlegen“ ankreuzen.');
+                    }
+                }
+                if ($dup) {
+                    throw new \App\Core\HttpException(422, 'Mit dieser E-Mail-Adresse gibt es bereits einen Kontakt: ' . trim($dup['first_name'] . ' ' . $dup['last_name'])
+                        . ' (Nr. ' . $dup['id'] . '). Bitte dort ergänzen – oder „Trotzdem neu anlegen“ ankreuzen.');
+                }
+            }
             $now = utc_now();
             $id = $c->db()->insert('contacts', $data + ['tenant_id' => $c->tenantId(), 'created_at' => $now, 'updated_at' => $now]);
             Support::audit($c, 'contact.created', 'contact', $id);
@@ -74,6 +95,11 @@ final class ContactController
                 return $this->edit($c, null, 'Der Datensatz wurde zwischenzeitlich geändert. Bitte prüfen und erneut speichern.');
             }
             Support::audit($c, 'contact.updated', 'contact', (int)$row['id']);
+            if (($data['lifecycle_stage'] ?? $row['lifecycle_stage']) !== $row['lifecycle_stage']) {   // auch von Hand gesetzt → Workflows
+                \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'contact.lifecycle_changed', 'contact', (int)$row['id'],
+                    ['field' => 'lifecycle_stage', 'from' => (string)$row['lifecycle_stage'], 'to' => (string)$data['lifecycle_stage']]);
+            }
+            \App\Marketing\Scoring::recomputeContact($c->db(), $c->tenantId(), (int)$row['id']);   // Punkte und MQL-Stufe aktuell halten
             $c->flash('success', 'Änderungen gespeichert.');
             return $c->redirect($c->t('/contacts/' . $row['id']));
         }, fn($err) => $this->edit($c, $c->req->post, $err));
@@ -95,6 +121,7 @@ final class ContactController
             'first_name' => mb_substr($c->req->input('first_name'), 0, 120), 'last_name' => mb_substr($last, 0, 120),
             'email' => Support::optionalEmail($c->req->input('email')), 'phone' => Support::str($c, 'phone', 60),
             'position' => Support::str($c, 'position', 120),
+            'contact_role' => in_array($c->req->input('contact_role'), array_keys(self::ROLES), true) ? $c->req->input('contact_role') : null,
             'company_id' => Support::ref($c, 'company', $c->req->input('company_id')),
             'city' => Support::str($c, 'city', 120), 'source' => Support::str($c, 'source', 80),
             'lifecycle_stage' => in_array($c->req->input('lifecycle_stage'), \App\Sync\Registry::ENUMS['contact.lifecycle_stage'], true) ? $c->req->input('lifecycle_stage') : 'lead',

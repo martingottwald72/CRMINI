@@ -15,7 +15,7 @@ final class ActivityController
     {
         [$w, $p] = $c->authz()->scopeSql('activity', 'read', 'a');
         $view = $c->req->q('view', 'mine');
-        $w .= " AND a.type = 'task'";
+        $w .= ' AND ' . self::PLANNED;
         if ($view === 'done') {
             $w .= ' AND a.done_at IS NOT NULL AND a.assignee_user_id = ?';
             $p[] = $c->userId();
@@ -29,8 +29,11 @@ final class ActivityController
             $p[] = $c->userId();
         }
         $rows = $c->db()->all(self::listSql($w) . ' ORDER BY CASE WHEN a.due_at IS NULL THEN 1 ELSE 0 END, a.due_at LIMIT 300', $p);
-        return $c->render('crm/activities/index', ['title' => 'Aufgaben', 'rows' => $rows, 'view' => $view]);
+        return $c->render('crm/activities/index', ['title' => 'Aufgaben', 'rows' => $rows, 'tab' => $view]);
     }
+
+    /** Aufgaben sowie geplante Anrufe und Termine (mit Fälligkeit). */
+    public const PLANNED = "(a.type = 'task' OR (a.type IN ('call','meeting') AND a.due_at IS NOT NULL))";
 
     public static function listSql(string $where): string
     {
@@ -64,9 +67,15 @@ final class ActivityController
         if ($c->authz()->scope('activity', 'assign') > 0 && $c->req->input('assignee_user_id') !== '') {
             $assignee = Support::member($c, $c->req->input('assignee_user_id'));
         }
-        $isTask = $type === 'task' || $c->req->input('plan') === '1';
         $due = local_to_utc($c->req->input('due_at'), $c->tz());
         $now = utc_now();
+        // Aufgaben sind immer geplant; Anrufe und Termine in der Zukunft (oder ausdrücklich vorgemerkt) ebenfalls
+        $isTask = $type === 'task' || $c->req->input('plan') === '1'
+            || (in_array($type, ['call', 'meeting'], true) && $due !== null && $due > $now);
+        if ($isTask && $type !== 'task' && $due === null) {
+            $c->flash('error', 'Für einen geplanten Anruf oder Termin bitte Datum und Uhrzeit angeben.');
+            return $c->redirect($this->back($c));
+        }
         $id = $c->db()->insert('activities', $refs + [
             'tenant_id' => $c->tenantId(), 'type' => $type, 'subject' => mb_substr($subject, 0, 190),
             'body' => Support::str($c, 'body', 10000), 'due_at' => $isTask ? $due : null,
@@ -75,7 +84,7 @@ final class ActivityController
             'created_at' => $now, 'updated_at' => $now,
         ]);
         Support::audit($c, 'activity.created', 'activity', $id);
-        $c->flash('success', $isTask ? 'Aufgabe geplant.' : 'Aktivität dokumentiert.');
+        $c->flash('success', $isTask ? ($type === 'task' ? 'Aufgabe geplant.' : self::TYPES[$type] . ' geplant – erscheint in Aufgaben und auf der Startseite.') : 'Aktivität dokumentiert.');
         return $c->redirect($this->back($c));
     }
 
@@ -92,6 +101,50 @@ final class ActivityController
     }
 
     /** Rücksprung nur auf Pfade im eigenen Mandanten (kein Open Redirect). */
+    /**
+     * Einzelne E-Mail aus dem CRM an einen Kontakt oder Lead (persönliche Geschäftskorrespondenz, keine Werbung):
+     * Versand über die Warteschlange, Eintrag im Verlauf. Sperrvermerk, Widerruf, abgelehnte Einwilligung und Sperrliste
+     * verhindern den Versand; höchstens 50 Einzelmails je Person und Stunde.
+     */
+    public function mail(Ctx $c): Response
+    {
+        $kind = $c->params['kind'] === 'lead' ? 'lead' : 'contact';
+        $row = $c->authz()->find($kind, $c->id());
+        $back = $c->t('/' . $kind . 's/' . $row['id']);
+        $subject = trim($c->req->input('subject'));
+        $body = trim($c->req->input('body'));
+        if ($subject === '' || $body === '' || mb_strlen($subject) > 190 || mb_strlen($body) > 20000) {
+            $c->flash('error', 'Bitte Betreff und Text angeben.');
+            return $c->redirect($back);
+        }
+        // Kein Versand bei Sperrvermerk, Widerruf, abgelehnter Einwilligung oder Adresse auf der Sperrliste (Abmeldung, Löschung)
+        $blocked = !$row['email'] || !empty($row['do_not_contact']) || !empty($row['anonymized_at'])
+            || in_array($row['email_consent'] ?? '', ['revoked', 'blocked'], true)
+            || $c->db()->value('SELECT 1 FROM suppressions WHERE tenant_id = ? AND email_hash = ?', [$c->tenantId(), hash('sha256', mb_strtolower(trim((string)$row['email'])))]);
+        if ($blocked) {
+            $c->flash('error', 'An diese Person kann keine E-Mail gesendet werden (keine Adresse, Sperrvermerk, Widerruf oder Abmeldung).');
+            return $c->redirect($back);
+        }
+        // Begrenzung gegen Massenversand über Einzelmails: höchstens 50 je Person und Stunde
+        $recent = (int)$c->db()->value("SELECT COUNT(*) FROM audit_log WHERE tenant_id = ? AND actor_user_id = ? AND action = 'mail.sent' AND created_at >= ?",
+            [$c->tenantId(), $c->userId(), gmdate('Y-m-d H:i:s', time() - 3600)]);
+        if ($recent >= 50) {
+            throw new HttpException(429, 'Zu viele Einzelmails in kurzer Zeit. Für Rundschreiben bitte eine Kampagne verwenden.');
+        }
+        $tid = $c->tenantId();
+        $status = \App\Marketing\Messages::queue($c->db(), $tid, ['to_email' => (string)$row['email'], 'subject' => $subject, 'body' => $body,
+            $kind . '_id' => (int)$row['id']], false);
+        $now = utc_now();
+        $c->db()->insert('activities', [
+            'tenant_id' => $tid, 'type' => 'email', 'subject' => mb_substr('E-Mail: ' . $subject, 0, 190), 'body' => $body,
+            $kind . '_id' => (int)$row['id'], 'company_id' => $row['company_id'] ?? null, 'done_at' => $now,
+            'owner_user_id' => $c->userId(), 'team_id' => Support::defaultTeam($c), 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        Support::audit($c, 'mail.sent', $kind, (int)$row['id']);
+        $c->flash($status === 'in Warteschlange' ? 'success' : 'error', $status === 'in Warteschlange' ? 'E-Mail wird versendet.' : 'E-Mail nicht versendet (' . $status . ').');
+        return $c->redirect($back);
+    }
+
     private function back(Ctx $c): string
     {
         $b = $c->req->input('back');

@@ -5,7 +5,7 @@ if ($c->authz()->has('opportunity.create')) {
 }
 $tabs = ['open' => 'Offen', 'won' => 'Gewonnen', 'lost' => 'Verloren', 'all' => 'Alle'];
 ?>
-<?= $view->partial('partials/page-header', ['title' => 'Verkaufschancen', 'actions' => $actions]) ?>
+<?= $view->partial('partials/page-header', ['title' => 'Verkaufschancen', 'actions' => $actions . ($c->authz()->has('opportunity.export') ? '<a class="btn" href="' . e($c->t('/export/opportunities')) . '">CSV-Export</a>' : '')]) ?>
 <div class="filters">
   <nav class="segmented" aria-label="Status"><?php foreach ($tabs as $k => $l): ?><a href="?state=<?= e($k) ?>"<?= $state === $k ? ' aria-current="true"' : '' ?>><?= e($l) ?></a><?php endforeach ?></nav>
 </div>

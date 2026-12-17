@@ -23,13 +23,16 @@ final class Events
         if (count(self::$log) > 500) {
             array_shift(self::$log);
         }
-        if (self::$depth >= 3) {
+        // Eingebaute Reaktionen (Kundenstatus, Scoring, Kampagnenzuordnung) laufen immer – Workflows höchstens bis Kettentiefe 3
+        if (self::$depth >= 8) {
             return;
         }
         self::$depth++;
         try {
             self::builtin($db, $tid, $event, $resource, $id);
-            (new Engine($db))->handle($tid, $actor, $event, $resource, $id, $changes, $eventKey ?? ($event . ':' . $id . ':' . bin2hex(random_bytes(6))));
+            if (self::$depth <= 3) {
+                (new Engine($db))->handle($tid, $actor, $event, $resource, $id, $changes, $eventKey ?? ($event . ':' . $id . ':' . bin2hex(random_bytes(6))));
+            }
         } finally {
             self::$depth--;
         }

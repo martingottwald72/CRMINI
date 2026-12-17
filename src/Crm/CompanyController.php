@@ -29,7 +29,7 @@ final class CompanyController
     public function create(Ctx $c, array $row = [], ?string $error = null): Response
     {
         return $c->render('crm/companies/form', ['title' => 'Unternehmen anlegen', 'row' => $row, 'error' => $error,
-            'members' => Support::members($c), 'teams' => Support::teams($c), 'canAssign' => $c->authz()->scope('company', 'assign') > 0],
+            'members' => Support::members($c), 'teams' => Support::teams($c), 'canAssign' => $c->authz()->scope('company', 'assign') > 0, 'parents' => $this->parents($c, 0)],
             $error ? 422 : 200);
     }
 
@@ -60,14 +60,49 @@ final class CompanyController
             'timeline' => Support::timeline($c, 'company_id', (int)$row['id']),
             'refs' => ['company_id' => $row['id']], 'members' => Support::members($c),
             'canEdit' => $c->authz()->can('company', 'update', $row),
+            'parent' => Support::visible($c, 'company', $row['parent_company_id'] ?? null, 'x.id, x.name'),
+            'business' => self::business($c, (int)$row['id']),
+            'subsidiaries' => (function () use ($c, $db, $row) {
+                [$w, $p] = $c->authz()->scopeSql('company', 'read', 'x');
+                return $db->all("SELECT x.id, x.name FROM companies x WHERE $w AND x.parent_company_id = ? ORDER BY x.name", [...$p, $row['id']]);
+            })(),
         ]);
+    }
+
+    /** Angebote, Aufträge, Projekte und Kundenwert des Unternehmens – jeweils nur im Sichtbereich der Person. */
+    public static function business(Ctx $c, int $companyId): array
+    {
+        $db = $c->db();
+        $out = [];
+        foreach (['quote' => "SELECT x.id, x.number, x.title, x.status, v.amount_cents, v.currency FROM quotes x
+                      LEFT JOIN quote_versions v ON v.tenant_id = x.tenant_id AND v.quote_id = x.id AND v.version_no = x.current_version
+                      WHERE %s AND x.deleted_at IS NULL AND x.company_id = ? ORDER BY x.id DESC LIMIT 20",
+                  'order' => "SELECT x.id, x.number, x.title, x.status, x.amount_cents, x.currency FROM orders x WHERE %s AND x.deleted_at IS NULL AND x.company_id = ? ORDER BY x.id DESC LIMIT 20",
+                  'project' => "SELECT x.id, x.title, x.status, x.end_date FROM projects x WHERE %s AND x.deleted_at IS NULL AND x.company_id = ? ORDER BY x.id DESC LIMIT 20"] as $res => $sql) {
+            [$w, $p] = $c->authz()->scopeSql($res, 'read', 'x');
+            $out[$res] = $db->all(sprintf($sql, $w), [...$p, $companyId]);
+        }
+        [$ow, $op] = $c->authz()->scopeSql('opportunity', 'read', 'x');
+        $won = (int)$db->value("SELECT COALESCE(SUM(x.amount_cents), 0) FROM opportunities x JOIN pipeline_stages s ON s.tenant_id = x.tenant_id AND s.id = x.stage_id AND s.kind = 'won'
+                                WHERE $ow AND x.deleted_at IS NULL AND x.company_id = ?", [...$op, $companyId]);
+        // Vertragsumsatz bisher: MRR × abgelaufene Monate (wie Bericht „Kunden“)
+        [$xw, $xp] = $c->authz()->scopeSql('contract', 'read', 'x');
+        $contract = 0;
+        $mrr = 0;
+        $today = new \DateTimeImmutable(gmdate('Y-m-d'));
+        foreach ($db->all("SELECT x.* FROM contracts x WHERE $xw AND x.deleted_at IS NULL AND x.company_id = ? AND x.status <> 'draft' AND x.start_date IS NOT NULL", [...$xp, $companyId]) as $x) {
+            $contract += \App\Sales\Contracts::revenueToDate($x, $today);
+            $mrr += $x['status'] === 'active' ? \App\Sales\Contracts::mrr($x) : 0;
+        }
+        $out['value'] = ['won' => $won, 'contract' => $contract, 'clv' => $won + $contract, 'mrr' => $mrr];
+        return $out;
     }
 
     public function edit(Ctx $c, ?array $override = null, ?string $error = null): Response
     {
         $row = $c->authz()->find('company', $c->id(), 'update');
         return $c->render('crm/companies/form', ['title' => 'Unternehmen bearbeiten', 'row' => ($override ?? []) + $row, 'error' => $error,
-            'members' => Support::members($c), 'teams' => Support::teams($c), 'canAssign' => $c->authz()->can('company', 'assign', $row)],
+            'members' => Support::members($c), 'teams' => Support::teams($c), 'canAssign' => $c->authz()->can('company', 'assign', $row), 'parents' => $this->parents($c, (int)$row['id'])],
             $error ? 422 : 200);
     }
 
@@ -96,6 +131,37 @@ final class CompanyController
         return ['name' => mb_substr($name, 0, 190), 'website' => $web, 'industry' => Support::str($c, 'industry'),
             'city' => Support::str($c, 'city'), 'notes' => Support::str($c, 'notes', 5000),
             'customer_status' => in_array($c->req->input('customer_status'), \App\Sync\Registry::ENUMS['company.customer_status'], true) ? $c->req->input('customer_status') : 'prospect',
-            'employees' => $c->req->input('employees') === '' ? null : max(0, (int)$c->req->input('employees'))];
+            'employees' => $c->req->input('employees') === '' ? null : max(0, (int)$c->req->input('employees')),
+            'parent_company_id' => $this->parentInput($c)];
+    }
+
+    /** Mögliche Muttergesellschaften im Sichtbereich (ohne sich selbst und eigene Töchter). */
+    private function parents(Ctx $c, int $self): array
+    {
+        [$w, $p] = $c->authz()->scopeSql('company', 'read', 'x');
+        $children = $self ? $this->descendants($c, $self) : [];
+        return array_values(array_filter($c->db()->all("SELECT x.id, x.name FROM companies x WHERE $w ORDER BY x.name LIMIT 1000", $p),
+            fn($r) => (int)$r['id'] !== $self && !in_array((int)$r['id'], $children, true)));
+    }
+
+    private function descendants(Ctx $c, int $id): array
+    {
+        $out = [];
+        $level = [$id];
+        for ($i = 0; $i < 10 && $level; $i++) {
+            $level = array_map('intval', array_column($c->db()->all('SELECT id FROM companies WHERE tenant_id = ? AND parent_company_id IN (' . \App\Core\Db::placeholders(count($level)) . ')', [$c->tenantId(), ...$level]), 'id'));
+            $out = [...$out, ...$level];
+        }
+        return $out;
+    }
+
+    private function parentInput(Ctx $c): ?int
+    {
+        $pid = Support::ref($c, 'company', $c->req->input('parent_company_id'));
+        $self = (int)($c->params['id'] ?? 0);
+        if ($pid && $self && ($pid === $self || in_array($pid, $this->descendants($c, $self), true))) {
+            throw new \App\Core\HttpException(422, 'Ein Unternehmen kann nicht unter sich selbst oder einer Tochter hängen.');
+        }
+        return $pid;
     }
 }

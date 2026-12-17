@@ -1,7 +1,7 @@
 <?php
 $actions = $c->authz()->has('company.create') ? '<a class="btn btn-primary" href="' . e($c->t('/companies/new')) . '">Unternehmen anlegen</a>' : '';
 $sortLink = fn($key, $label) => '<a href="?sort=' . e($key) . '&q=' . e(urlencode($q)) . '"' . ($sort === $key ? ' aria-current="true"' : '') . '>' . e($label) . '</a>';
-?>
+$actions .= $c->authz()->has('company.export') ? '<a class="btn" href="' . e($c->t('/export/companies')) . '">CSV-Export</a>' : ''; ?>
 <?= $view->partial('partials/page-header', ['title' => 'Unternehmen', 'actions' => $actions]) ?>
 <div class="filters">
   <form method="get" class="filters" role="search">

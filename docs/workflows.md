@@ -4,7 +4,7 @@
 
 | Baustein | Positivliste |
 | --- | --- |
-| Auslöser (Ereignis) | Lead angelegt / Status geändert / 3 Tage unbearbeitet*, Kontakt/Unternehmen angelegt, Chance angelegt / Phase geändert / gewonnen / verloren / 14 Tage ohne Aktivität*, Angebot angenommen/abgelehnt, Auftrag angelegt, Projekt abgeschlossen, Vertrag angelegt / Verlängerung steht an* / gekündigt, Ticket angelegt / Status geändert / SLA überschritten*, Kampagnenteilnehmer reagiert/geklickt, Webformular bestätigt, Umfrage beantwortet, Aufgabe überfällig* (*zeitgesteuert über `tick`) |
+| Auslöser (Ereignis) | Lead angelegt / Status geändert / 3 Tage unbearbeitet*, Kontakt/Unternehmen angelegt, Chance angelegt / Phase geändert / gewonnen / verloren / 14 Tage ohne Aktivität*, Angebot angenommen/abgelehnt, Auftrag angelegt, Projekt abgeschlossen, Vertrag angelegt / Verlängerung steht an* / gekündigt, Ticket angelegt / Status geändert / SLA überschritten*, Kampagnenteilnehmer reagiert/geklickt, Webformular bestätigt, Umfrage beantwortet, Aufgabe überfällig*, Lebenszyklus des Kontakts geändert (z. B. Marketing-qualifiziert → Übergabe an Vertrieb), Kunde seit X Tagen ohne Kontakt* (Einstellung `care_days`) (*zeitgesteuert über `tick`; bereits ausgelöste Datensätze werden übersprungen, damit neue nicht verhungern) |
 | Bedingungen | Feld (Positivliste je Ressource) ist gleich / ungleich / enthält / leer / nicht leer / größer / kleiner / einer von; „vorheriger/neuer Wert“ bei Änderungsereignissen |
 | Aktionen | Aufgabe anlegen, interne Benachrichtigung, Feld setzen (Positivliste mit erlaubten Werten), Zuständigkeit setzen (nur Mitglieder), Schlagwort, E-Mail aus Vorlage (nur mit Einwilligung), zu Kampagne hinzufügen, Ticket anlegen, Chance anlegen, NPS-Umfrage senden, Lebenszyklus setzen |
 
@@ -16,4 +16,4 @@
 
 **Kampagnenabläufe** (Kampagnen-Workflow) sind davon getrennt: je Teilnehmer Schritte E-Mail → Warten → Verzweigung nach Reaktion → Aufgabe/Status/Hinweis, abgearbeitet durch `tick`.
 
-**Cronjob:** `php bin/console tick` alle 5–15 Minuten (Zeit-Auslöser, verzögerte Aktionen, Kampagnenschritte, SLA, Verträge, Mailversand, Aufräumen). Herzschlag sichtbar unter `/workflows`.
+**Cronjob:** `php bin/console tick` alle 5–15 Minuten (Zeit-Auslöser, verzögerte Aktionen, nachrückende Zielgruppen, Kampagnenschritte, SLA, Verträge, Mailversand, Aufräumen). Herzschlag sichtbar unter `/workflows`.

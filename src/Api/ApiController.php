@@ -39,7 +39,7 @@ final class ApiController
         if (!$tok || $tok['revoked_at'] || $tok['expires_at'] < utc_now()) {
             throw new HttpException(401, 'Das Geräte-Token ist ungültig oder abgelaufen. Bitte erneut anmelden.');
         }
-        $row = $db->one("SELECT t.*, m.id AS membership_id, u.id AS uid, u.email, u.name, u.status AS user_status, u.is_operator, u.session_epoch
+        $row = $db->one("SELECT t.*, m.id AS membership_id, u.id AS uid, u.email, u.name AS user_name, u.status AS user_status, u.is_operator, u.session_epoch
             FROM tenants t JOIN memberships m ON m.tenant_id = t.id AND m.id = ? AND m.status = 'active'
             JOIN users u ON u.id = m.user_id AND u.id = ? WHERE t.id = ?", [$tok['membership_id'], $tok['user_id'], $tok['tenant_id']]);
         if (!$row || $row['user_status'] !== 'active') {
@@ -48,7 +48,7 @@ final class ApiController
         if (in_array($row['status'], ['suspended', 'cancelled'], true)) {
             throw new HttpException(403, 'Dieser Mandant ist gesperrt.');
         }
-        $c->user = ['id' => (int)$row['uid'], 'email' => $row['email'], 'name' => $row['name'], 'status' => 'active', 'is_operator' => 0];
+        $c->user = ['id' => (int)$row['uid'], 'email' => $row['email'], 'name' => $row['user_name'], 'status' => 'active', 'is_operator' => 0];
         $c->tenant = array_intersect_key($row, array_flip(['id', 'slug', 'name', 'status', 'is_demo', 'plan', 'timezone', 'membership_id']));
         $c->authz = new Authorizer($db, (int)$row['id'], (int)$row['uid'], (int)$row['membership_id']);
         $c->params['_token_id'] = (string)$tok['id'];

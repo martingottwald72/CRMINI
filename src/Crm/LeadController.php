@@ -75,6 +75,10 @@ final class LeadController
             'title' => $row['title'], 'row' => $row,
             'owner' => $row['owner_user_id'] ? $db->value('SELECT name FROM users WHERE id = ?', [$row['owner_user_id']]) : null,
             'timeline' => Support::timeline($c, 'lead_id', (int)$row['id']),
+            'campaign' => $row['campaign_id'] && $c->authz()->can('campaign', 'read', ['id' => (int)$row['campaign_id'], 'tenant_id' => $c->tenantId()])
+                ? $db->one('SELECT id, name FROM campaigns WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $row['campaign_id']]) : null,
+            'consentLog' => $db->all('SELECT l.action, l.source, l.created_at, u.name AS actor FROM consent_log l LEFT JOIN users u ON u.id = l.actor_user_id
+                                      WHERE l.tenant_id = ? AND l.lead_id = ? ORDER BY l.id DESC LIMIT 20', [$c->tenantId(), $row['id']]),
             'refs' => ['lead_id' => $row['id']], 'members' => Support::members($c),
             'canEdit' => $c->authz()->can('lead', 'update', $row),
             'canConvert' => $row['status'] === 'qualified' && $c->authz()->can('lead', 'update', $row) && $c->authz()->has('opportunity.create'),
@@ -98,6 +102,7 @@ final class LeadController
                 return $this->edit($c, null, 'Der Lead wurde zwischenzeitlich geändert. Bitte prüfen und erneut speichern.');
             }
             Support::audit($c, 'lead.updated', 'lead', (int)$row['id']);
+            \App\Marketing\Scoring::recomputeLead($c->db(), $c->tenantId(), (int)$row['id']);   // Punkte und MQL-Stufe aktuell halten
             $c->flash('success', 'Änderungen gespeichert.');
             return $c->redirect($c->t('/leads/' . $row['id']));
         }, fn($err) => $this->edit($c, $c->req->post, $err));
@@ -110,8 +115,11 @@ final class LeadController
         if (!in_array($to, self::TRANSITIONS[$row['status']] ?? [], true)) {
             throw new HttpException(422, 'Dieser Statuswechsel ist nicht möglich.');
         }
-        $c->db()->run('UPDATE leads SET status = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?',
-            [$to, utc_now(), $c->tenantId(), $row['id']]);
+        $expected = $c->req->input('version') !== '' ? (int)$c->req->input('version') : (int)$row['version'];
+        if ($c->db()->run('UPDATE leads SET status = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND version = ?',
+            [$to, utc_now(), $c->tenantId(), $row['id'], $expected])->rowCount() !== 1) {
+            throw new HttpException(409, 'Der Lead wurde zwischenzeitlich geändert. Bitte neu laden.');
+        }
         Support::history($c, ['lead_id' => $row['id']], 'Status: ' . self::STATUS[$row['status']] . ' → ' . self::STATUS[$to]);
         Support::audit($c, 'lead.status', 'lead', (int)$row['id'], ['to' => $to]);
         \App\Workflow\Events::emit($c->db(), $c->tenantId(), $c->userId(), 'lead.status_changed', 'lead', (int)$row['id'], ['field' => 'status', 'from' => $row['status'], 'to' => $to]);
@@ -149,6 +157,14 @@ final class LeadController
                 }
             }
             $contactId = $lead['contact_id'] ? (int)$lead['contact_id'] : null;
+            if (!$contactId && $lead['email']) {
+                // Dublettenprüfung: vorhandenen, sichtbaren Kontakt mit derselben E-Mail verwenden
+                $existing = Duplicates::contactByEmail($db, $tid, (string)$lead['email'], $c->authz()->scopeSql('contact', 'read', 'x'));
+                if ($existing) {
+                    $contactId = (int)$existing['id'];
+                    $companyId ??= $existing['company_id'] ? (int)$existing['company_id'] : null;
+                }
+            }
             if (!$contactId && $lead['contact_name']) {
                 $c->authz()->require('contact.create');
                 $parts = preg_split('/\s+/', trim($lead['contact_name']));
@@ -166,6 +182,13 @@ final class LeadController
                 'probability' => $stage['probability'], 'currency' => 'EUR', 'next_action' => $lead['next_action'],
                 'next_action_at' => $lead['next_action_at'], 'created_at' => $now, 'updated_at' => $now,
             ] + $own);
+            // Einwilligung des Leads geht mit dem Nachweis auf den Kontakt über (Widerruf hat Vorrang)
+            if ($contactId && in_array($lead['email_consent'] ?? 'unknown', ['granted', 'revoked'], true)) {
+                $cur = (string)$db->value('SELECT email_consent FROM contacts WHERE tenant_id = ? AND id = ?', [$tid, $contactId]);
+                if ($cur !== 'revoked' && $cur !== $lead['email_consent']) {
+                    \App\Marketing\Consent::set($db, $tid, $contactId, null, (string)$lead['email_consent'], 'übernommen aus Lead „' . mb_substr((string)$lead['title'], 0, 60) . '“', $c->userId());
+                }
+            }
             $db->run("UPDATE leads SET status = 'converted', converted_opportunity_id = ?, company_id = ?, contact_id = ?, version = version + 1, updated_at = ?
                       WHERE tenant_id = ? AND id = ? AND converted_opportunity_id IS NULL",
                 [$oppId, $companyId, $contactId, $now, $tid, $lead['id']]);

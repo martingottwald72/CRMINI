@@ -505,6 +505,11 @@ final class SyncService
                     }
                 }
                 break;
+            case 'company':
+                if (!empty($f['parent_company_id']) && (int)$f['parent_company_id'] === $id) {
+                    throw new HttpException(422, 'Ein Unternehmen kann nicht unter sich selbst hängen.');
+                }
+                break;
             case 'activity':
                 if (array_key_exists('assignee_user_id', $f) && (int)$f['assignee_user_id'] !== (int)$row['assignee_user_id'] && !$this->authz->can('activity', 'assign', $row)) {
                     throw new HttpException(403, 'Für das Zuweisen fehlt die Berechtigung.');
@@ -547,7 +552,7 @@ final class SyncService
                 if (!in_array($f['status'], Campaigns::MANUAL_STATUS, true)) {
                     throw new HttpException(422, 'Dieser Status ergibt sich aus Versand, Klick, Abmeldung oder Konversion und lässt sich nicht von Hand setzen.');
                 }
-                Campaigns::setStatus($this->db, $this->tid, $id, (string)$f['status'], true, $this->uid);
+                Campaigns::changeStatus($this->db, $this->tid, $id, (string)$f['status'], $this->uid);
                 return;
             case 'notification':
                 $this->db->run('UPDATE notifications SET read_at = ?, updated_at = ? WHERE tenant_id = ? AND id = ? AND user_id = ?',
@@ -559,6 +564,11 @@ final class SyncService
         $n = $this->db->update($spec['table'], $f, 'tenant_id = ? AND id = ? AND version = ?', [$this->tid, $id, (int)$row['version']]);
         if ($n !== 1) {
             throw new HttpException(409, 'Der Datensatz wurde zwischenzeitlich geändert.');
+        }
+        if ($res === 'contact') {
+            \App\Marketing\Scoring::recomputeContact($this->db, $this->tid, $id);
+        } elseif ($res === 'lead') {
+            \App\Marketing\Scoring::recomputeLead($this->db, $this->tid, $id);
         }
     }
 

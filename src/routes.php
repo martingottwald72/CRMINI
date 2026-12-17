@@ -66,6 +66,20 @@ return static function (App $app): void {
         $app->route('GET', "$t/$path/{id}/edit", [$ctl, 'edit'], ['perm' => "$res.update"]);
         $app->route('POST', "$t/$path/{id}", [$ctl, 'update'], ['perm' => "$res.update"]);
     }
+    $app->route('GET', "$t/privacy/{kind}/{id}/export", [\App\Web\PrivacyController::class, 'export'], ['perm' => 'privacy.admin']);
+    $app->route('POST', "$t/privacy/{kind}/{id}/anonymize", [\App\Web\PrivacyController::class, 'anonymize'], ['perm' => 'privacy.admin']);
+    $app->route('POST', "$t/files", [\App\Web\AttachmentController::class, 'upload']);
+    $app->route('GET', "$t/files/{id}", [\App\Web\AttachmentController::class, 'download']);
+    $app->route('POST', "$t/files/{id}/delete", [\App\Web\AttachmentController::class, 'delete']);
+    $app->route('GET', "$t/settings/pipelines", [\App\Web\PipelineController::class, 'index'], ['perm' => 'tenant.admin']);
+    $app->route('POST', "$t/settings/pipelines", [\App\Web\PipelineController::class, 'save'], ['perm' => 'tenant.admin']);
+    $app->route('GET', "$t/export/{list}", [\App\Web\ExportController::class, 'export']);
+    $app->route('GET', "$t/admin/audit", [\App\Web\AuditController::class, 'index'], ['perm' => 'users.admin']);
+    $app->route('GET', "$t/settings/fields", [\App\Web\CustomFieldController::class, 'index'], ['perm' => 'tenant.admin']);
+    $app->route('POST', "$t/settings/fields", [\App\Web\CustomFieldController::class, 'save'], ['perm' => 'tenant.admin']);
+    $app->route('POST', "$t/custom/{resource}/{id}", [\App\Web\CustomFieldController::class, 'values']);
+    $app->route('GET', "$t/duplicates", [\App\Crm\DuplicateController::class, 'index']);
+    $app->route('POST', "$t/duplicates/merge", [\App\Crm\DuplicateController::class, 'merge']);
     $app->route('POST', "$t/leads/{id}/status", [LeadController::class, 'status'], ['perm' => 'lead.update']);
     $app->route('POST', "$t/leads/{id}/convert", [LeadController::class, 'convert'], ['perm' => 'opportunity.create']);
     $app->route('GET', "$t/pipeline", [OpportunityController::class, 'board'], ['perm' => 'opportunity.read']);
@@ -78,6 +92,8 @@ return static function (App $app): void {
     $app->route('GET', "$t/quotes/{id}", [QuoteController::class, 'show'], ['perm' => 'quote.read']);
     $app->route('POST', "$t/quotes/{id}/versions", [QuoteController::class, 'addVersion'], ['perm' => 'quote.update']);
     $app->route('POST', "$t/quotes/{id}/status", [QuoteController::class, 'status'], ['perm' => 'quote.update']);
+    $app->route('GET', "$t/quotes/{id}/document", [QuoteController::class, 'document'], ['perm' => 'quote.read']);
+    $app->route('POST', "$t/quotes/{id}/send", [QuoteController::class, 'send'], ['perm' => 'quote.update']);
     $app->route('POST', "$t/opportunities/{id}/order", [OrderController::class, 'fromOpportunity'], ['perm' => 'order.create']);
     $app->route('GET', "$t/orders", [OrderController::class, 'index'], ['perm' => 'order.read']);
     $app->route('GET', "$t/orders/{id}", [OrderController::class, 'show'], ['perm' => 'order.read']);
@@ -93,6 +109,7 @@ return static function (App $app): void {
 
     $app->route('GET', "$t/tasks", [ActivityController::class, 'index'], ['perm' => 'activity.read']);
     $app->route('POST', "$t/activities", [ActivityController::class, 'store'], ['perm' => 'activity.create']);
+    $app->route('POST', "$t/mail/{kind}/{id}", [ActivityController::class, 'mail'], ['perm' => 'activity.create']);
     $app->route('POST', "$t/activities/{id}/done", [ActivityController::class, 'done'], ['perm' => 'activity.update']);
 
     $adm = ['perm' => 'users.admin'];
@@ -125,6 +142,7 @@ return static function (App $app): void {
     $app->route('POST', "$t/campaigns/{id}/members/{mid}/convert", [CampaignController::class, 'memberConvert'], ['perm' => 'opportunity.create']);
     $app->route('POST', "$t/cases/{id}/messages", [CaseController::class, 'message'], ['perm' => 'case.update']);
     $app->route('POST', "$t/cases/{id}/status", [CaseController::class, 'status'], ['perm' => 'case.update']);
+    $app->route('POST', "$t/cases/{id}/merge", [\App\Web\CaseController::class, 'merge'], ['perm' => 'case.merge']);
     $app->route('POST', "$t/contracts/{id}/cancel", [ContractController::class, 'cancel'], ['perm' => 'contract.update']);
     $app->route('POST', "$t/kb/{id}/vote", [KbController::class, 'vote'], ['perm' => 'kb.read']);
 
@@ -136,6 +154,7 @@ return static function (App $app): void {
         $app->route('GET', "$t/$path/{id}", [$ctl, 'edit'], $mk);
         $app->route('POST', "$t/$path/{id}", [$ctl, 'update'], $mk);
     }
+    $app->route('POST', "$t/segments/{id}/nps", [SegmentController::class, 'nps'], ['perm' => 'marketing.send']);
     $app->route('GET', "$t/import", [ImportController::class, 'form'], ['perm' => 'import.run']);
     $app->route('POST', "$t/import", [ImportController::class, 'run'], ['perm' => 'import.run']);
 
@@ -149,6 +168,7 @@ return static function (App $app): void {
 
     $app->route('GET', "$t/reports", [ReportController::class, 'index'], ['perm' => 'reports.read']);
     $app->route('GET', "$t/reports/export", [ReportController::class, 'export'], ['perm' => 'reports.read']);
+    $app->route('GET', "$t/reports/builder", [ReportController::class, 'builder'], ['perm' => 'reports.read']);
     $app->route('GET', "$t/settings", [SettingsController::class, 'index']);
     $app->route('POST', "$t/settings", [SettingsController::class, 'save']);
     $app->route('GET', "$t/notifications", [NotificationController::class, 'index']);
@@ -160,6 +180,14 @@ return static function (App $app): void {
 
     // ---------- Öffentliche Seiten (tokenbasiert) ----------
     $app->route('GET', '/datenschutz', [PublicController::class, 'privacy'], $pub);
+    $app->route('GET', '/q/{token}', [PublicController::class, 'quote'], $pub);
+    $app->route('POST', '/q/{token}/accept', [PublicController::class, 'quoteAccept'], $pub);
+    $app->route('GET', '/ticket/{token}', [PublicController::class, 'ticket'], $pub);
+    $app->route('POST', '/ticket/{token}', [PublicController::class, 'ticketReply'], $pub);
+    $app->route('GET', '/cal/{token}.ics', [PublicController::class, 'calendar'], $pub);
+    $app->route('POST', "$t/devices/calendar", [DeviceController::class, 'calendar']);
+    $app->route('GET', '/hilfe/{slug}', [PublicController::class, 'help'], $pub);
+    $app->route('GET', '/hilfe/{slug}/{id}', [PublicController::class, 'help'], $pub);
     $app->route('GET', '/f/confirm/{token}', [PublicController::class, 'formConfirmShow'], $pub);
     $app->route('POST', '/f/confirm/{token}', [PublicController::class, 'formConfirm'], $pub);
     $app->route('GET', '/f/{token}', [PublicController::class, 'formShow'], $pub);

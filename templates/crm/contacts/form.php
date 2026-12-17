@@ -16,6 +16,7 @@
   </div>
   <div class="form-row">
     <div class="field"><label for="position">Position</label><input id="position" type="text" name="position" value="<?= e($row['position'] ?? '') ?>"></div>
+    <div class="field"><label for="contact_role">Rolle im Kaufprozess</label><select id="contact_role" name="contact_role"><option value="">–</option><?php foreach (\App\Crm\ContactController::ROLES as $k => $l): ?><option value="<?= $k ?>"<?= ($row['contact_role'] ?? '') === $k ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach ?></select></div>
     <div class="field"><label for="city">Ort</label><input id="city" type="text" name="city" value="<?= e($row['city'] ?? '') ?>"></div>
   </div>
   <div class="form-row">
@@ -24,5 +25,6 @@
   </div>
   <label class="check"><input type="checkbox" name="do_not_contact" value="1"<?= !empty($row['do_not_contact']) ? ' checked' : '' ?>> Nicht für Werbung kontaktieren (Sperrvermerk)</label>
   <?= $view->partial('partials/owner-fields', compact('c', 'row', 'members', 'teams', 'canAssign')) ?>
+  <?php if ($isNew && $error && str_contains($error, 'bereits einen Kontakt')): ?><label class="check"><input type="checkbox" name="allow_duplicate" value="1"> Trotzdem neu anlegen</label><?php endif ?>
   <div class="form-actions"><button class="btn btn-primary" type="submit">Speichern</button><a class="btn" href="<?= e($isNew ? $c->t('/contacts') : $c->t('/contacts/' . $row['id'])) ?>">Abbrechen</a></div>
 </form>

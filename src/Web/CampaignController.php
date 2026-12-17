@@ -34,7 +34,7 @@ final class CampaignController
 
     public function create(Ctx $c, array $row = [], ?string $error = null): Response
     {
-        return $c->render('marketing/campaigns/form', $this->formVars($c, 'Neue Kampagne', $row + ['type' => 'email', 'status' => 'planned', 'currency' => 'EUR'], $error, true));
+        return $c->render('marketing/campaigns/form', $this->formVars($c, 'Neue Kampagne', $row + ['type' => 'email', 'status' => 'planned', 'currency' => 'EUR'], $error, true), $error ? 422 : 200);
     }
 
     public function store(Ctx $c): Response
@@ -86,7 +86,9 @@ final class CampaignController
             unset($m);
         }
         return $c->render('marketing/campaigns/show', [
-            'title' => $camp['name'], 'camp' => $camp, 'stats' => Campaigns::stats($db, $tid, $camp, $c->authz()->scopeSql('opportunity', 'read', 'o')), 'steps' => Campaigns::steps($db, $tid, (int)$camp['id']),
+            'title' => $camp['name'], 'camp' => $camp, 'stats' => Campaigns::stats($db, $tid, $camp, $c->authz()->scopeSql('opportunity', 'read', 'o')), 'steps' => Campaigns::steps($db, $tid, (int)$camp['id']), 'ab' => Campaigns::abStats($db, $tid, (int)$camp['id']),
+            'seats' => $db->one("SELECT SUM(CASE WHEN status IN ('registered','attended') THEN 1 ELSE 0 END) AS taken, SUM(CASE WHEN status = 'waitlisted' THEN 1 ELSE 0 END) AS waiting,
+                                 SUM(CASE WHEN status = 'attended' THEN 1 ELSE 0 END) AS attended FROM campaign_members WHERE tenant_id = ? AND campaign_id = ?", [$tid, $camp['id']]),
             'members' => $members, 'filter' => $filter,
             'templates' => $db->all('SELECT id, name FROM message_templates WHERE tenant_id = ? ORDER BY name', [$tid]),
             'segments' => $db->all('SELECT id, name, entity FROM segments WHERE tenant_id = ? ORDER BY name', [$tid]),
@@ -104,6 +106,9 @@ final class CampaignController
         foreach (['budget_cents' => 'budget', 'actual_cost_cents' => 'actual_cost', 'expected_revenue_cents' => 'expected_revenue'] as $k => $f) {
             $row[$f] ??= cents_input($row[$k]);
         }
+        if (!isset($override['event_start'])) {
+            $row['event_start'] = utc_to_local_input($row['event_start'] ?? null, $c->tz());
+        }
         return $c->render('marketing/campaigns/form', $this->formVars($c, 'Kampagne bearbeiten', $row, $error, $c->authz()->can('campaign', 'assign', $row)));
     }
 
@@ -115,7 +120,8 @@ final class CampaignController
             if (!Support::updateVersioned($c, 'campaigns', $row, $data)) {
                 return $this->edit($c, $c->req->post, 'Die Kampagne wurde zwischenzeitlich geändert. Bitte prüfen und erneut speichern.');
             }
-            $c->flash('success', 'Änderungen gespeichert.');
+            $promoted = Campaigns::promoteWaitlist($c->db(), $c->tenantId(), (int)$row['id'], $c->userId());   // mehr Plätze → Warteliste rückt nach
+            $c->flash('success', 'Änderungen gespeichert.' . ($promoted ? " $promoted Person(en) von der Warteliste nachgerückt." : ''));
             return $c->redirect($c->t('/campaigns/' . $row['id']));
         }, fn($err) => $this->edit($c, $c->req->post, $err));
     }
@@ -238,8 +244,13 @@ final class CampaignController
         if (!in_array($to, Campaigns::MANUAL_STATUS, true)) {
             throw new HttpException(422, 'Ungültiger Status.');
         }
-        Campaigns::setStatus($c->db(), $c->tenantId(), $mid, $to, true, $c->userId());
-        $c->flash('success', 'Status: ' . Campaigns::MEMBER_STATUS[$to] . '.');
+        $wasSeat = in_array($m['status'], ['registered', 'attended'], true);
+        $to = Campaigns::changeStatus($c->db(), $c->tenantId(), $mid, $to, $c->userId());
+        $promoted = $wasSeat && !in_array($to, ['registered', 'attended'], true)
+            ? (int)$c->db()->value("SELECT COUNT(*) FROM campaign_events WHERE tenant_id = ? AND type = 'waitlist_promoted' AND created_at >= ? AND member_id IN (SELECT id FROM campaign_members WHERE tenant_id = ? AND campaign_id = ?)",
+                [$c->tenantId(), gmdate('Y-m-d H:i:s', time() - 5), $c->tenantId(), $camp['id']]) : 0;
+        $c->flash('success', 'Status: ' . Campaigns::MEMBER_STATUS[$to] . '.' . ($to === 'waitlisted' && $c->req->input('status') === 'registered' ? ' Die Veranstaltung ist ausgebucht – auf die Warteliste gesetzt.' : '')
+            . ($promoted ? " $promoted Person(en) von der Warteliste nachgerückt." : ''));
         return $c->redirect($c->t('/campaigns/' . $camp['id']) . '#teilnehmer');
     }
 
@@ -311,7 +322,14 @@ final class CampaignController
         if ($area && !$c->db()->value('SELECT 1 FROM areas WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $area])) {
             throw new HttpException(422, 'Unbekannter Bereich.');
         }
+        $cap = $c->req->input('capacity');
+        if ($cap !== '' && ((int)$cap < 1 || (int)$cap > 100000)) {
+            throw new HttpException(422, 'Kapazität zwischen 1 und 100.000 Plätzen oder leer lassen.');
+        }
         return ['name' => mb_substr($name, 0, 190), 'type' => $type, 'objective' => Support::str($c, 'objective', 255),
-            'description' => Support::str($c, 'description', 20000), 'start_date' => $start, 'end_date' => $end, 'segment_id' => $seg, 'area_id' => $area] + $money;
+            'description' => Support::str($c, 'description', 20000), 'start_date' => $start, 'end_date' => $end, 'segment_id' => $seg, 'area_id' => $area,
+            'event_start' => local_to_utc($c->req->input('event_start'), $c->tz()), 'event_location' => Support::str($c, 'event_location'),
+            'capacity' => $cap === '' ? null : (int)$cap, 'auto_enroll' => $seg && $c->req->input('auto_enroll') === '1' ? 1 : 0,
+            'auto_enroll_user_id' => $seg && $c->req->input('auto_enroll') === '1' ? $c->userId() : null] + $money;
     }
 }

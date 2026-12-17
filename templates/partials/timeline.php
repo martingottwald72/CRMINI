@@ -25,9 +25,10 @@ $canCreate = $c->authz()->has('activity.create');
         <div class="field">
           <label for="act-due">Datum / Fälligkeit</label>
           <input id="act-due" type="datetime-local" name="due_at">
-          <div class="hint">Leer = jetzt. Bei Aufgaben: Fälligkeit.</div>
+          <div class="hint">Leer = jetzt. Bei Aufgaben: Fälligkeit. Anrufe/Termine in der Zukunft werden als geplant vorgemerkt.</div>
         </div>
       </div>
+      <label class="check small"><input type="checkbox" name="plan" value="1"> Als geplanten Anruf/Termin vormerken (erscheint in Aufgaben und auf der Startseite)</label>
       <div class="field"><label for="act-subject">Betreff <span class="req" aria-hidden="true">*</span></label><input id="act-subject" type="text" name="subject" required maxlength="190"></div>
       <div class="field"><label for="act-body">Notiz</label><textarea id="act-body" name="body" rows="3"></textarea></div>
       <?php if ($c->authz()->scope('activity', 'assign') > 0): ?>

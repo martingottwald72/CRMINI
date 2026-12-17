@@ -85,6 +85,24 @@ final class Support
     }
 
     /**
+     * Zuweisen mit Team-Sichtbereich nur an sich selbst oder an Mitglieder der eigenen Teams – sonst ließe sich der
+     * eigene Sichtbereich über eine fremde Person ausweiten. Mandantenweites Zuweisrecht: jedes aktive Mitglied.
+     */
+    public static function assertAssignable(Ctx $c, string $resource, ?int $uid): void
+    {
+        if ($uid === null || $uid === $c->userId() || $c->authz()->scope($resource, 'assign') >= \App\Authz\Permissions::SCOPES['tenant']) {
+            return;
+        }
+        $mine = $c->authz()->teamIds();
+        $ok = $mine && $c->db()->value(
+            'SELECT 1 FROM team_members tm JOIN memberships m ON m.tenant_id = tm.tenant_id AND m.id = tm.membership_id
+             WHERE tm.tenant_id = ? AND m.user_id = ? AND m.status = \'active\' AND tm.team_id IN (' . \App\Core\Db::placeholders(count($mine)) . ')', [$c->tenantId(), $uid, ...$mine]);
+        if (!$ok) {
+            throw new HttpException(422, 'Zuweisen ist nur an Personen aus den eigenen Teams möglich.');
+        }
+    }
+
+    /**
      * Zuständigkeit setzen: nur mit assign-Recht frei wählbar, sonst eigene Person.
      * @return array{owner_user_id:?int, team_id:?int}
      */
@@ -92,10 +110,20 @@ final class Support
     {
         $canAssign = $existing ? $c->authz()->can($resource, 'assign', $existing) : $c->authz()->scope($resource, 'assign') > 0;
         if ($canAssign && isset($c->req->post['owner_user_id'])) {
-            return [
-                'owner_user_id' => self::member($c, $c->req->input('owner_user_id')),
-                'team_id' => self::team($c, $c->req->input('team_id')),
-            ];
+            $owner = self::member($c, $c->req->input('owner_user_id'));
+            $team = self::team($c, $c->req->input('team_id'));
+            // Zuweisen mit Team-Sichtbereich nur innerhalb der eigenen Teams – sonst ließe sich der eigene Sichtbereich
+            // über eine fremde verantwortliche Person (z. B. für die automatische Kampagnenaufnahme) ausweiten.
+            $level = $c->authz()->scope($resource, 'assign');
+            $changed = !$existing || $owner !== ($existing['owner_user_id'] !== null ? (int)$existing['owner_user_id'] : null)
+                || $team !== ($existing['team_id'] !== null ? (int)$existing['team_id'] : null);
+            if ($changed && $level < \App\Authz\Permissions::SCOPES['tenant']) {
+                if ($team !== null && !in_array($team, $c->authz()->teamIds(), true)) {
+                    throw new HttpException(422, 'Zuweisen ist nur an eigene Teams möglich.');
+                }
+                self::assertAssignable($c, $resource, $owner);
+            }
+            return ['owner_user_id' => $owner, 'team_id' => $team];
         }
         return $existing
             ? ['owner_user_id' => $existing['owner_user_id'], 'team_id' => $existing['team_id']]

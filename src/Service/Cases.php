@@ -76,8 +76,52 @@ final class Cases
         if (!$p) {
             return [null, null];
         }
+        $hours = self::businessHours(\App\Support\Settings::get($db, $tid, 'business_hours'));
+        if ($hours) {
+            $tz = (string)($db->value('SELECT timezone FROM tenants WHERE id = ?', [$tid]) ?: 'Europe/Berlin');
+            return [self::addBusinessMinutes($from, (int)$p['first_response_minutes'], $hours, $tz), self::addBusinessMinutes($from, (int)$p['resolution_minutes'], $hours, $tz)];
+        }
         $t = strtotime($from . ' UTC');
         return [gmdate('Y-m-d H:i:s', $t + 60 * (int)$p['first_response_minutes']), gmdate('Y-m-d H:i:s', $t + 60 * (int)$p['resolution_minutes'])];
+    }
+
+    /**
+     * Geschäftszeiten „1-5 08:00-17:00“ (Wochentage ISO 1 = Montag … 7 = Sonntag). Leer oder ungültig → null (Kalenderzeit).
+     * @return array{days:int[], start:int, end:int}|null Minuten seit Mitternacht
+     */
+    public static function businessHours(string $spec): ?array
+    {
+        if (!preg_match('/^\s*([1-7])\s*-\s*([1-7])\s+(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s*$/', $spec, $m)) {
+            return null;
+        }
+        $start = (int)$m[3] * 60 + (int)$m[4];
+        $end = (int)$m[5] * 60 + (int)$m[6];
+        if ((int)$m[1] > (int)$m[2] || $start >= $end || $end > 24 * 60) {
+            return null;
+        }
+        return ['days' => range((int)$m[1], (int)$m[2]), 'start' => $start, 'end' => $end];
+    }
+
+    /** Frist in Geschäftsminuten ab $fromUtc, gerechnet in der Zeitzone des Mandanten. */
+    public static function addBusinessMinutes(string $fromUtc, int $minutes, array $h, string $tz): string
+    {
+        $zone = new \DateTimeZone($tz);
+        $t = (new \DateTimeImmutable($fromUtc, new \DateTimeZone('UTC')))->setTimezone($zone);
+        $left = $minutes;
+        for ($guard = 0; $guard < 3700; $guard++) {   // höchstens ~10 Jahre Tage
+            $dayStart = $t->setTime(intdiv($h['start'], 60), $h['start'] % 60);
+            $dayEnd = $t->setTime(intdiv($h['end'], 60), $h['end'] % 60);
+            if (in_array((int)$t->format('N'), $h['days'], true) && $t < $dayEnd) {
+                $cur = max($t, $dayStart);
+                $avail = intdiv($dayEnd->getTimestamp() - $cur->getTimestamp(), 60);
+                if ($left <= $avail) {
+                    return $cur->modify("+$left minutes")->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+                }
+                $left -= $avail;
+            }
+            $t = $t->modify('+1 day')->setTime(0, 0);
+        }
+        return gmdate('Y-m-d H:i:s', strtotime($fromUtc . ' UTC') + 60 * $minutes);
     }
 
     public static function message(Db $db, int $tid, int $caseId, string $dir, ?int $author, string $body, ?string $from = null, ?string $uuid = null): int
@@ -100,6 +144,11 @@ final class Cases
         if ($case['requester_email'] || $case['contact_id']) {
             $to = $case['requester_email'] ?: $db->value('SELECT email FROM contacts WHERE tenant_id = ? AND id = ?', [$tid, $case['contact_id']]);
             if ($to) {
+                // persönlicher Link zu Status und Verlauf (90 Tage, nur als SHA-256 gespeichert; jede Antwort erneuert ihn)
+                $token = random_token();
+                $db->run('UPDATE cases SET portal_token_hash = ?, portal_until = ? WHERE tenant_id = ? AND id = ?',
+                    [hash('sha256', $token), gmdate('Y-m-d H:i:s', time() + 90 * 86400), $tid, $case['id']]);
+                $body .= "\n\n--\nStatus und Verlauf Ihres Anliegens, Antwort auch online: {{base}}/ticket/$token";
                 Messages::queue($db, $tid, ['to_email' => $to, 'subject' => '[' . $case['number'] . '] ' . $case['subject'], 'body' => $body,
                     'case_id' => (int)$case['id'], 'contact_id' => $case['contact_id']], false);
             }

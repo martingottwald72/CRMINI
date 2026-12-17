@@ -3,7 +3,7 @@ use App\Crm\LeadController;
 $actions = $c->authz()->has('lead.create') ? '<a class="btn btn-primary" href="' . e($c->t('/leads/new')) . '">Lead erfassen</a>' : '';
 $tabs = ['open' => 'Offen', 'new' => 'Neu', 'qualified' => 'Qualifiziert', 'converted' => 'Überführt', 'disqualified' => 'Disqualifiziert', 'all' => 'Alle'];
 $badge = ['new' => 'badge-accent', 'contacted' => '', 'qualified' => 'badge-success', 'disqualified' => 'badge-danger', 'converted' => 'badge-success'];
-?>
+$actions .= $c->authz()->has('lead.export') ? '<a class="btn" href="' . e($c->t('/export/leads')) . '">CSV-Export</a>' : ''; ?>
 <?= $view->partial('partials/page-header', ['title' => 'Leads', 'actions' => $actions]) ?>
 <div class="filters">
   <nav class="segmented" aria-label="Status">

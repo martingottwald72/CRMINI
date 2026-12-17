@@ -1,5 +1,5 @@
 <?php use App\Crm\OrderController; ?>
-<?= $view->partial('partials/page-header', ['title' => 'Aufträge', 'sub' => 'Aufträge entstehen aus gewonnenen Verkaufschancen.']) ?>
+<?= $view->partial('partials/page-header', ['title' => 'Aufträge', 'sub' => 'Aufträge entstehen aus gewonnenen Verkaufschancen.', 'actions' => ($c->authz()->has('order.export') ? '<a class="btn" href="' . e($c->t('/export/orders')) . '">CSV-Export</a>' : '')]) ?>
 <?php if (!$rows): ?>
   <div class="card"><?= $view->partial('partials/empty', ['heading' => 'Noch keine Aufträge', 'text' => 'Setzen Sie eine Verkaufschance auf „Gewonnen“ und legen Sie dort Auftrag und Projekt an.', 'href' => $c->t('/pipeline'), 'label' => 'Zur Pipeline']) ?></div>
 <?php else: ?>

@@ -3,7 +3,7 @@ use App\Crm\QuoteController;
 $tabs = ['open' => 'Offen', 'accepted' => 'Angenommen', 'rejected' => 'Abgelehnt', 'all' => 'Alle'];
 $badge = ['draft' => '', 'sent' => 'badge-accent', 'accepted' => 'badge-success', 'rejected' => 'badge-danger'];
 ?>
-<?= $view->partial('partials/page-header', ['title' => 'Angebote', 'sub' => 'Angebote entstehen auf der Seite einer Verkaufschance.']) ?>
+<?= $view->partial('partials/page-header', ['title' => 'Angebote', 'sub' => 'Angebote entstehen auf der Seite einer Verkaufschance.', 'actions' => ($c->authz()->has('quote.export') ? '<a class="btn" href="' . e($c->t('/export/quotes')) . '">CSV-Export</a>' : '')]) ?>
 <div class="filters"><nav class="segmented" aria-label="Status"><?php foreach ($tabs as $k => $l): ?><a href="?status=<?= e($k) ?>"<?= $status === $k ? ' aria-current="true"' : '' ?>><?= e($l) ?></a><?php endforeach ?></nav></div>
 <?php if (!$rows): ?>
   <div class="card"><?= $view->partial('partials/empty', ['heading' => 'Keine Angebote', 'text' => 'Öffnen Sie eine Verkaufschance und wählen Sie „Angebot erstellen“.', 'href' => $c->t('/opportunities'), 'label' => 'Zu den Verkaufschancen']) ?></div>

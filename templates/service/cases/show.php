@@ -5,6 +5,7 @@ $closed = in_array($case['status'], ['resolved', 'closed'], true);
 <?= $view->partial('partials/page-header', ['title' => $case['subject'], 'crumb' => [$c->t('/cases'), 'Tickets'],
     'sub' => e($case['number']) . ' · <span class="badge">' . e(Cases::STATUS[$case['status']]) . '</span> · ' . e(Cases::PRIORITY[$case['priority']]) . ' · ' . $view->partial('service/cases/_sla', ['case' => $case])]) ?>
 <?= $view->partial('partials/flash', ['error' => $error]) ?>
+<?php if ($case['merged_into_id']): ?><p class="alert"><?= $mergedInto ? 'Zusammengeführt in <a href="' . e($c->t('/cases/' . $mergedInto['id'])) . '">' . e($mergedInto['number'] . ' ' . $mergedInto['subject']) . '</a>.' : 'Dieses Ticket wurde in ein anderes Ticket überführt.' ?></p><?php endif ?>
 <div class="detail">
   <div>
     <section class="card" aria-labelledby="h-thread" id="verlauf">
@@ -16,7 +17,9 @@ $closed = in_array($case['status'], ['resolved', 'closed'], true);
       <?php if ($canEdit): ?>
       <form method="post" action="<?= e($c->t('/cases/' . $case['id'] . '/messages')) ?>" class="form">
         <?= $c->csrf() ?>
-        <div class="field"><label for="body">Antwort oder Notiz</label><textarea id="body" name="body" rows="5" required></textarea></div>
+        <?php if ($snippets): ?><div class="field"><label for="snip">Textbaustein</label><select id="snip" name="snippet_id" data-snippet-target="body"><option value="">–</option><?php foreach ($snippets as $sn): ?><option value="<?= (int)$sn['id'] ?>" data-text="<?= e(\App\Web\CaseController::fillSnippet($c, $case, $sn['body'])) ?>"><?= e($sn['title']) ?></option><?php endforeach ?></select>
+          <div class="hint">Wird in das Textfeld übernommen (ohne JavaScript beim Speichern angehängt).</div></div><?php endif ?>
+        <div class="field"><label for="body">Antwort oder Notiz</label><textarea id="body" name="body" rows="7"></textarea></div>
         <fieldset class="field"><legend class="visually-hidden">Art</legend><div class="checks">
           <label><input type="radio" name="kind" value="reply" checked> Antwort an Kunden<?= $case['requester_email'] || $contact ? '' : ' (keine E-Mail hinterlegt – wird nur dokumentiert)' ?></label>
           <label><input type="radio" name="kind" value="note"> Interne Notiz</label></div></fieldset>
@@ -52,11 +55,22 @@ $closed = in_array($case['status'], ['resolved', 'closed'], true);
       <form method="post" action="<?= e($c->t('/cases/' . $case['id'])) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$case['version'] ?>">
         <div class="field"><label for="prio">Priorität</label><select id="prio" name="priority"><?php foreach (Cases::PRIORITY as $k => $l): ?><option value="<?= $k ?>"<?= $case['priority'] === $k ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach ?></select></div>
         <?php if ($canAssign): ?><div class="field"><label for="asg">Zuständig</label><select id="asg" name="assignee_user_id"><option value="">– niemand –</option><?php foreach ($members as $m): ?><option value="<?= (int)$m['id'] ?>"<?= (int)$case['assignee_user_id'] === (int)$m['id'] ? ' selected' : '' ?>><?= e($m['name'] ?: $m['email']) ?></option><?php endforeach ?></select></div><?php endif ?>
+        <?php if ($contracts): ?><div class="field"><label for="con">Vertrag</label><select id="con" name="contract_id"><option value="">–</option><?php foreach ($contracts as $k): ?><option value="<?= (int)$k['id'] ?>"<?= (int)$case['contract_id'] === (int)$k['id'] ? ' selected' : '' ?>><?= e($k['number'] . ' ' . $k['title']) ?> (<?= e(\App\Sales\Contracts::STATUS[$k['status']] ?? $k['status']) ?>)</option><?php endforeach ?></select></div><?php endif ?>
         <div class="field"><label for="ar">Bereich</label><select id="ar" name="area_id"><option value="">–</option><?php foreach ($areas as $a): ?><option value="<?= (int)$a['id'] ?>"<?= (int)$case['area_id'] === (int)$a['id'] ? ' selected' : '' ?>><?= e($a['name']) ?></option><?php endforeach ?></select></div>
         <button class="btn btn-sm" type="submit">Übernehmen</button>
       </form>
     </section>
     <?php endif ?>
+    <?php if ($canMerge): ?>
+    <section class="card" aria-labelledby="h-merge"><h2 id="h-merge">Doppeltes Ticket?</h2>
+      <form method="post" action="<?= e($c->t('/cases/' . $case['id'] . '/merge')) ?>" class="form" data-confirm="Dieses Ticket in das angegebene überführen und schließen?"><?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$case['version'] ?>">
+        <div class="field"><label for="mt">Übernehmen in Ticket-Nr.</label><input id="mt" name="target" placeholder="T-2026-001" required pattern="[Tt]-\d{4}-\d{3,}"></div>
+        <button class="btn btn-sm" type="submit">Zusammenführen</button>
+        <p class="hint">Verlauf, Dateien und Aufgaben wandern ins Zielticket, dieses wird geschlossen.</p></form>
+    </section>
+    <?php endif ?>
     <?php if ($kb): ?><section class="card" aria-labelledby="h-kb"><h2 id="h-kb">Passende Wissensartikel</h2><ul class="plain small"><?php foreach ($kb as $a): ?><li><a href="<?= e($c->t('/kb/' . $a['id'])) ?>"><?= e($a['title']) ?></a></li><?php endforeach ?></ul></section><?php endif ?>
+<?= $view->partial('partials/custom-fields', ['c' => $c, 'resource' => 'case', 'row' => $case]) ?>
+<?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'case', 'id' => (int)$case['id'], 'row' => $case]) ?>
   </aside>
 </div>

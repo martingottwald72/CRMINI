@@ -205,7 +205,10 @@ final class Reports
             $d = ($now - strtotime($r['created_at'] . ' UTC')) / 86400;
             $aging[$d < 1 ? '< 1 Tag' : ($d < 3 ? '1–3 Tage' : ($d < 7 ? '3–7 Tage' : '> 7 Tage'))]++;
         }
-        $overdue = (int)$db->value("SELECT COUNT(*) FROM cases x WHERE $openWhere AND x.resolution_due_at < ?", [...$p, utc_now()]);
+        // offene Tickets mit überschrittener Lösungsfrist, überschrittener Erstreaktionsfrist (noch keine Antwort) oder markiertem SLA-Verstoß
+        $nowUtc = utc_now();
+        $overdue = (int)$db->value("SELECT COUNT(*) FROM cases x WHERE $openWhere AND (x.resolution_due_at < ? OR (x.first_responded_at IS NULL AND x.first_response_due_at < ?) OR x.sla_breached = 1)",
+            [...$p, $nowUtc, $nowUtc]);
         [$kw, $kp] = $c->authz()->scopeSql('kb', 'read', 'x');
         $kb = $db->all("SELECT x.id, x.title, x.views, x.helpful_yes, x.helpful_no FROM kb_articles x WHERE $kw AND x.status = 'published' ORDER BY x.views DESC LIMIT 5", $kp);
         return [
@@ -243,10 +246,29 @@ final class Reports
             WHERE r.tenant_id = ? AND r.type = 'nps' AND r.score IS NOT NULL AND r.answered_at >= ? AND $sw", [$tid, $yearAgo, ...$sp]), 'score'));
         [$ow, $op] = $c->authz()->scopeSql('opportunity', 'read', 'x');
         [$cw, $cp] = $c->authz()->scopeSql('company', 'read', 'co');
-        $top = $db->all("SELECT co.id, co.name, SUM(x.amount_cents) AS revenue, COUNT(*) AS deals FROM opportunities x
+        $won = $db->all("SELECT co.id, co.name, SUM(x.amount_cents) AS revenue, COUNT(*) AS deals FROM opportunities x
             JOIN pipeline_stages s ON s.tenant_id = x.tenant_id AND s.id = x.stage_id AND s.kind = 'won'
             JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id AND $cw
-            WHERE $ow GROUP BY co.id, co.name ORDER BY revenue DESC LIMIT 10", [...$cp, ...$op]);
+            WHERE $ow GROUP BY co.id, co.name", [...$cp, ...$op]);
+        // Kundenwert = gewonnene Chancen + bisher erzielter Vertragsumsatz (MRR × abgelaufene Monate), nur sichtbare Verträge
+        [$xw, $xp] = $c->authz()->scopeSql('contract', 'read', 'x');
+        $byCo = [];
+        foreach ($won as $r) {
+            $byCo[(int)$r['id']] = ['id' => (int)$r['id'], 'name' => $r['name'], 'revenue' => (int)$r['revenue'], 'deals' => (int)$r['deals'], 'contract_revenue' => 0];
+        }
+        $today = new \DateTimeImmutable(gmdate('Y-m-d'));
+        foreach ($db->all("SELECT x.*, co.name AS company_name FROM contracts x JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id AND $cw
+                           WHERE $xw AND x.status <> 'draft' AND x.start_date IS NOT NULL", [...$cp, ...$xp]) as $x) {
+            $cid = (int)$x['company_id'];
+            $byCo[$cid] ??= ['id' => $cid, 'name' => $x['company_name'], 'revenue' => 0, 'deals' => 0, 'contract_revenue' => 0];
+            $byCo[$cid]['contract_revenue'] += Contracts::revenueToDate($x, $today);
+        }
+        foreach ($byCo as &$r) {
+            $r['clv'] = $r['revenue'] + $r['contract_revenue'];
+        }
+        unset($r);
+        usort($byCo, fn($a, $b) => $b['clv'] <=> $a['clv']);
+        $top = array_slice($byCo, 0, 10);
         // Gefährdete Kunden: gekündigt, kritische Bewertung oder offene dringende Tickets
         // Jede Teilzahl nur aus dem eigenen Sichtbereich (Tickets, Verträge, Bewertungen sichtbarer Kontakte)
         [$csw, $csp] = $c->authz()->scopeSql('case', 'read', 'cs');
@@ -265,7 +287,7 @@ final class Reports
         return [
             'customers' => $customers, 'active_contracts' => count(array_filter($active, fn($x) => $x['status'] === 'active')),
             'mrr' => $mrr, 'arr' => $mrr * 12, 'renewals_90d' => $renewals,
-            'churned_12m' => count($churned), 'churned_mrr' => $churnedMrr, 'churn_rate' => $startBase ? count($churned) / $startBase : null,
+            'churned_12m' => count($churned), 'churned_mrr' => $churnedMrr, 'churn_rate' => ($den = max($startBase, count($active) + count($churned))) ? count($churned) / $den : null,
             'nps' => Surveys::nps($nps), 'nps_n' => count($nps), 'top_customers' => $top, 'at_risk' => $risk,
             'project_feedback_avg' => $feedback['avg'] !== null ? round((float)$feedback['avg'], 1) : null, 'project_feedback_n' => (int)$feedback['n'],
         ];

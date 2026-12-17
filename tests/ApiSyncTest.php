@@ -36,6 +36,7 @@ return [
         [$st, $me] = $api->call('GET', '/api/v1/me');
         T::eq(200, $st, 'me');
         T::eq('alpha', $me['tenant']['slug'], 'Token an Mandant gebunden');
+        T::eq((string)$env->db->value("SELECT name FROM tenants WHERE slug = 'alpha'"), $me['tenant']['name'], 'Mandantenname, nicht Personenname');
         T::eq('tenant', $me['permissions']['case.read'] ?? null, 'Rechte geliefert');
         [$st] = $env->api('crm_ungueltigesTokenXXXXXXXXXXXXXXXX')->call('GET', '/api/v1/me');
         T::eq(401, $st, 'ungültiges Token');
