@@ -274,7 +274,7 @@ return [
         $con = App\Sales\Contracts::create($db, $t, $admin, ['title' => 'Wartung', 'company_id' => $co, 'start_date' => gmdate('Y-m-d'), 'end_date' => gmdate('Y-m-d', time() + 300 * 86400), 'value_cents' => 1000]);
         $br = $env->browser();
         $br->login('chef@alpha.de');
-        $br->post('/t/alpha/settings', ['section' => 'snippet', 'title' => 'Eingang', 'body' => 'Guten Tag {{name}}, wir kümmern uns um {{ticket}}.']);
+        $br->post('/t/alpha/snippets', ['title' => 'Eingang', 'body' => 'Guten Tag {{name}}, wir kümmern uns um {{ticket}}.', 'mode' => 'insert', 'channel' => 'service', 'active' => '1']);
         $sid = (int)$db->value('SELECT id FROM text_snippets WHERE tenant_id = ?', [$t]);
         $r = $br->post('/t/alpha/cases', ['subject' => 'Gerät defekt', 'priority' => 'normal', 'channel' => 'email', 'contact_id' => (string)$k, 'company_id' => (string)$co, 'contract_id' => (string)$con]);
         T::eq(303, $r->status, 'Ticket mit Vertrag angelegt');

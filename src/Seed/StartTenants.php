@@ -25,6 +25,8 @@ final class StartTenants
     public const STEP_DEMO_FULL = 'demo-full-v1';
     /** Ergänzt Angebotspositionen, Dokumentangaben, Textbausteine, öffentliche Hilfe, eigene Felder im Testmandanten. */
     public const STEP_DEMO_LUECKEN = 'demo-luecken-v1';
+    /** Ergänzt Textbausteine mit Gültigkeit, Bereich und automatischem Anhängen (E-036) im Testmandanten. */
+    public const STEP_DEMO_SNIPPETS = 'demo-textbausteine-v1';
 
     public function __construct(private Db $db, private array $cfg, private Mailer $mailer)
     {
@@ -103,6 +105,17 @@ final class StartTenants
                 $log[self::STEP_DEMO_LUECKEN] = 'Angebotspositionen, Textbausteine, öffentliche Hilfe und eigene Felder im Testmandanten ergänzt';
             } else {
                 $log[self::STEP_DEMO_LUECKEN] = 'bereits ausgeführt – übersprungen';
+            }
+
+            // 2e) Demo-Ergänzung Textbausteine (E-036)
+            if ($demo && $this->done(self::STEP_DEMO_LUECKEN) && !$this->done(self::STEP_DEMO_SNIPPETS)) {
+                $this->db->tx(function () use ($demo): void {
+                    (new DemoData($this->db))->fillTextbausteine($demo);
+                    $this->mark(self::STEP_DEMO_SNIPPETS);
+                });
+                $log[self::STEP_DEMO_SNIPPETS] = 'Textbausteine mit Gültigkeit und Bereich im Testmandanten ergänzt';
+            } else {
+                $log[self::STEP_DEMO_SNIPPETS] = 'bereits ausgeführt – übersprungen';
             }
 
             // 3) Einladungen – vorher Isolation prüfen

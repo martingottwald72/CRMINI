@@ -4,13 +4,22 @@ if (!$c->authz()->has('activity.create') || empty($row['email']) || !empty($row[
     return;
 }
 $fid = 'mail-' . $kind . '-' . (int)$row['id'];
+// Textbausteine (E-036): heute gültige Vertriebsbausteine des Bereichs (Lead) bzw. ohne Bereich
+$snDb = $c->db();
+$snArea = $kind === 'lead' && !empty($row['area_id']) ? (int)$row['area_id'] : null;
+$snList = \App\Support\Snippets::forUse($snDb, $c->tenantId(), 'insert', 'sales', $snArea);
+$snVars = $snList ? ['agent' => (string)($c->user['name'] ?? '')] + \App\Support\Snippets::vars($snDb, $c->tenantId(), [$kind . '_id' => (int)$row['id']]) : [];
+$snAppended = array_column(\App\Support\Snippets::forUse($snDb, $c->tenantId(), 'append', 'sales', $snArea), 'title');
 ?>
 <section class="card" aria-labelledby="<?= e($fid) ?>-h">
   <details><summary><h2 id="<?= e($fid) ?>-h" class="inline-heading">E-Mail schreiben</h2></summary>
   <form method="post" action="<?= e($c->t('/mail/' . $kind . '/' . (int)$row['id'])) ?>" class="form"><?= $c->csrf() ?>
     <p class="hint">An <?= e($row['email']) ?> – persönliche Nachricht, keine Werbung. Wird im Verlauf festgehalten.</p>
     <div class="field"><label for="<?= e($fid) ?>-s">Betreff</label><input id="<?= e($fid) ?>-s" type="text" name="subject" required maxlength="190"></div>
-    <div class="field"><label for="<?= e($fid) ?>-b">Text</label><textarea id="<?= e($fid) ?>-b" name="body" rows="6" required maxlength="20000"></textarea></div>
+    <?php if ($snList): ?><div class="field"><label for="<?= e($fid) ?>-sn">Textbaustein</label><select id="<?= e($fid) ?>-sn" name="snippet_id" data-snippet-target="<?= e($fid) ?>-b"><option value="">–</option><?php foreach ($snList as $sn): ?><option value="<?= (int)$sn['id'] ?>" data-text="<?= e(\App\Support\Snippets::render($sn['body'], $snVars)) ?>"><?= e($sn['title']) ?></option><?php endforeach ?></select>
+      <div class="hint">Wird in das Textfeld übernommen (ohne JavaScript beim Senden angehängt).</div></div><?php endif ?>
+    <div class="field"><label for="<?= e($fid) ?>-b">Text</label><textarea id="<?= e($fid) ?>-b" name="body" rows="6"<?= $snList ? '' : ' required' ?> maxlength="20000"></textarea>
+      <?php if ($snAppended): ?><div class="hint">Automatisch angehängt: <?= e(implode(', ', $snAppended)) ?>.</div><?php endif ?></div>
     <button class="btn btn-primary" type="submit">Senden</button>
   </form></details>
 </section>

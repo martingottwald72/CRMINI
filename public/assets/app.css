@@ -26,6 +26,8 @@ h2 { font-size: var(--fs-lg); font-weight: 600; }
 h3 { font-size: var(--fs-md); font-weight: 600; }
 .muted { color: var(--text-2); }
 .small { font-size: var(--fs-sm); }
+.prewrap { white-space: pre-wrap; font-family: inherit; margin: 0; }
+.nowrap { white-space: nowrap; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip { position: absolute; left: -999px; top: var(--sp-2); background: var(--surface); padding: var(--sp-2) var(--sp-3); z-index: 10; }
 .skip:focus { left: var(--sp-2); }

@@ -36,20 +36,9 @@
 </section>
 <?php endif ?>
 <?php if ($can['service']): ?>
-<section class="card" id="snippet" aria-labelledby="h-sn"><h2 id="h-sn">Textbausteine für Ticketantworten</h2>
-  <p class="muted small">Platzhalter: {{name}} (Kunde), {{ticket}} (Ticketnummer), {{agent}} (Ihr Name).</p>
-  <?php if ($snippets): ?><ul class="plain small"><?php foreach ($snippets as $sn): ?><li><strong><?= e($sn['title']) ?></strong> – <?= e(mb_strimwidth($sn['body'], 0, 90, '…')) ?>
-    <form method="post" action="<?= e($c->t('/settings')) ?>" class="inline-form"><?= $c->csrf() ?><input type="hidden" name="section" value="snippet_delete"><input type="hidden" name="id" value="<?= (int)$sn['id'] ?>"><button class="btn-link small" type="submit">entfernen<span class="visually-hidden"> <?= e($sn['title']) ?></span></button></form></li><?php endforeach ?></ul><?php endif ?>
-  <details><summary class="small">Textbaustein anlegen</summary>
-  <form method="post" action="<?= e($c->t('/settings')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="section" value="snippet">
-    <div class="field"><label for="sn-t">Titel</label><input id="sn-t" name="title" maxlength="120" required></div>
-    <div class="field"><label for="sn-b">Text</label><textarea id="sn-b" name="body" rows="5" required>Guten Tag {{name}},
-
-vielen Dank für Ihre Nachricht zu Ticket {{ticket}}.
-
-Mit freundlichen Grüßen
-{{agent}}</textarea></div>
-    <button class="btn btn-sm" type="submit">Speichern</button></form></details>
+<section class="card" id="snippet" aria-labelledby="h-sn"><h2 id="h-sn">Textbausteine</h2>
+  <p class="small">Textbausteine mit Bereich, Gültigkeit und automatischem Anhängen an Mails pflegst du auf einer eigenen Seite<?= $snippets ? ' (' . (int)$snippets . ' vorhanden)' : '' ?>.</p>
+  <p><a class="btn" href="<?= e($c->t('/snippets')) ?>">Textbausteine verwalten</a></p>
 </section>
 <?php endif ?>
 <?php if ($can['marketing']): ?>

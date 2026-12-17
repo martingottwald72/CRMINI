@@ -26,10 +26,9 @@ Eingehende Anfragen (E-Mail, Formular, Ticket) werden über Empfängeradresse od
 - `business_hours` **Geschäftszeiten** – z. B. `1-5 08:00-17:00` (1 = Montag … 7 = Sonntag) in der Zeitzone des Mandanten. Leer: Fristen laufen rund um die Uhr. Gilt für neue Tickets und Prioritätswechsel.
 - `care_days` **Kundenpflege: Hinweis nach Tagen ohne Kontakt** – löst „Kunde seit X Tagen ohne Kontakt“ aus (höchstens einmal im Monat je Kunde).
 
-## Textbausteine für Ticketantworten {#textbausteine}
+## Textbausteine {#textbausteine}
 
-- `title` **Titel** – Name des Bausteins in der Auswahl, z. B. „Passwort zurückgesetzt“.
-- `body` **Text** – die Antwort mit Platzhaltern `{{name}}` (Kunde), `{{ticket}}` (Ticketnummer), `{{agent}}` (dein Name).
+Textbausteine haben eine eigene Seite mit Bereich, Gültigkeit und automatischem Anhängen an Mails: siehe [Textbausteine](/anleitung/textbausteine).
 
 ## Lead-Scoring {#scoring}
 

@@ -68,3 +68,7 @@ Alle neuen Mandantentabellen mit `tenant_id`, `UNIQUE(tenant_id,id)` und zusamme
 | Client-Server | `api_tokens` (Hash, Gerät, Ablauf, Widerruf; `kind` device/agent, `can_write`, `can_delete` für Agenten-Schlüssel, E-030), `change_log` (per Trigger), `sync_mutations` (Idempotenz), `sync_state` |
 
 Neue Spalten: `contacts` (`email_consent`, `consent_at`, `do_not_contact`, `lifecycle_stage`, `score`, `source`, `city`), `companies` (`customer_status`, `employees`), `leads` (`campaign_id`, `area_id`, `score`, `email_consent`), `opportunities.campaign_id`, `activities.case_id`, `activities.campaign_id` – FKs in MariaDB (E-009).
+
+## Textbausteine (Migration `2026_12_17_0011`, E-036)
+
+`text_snippets` (aus `2026_12_17_0004`) erhält: `mode` (`insert` zum Einfügen | `append` automatisch an Mails), `channel` (`all` | `service` | `sales` | `marketing`), `valid_from`/`valid_until` (DATE, einschließlich, Mandanten-Zeitzone), `active`, `position`, `version` (Regel 7), `updated_by_user_id`. `area_id` ist jetzt in Gebrauch, auf MariaDB mit FK `(tenant_id, area_id) → areas(tenant_id, id)`. Bestand bleibt `insert`/`service`. Index `(tenant_id, mode, channel, active)`.

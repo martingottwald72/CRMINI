@@ -49,7 +49,7 @@ final class Forms
         if ($form['double_opt_in']) {
             Messages::queue($db, $tid, ['to_email' => $data['email'], 'subject' => 'Bitte bestätigen Sie Ihre Anmeldung',
                 'body' => "Guten Tag {$data['name']},\n\nbitte bestätigen Sie Ihre Anfrage und Ihre Einwilligung mit einem Klick:\n{{base}}/f/confirm/$token\n\n"
-                    . "Wenn Sie diese Anfrage nicht gestellt haben, ignorieren Sie diese Nachricht einfach."], false, [], $msgId);
+                    . "Wenn Sie diese Anfrage nicht gestellt haben, ignorieren Sie diese Nachricht einfach.", 'channel' => 'marketing'], false, [], $msgId);
             if ($sendNow !== null && $msgId) {
                 $sendNow($msgId);
             }

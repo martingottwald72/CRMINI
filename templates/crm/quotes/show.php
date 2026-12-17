@@ -69,6 +69,9 @@ $editable = $canEdit && in_array($q['status'], ['draft', 'sent'], true);
       <h2 id="h-send">An Kunden senden</h2>
       <form method="post" action="<?= e($c->t('/quotes/' . $q['id'] . '/send')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$q['version'] ?>">
         <div class="field"><label for="qs-to">Empfänger</label><input id="qs-to" type="email" name="to_email" value="<?= e($recipient ?? '') ?>" required></div>
+        <?php $qsSn = \App\Support\Snippets::forUse($c->db(), $c->tenantId(), 'insert', 'sales', null);
+        $qsVars = $qsSn ? ['agent' => (string)($c->user['name'] ?? '')] + \App\Support\Snippets::vars($c->db(), $c->tenantId(), []) : [];
+        if ($qsSn): ?><div class="field"><label for="qs-sn">Textbaustein</label><select id="qs-sn" name="snippet_id" data-snippet-target="qs-msg"><option value="">–</option><?php foreach ($qsSn as $sn): ?><option value="<?= (int)$sn['id'] ?>" data-text="<?= e(\App\Support\Snippets::render($sn['body'], $qsVars)) ?>"><?= e($sn['title']) ?></option><?php endforeach ?></select></div><?php endif ?>
         <div class="field"><label for="qs-msg">Persönliche Nachricht (optional)</label><textarea id="qs-msg" name="message" rows="3"></textarea></div>
         <button class="btn btn-sm" type="submit">Angebot senden</button>
         <p class="hint">Der Kunde erhält einen persönlichen Link zur Online-Ansicht (gültig bis zum Ablauf des Angebots). Der Status wird „Versendet“.</p>

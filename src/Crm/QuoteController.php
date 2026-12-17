@@ -367,6 +367,16 @@ final class QuoteController
         }
         $to = Support::optionalEmail($c->req->input('to_email')) ?? throw new HttpException(422, 'Bitte eine Empfängeradresse angeben.');
         $tid = $c->tenantId();
+        $note = trim($c->req->input('message'));
+        if ($sid = (int)$c->req->input('snippet_id')) {
+            // Ohne JavaScript: gewählten Textbaustein anhängen (nur heute gültige Vertriebsbausteine, E-036)
+            $usable = array_column(\App\Support\Snippets::forUse($c->db(), $tid, 'insert', 'sales', null), 'body', 'id');
+            $sn = \App\Support\Snippets::render((string)($usable[$sid] ?? throw new HttpException(422, 'Dieser Textbaustein ist nicht (mehr) gültig.')),
+                ['agent' => (string)($c->user['name'] ?? '')] + \App\Support\Snippets::vars($c->db(), $tid, []));
+            if (!str_contains($note, trim($sn))) {
+                $note = trim($note . "\n\n" . $sn);
+            }
+        }
         $token = random_token();
         $v = $c->db()->one('SELECT valid_until FROM quote_versions WHERE tenant_id = ? AND quote_id = ? AND version_no = ?', [$tid, $q['id'], $q['current_version']]);
         $until = $v['valid_until'] ? $v['valid_until'] . ' 23:59:59' : gmdate('Y-m-d H:i:s', time() + 60 * 86400);
@@ -380,7 +390,6 @@ final class QuoteController
         if ($n !== 1) {
             throw new HttpException(409, 'Das Angebot wurde zwischenzeitlich geändert. Bitte neu laden.');
         }
-        $note = trim($c->req->input('message'));
         $sender = \App\Support\Settings::get($c->db(), $tid, 'sender_name') ?: (string)$c->tenant['name'];
         \App\Marketing\Messages::queue($c->db(), $tid, ['to_email' => $to, 'subject' => "Ihr Angebot {$q['number']}: {$q['title']}",
             'body' => "Guten Tag,\n\n" . ($note !== '' ? $note . "\n\n" : '') . "Ihr Angebot {$q['number']} (Version {$q['current_version']}) können Sie hier ansehen und ausdrucken:\n{{base}}/q/$token\n\n"

@@ -19,7 +19,8 @@ $closed = in_array($case['status'], ['resolved', 'closed'], true);
         <?= $c->csrf() ?>
         <?php if ($snippets): ?><div class="field"><label for="snip">Textbaustein</label><select id="snip" name="snippet_id" data-snippet-target="body"><option value="">–</option><?php foreach ($snippets as $sn): ?><option value="<?= (int)$sn['id'] ?>" data-text="<?= e(\App\Web\CaseController::fillSnippet($c, $case, $sn['body'])) ?>"><?= e($sn['title']) ?></option><?php endforeach ?></select>
           <div class="hint">Wird in das Textfeld übernommen (ohne JavaScript beim Speichern angehängt).</div></div><?php endif ?>
-        <div class="field"><label for="body">Antwort oder Notiz</label><textarea id="body" name="body" rows="7"></textarea></div>
+        <div class="field"><label for="body">Antwort oder Notiz</label><textarea id="body" name="body" rows="7"<?= $appended ? ' aria-describedby="body-app"' : '' ?>></textarea>
+          <?php if ($appended): ?><div class="hint" id="body-app">An Antworten per Mail wird automatisch angehängt: <?= e(implode(', ', $appended)) ?>.</div><?php endif ?></div>
         <fieldset class="field"><legend class="visually-hidden">Art</legend><div class="checks">
           <label><input type="radio" name="kind" value="reply" checked> Antwort an Kunden<?= $case['requester_email'] || $contact ? '' : ' (keine E-Mail hinterlegt – wird nur dokumentiert)' ?></label>
           <label><input type="radio" name="kind" value="note"> Interne Notiz</label></div></fieldset>
