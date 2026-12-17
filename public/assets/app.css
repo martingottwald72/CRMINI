@@ -482,3 +482,12 @@ main.plain .brand-logo img { max-height: 72px; padding: 0; }
 .logo-preview img { display: block; max-height: 72px; max-width: 280px; }
 .doc .doc-logo { display: block; max-height: 22mm; max-width: 60mm; margin: 0 0 .5rem auto; }
 @media (max-width: 767px) { .brand.brand-logo { display: block; padding: var(--sp-2) var(--sp-3) 0; } .brand-logo img { max-height: 32px; } }
+
+/* Kachelabstände (Sichtprüfung 17.12.2026): Kacheln, Raster und Detailbereiche
+   halten untereinander immer denselben Abstand – auch wenn eine Kachel wächst.
+   Innerhalb eines Rasters regelt allein `gap` den Abstand, damit nebeneinander
+   liegende Kacheln oben bündig bleiben. */
+:is(.card, .grid, .detail, .table-wrap, .kpis) + :is(.card, .grid, .detail, .table-wrap) { margin-top: var(--sp-4); }
+:is(.grid, .detail) > :is(.card, .grid, .detail, .table-wrap, div, section, aside, form) { margin-top: 0; }
+/* Zwei Kacheln nebeneinander (ohne Spalten-Wrapper) wachsen auf gleiche Höhe. */
+.detail:not(:has(> div)) { align-items: stretch; }
