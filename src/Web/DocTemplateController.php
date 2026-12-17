@@ -13,7 +13,7 @@ use App\Sales\DocTemplates;
 use App\Support\Logo;
 
 /**
- * Vorlagen-Editor für Kundendokumente (E-035): Angebote, später Rechnungen. Recht: tenant.admin.
+ * Vorlagen-Editor für Kundendokumente (E-038): Angebote, später Rechnungen. Recht: tenant.admin.
  * Vorschau mit synthetischen Beispieldaten im eigenen Rahmen (frame-ancestors 'self').
  */
 final class DocTemplateController

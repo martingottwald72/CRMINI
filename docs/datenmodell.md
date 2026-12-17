@@ -69,7 +69,7 @@ Alle neuen Mandantentabellen mit `tenant_id`, `UNIQUE(tenant_id,id)` und zusamme
 
 Neue Spalten: `contacts` (`email_consent`, `consent_at`, `do_not_contact`, `lifecycle_stage`, `score`, `source`, `city`), `companies` (`customer_status`, `employees`), `leads` (`campaign_id`, `area_id`, `score`, `email_consent`), `opportunities.campaign_id`, `activities.case_id`, `activities.campaign_id` – FKs in MariaDB (E-009).
 
-## Dokumentvorlagen (Migration `2026_12_17_0010`, E-035)
+## Dokumentvorlagen (Migration `2026_12_18_0013`, E-038)
 
 | Tabelle | Inhalt |
 | --- | --- |

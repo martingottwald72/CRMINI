@@ -37,7 +37,7 @@ final class Logo
         return self::exists($c, $key) ? '/logo/' . str_replace('.', '-', $key) : null;
     }
 
-    /** URL zu einem gespeicherten Schlüssel (z. B. eigenes Dokumentlogo einer Vorlage, E-035) oder null. */
+    /** URL zu einem gespeicherten Schlüssel (z. B. eigenes Dokumentlogo einer Vorlage, E-038) oder null. */
     public static function keyUrl(Ctx $c, string $key): ?string
     {
         return self::exists($c, $key) ? '/logo/' . str_replace('.', '-', $key) : null;

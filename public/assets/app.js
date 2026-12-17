@@ -14,7 +14,7 @@
   document.querySelectorAll('select[data-autosubmit]').forEach(function (sel) {
     sel.addEventListener('change', function () { if (sel.value !== sel.getAttribute('data-current')) { sel.form.requestSubmit(); } });
   });
-  // Vorlagen-Editor (E-035): Vorschau im Rahmen nach Änderungen aktualisieren (ohne JavaScript: Knopf „Vorschau aktualisieren“).
+  // Vorlagen-Editor (E-038): Vorschau im Rahmen nach Änderungen aktualisieren (ohne JavaScript: Knopf „Vorschau aktualisieren“).
   // Die Logodatei wird dabei nicht mitgeschickt – sie erscheint nach dem Speichern.
   document.querySelectorAll('form[data-live-preview]').forEach(function (form) {
     var btn = form.querySelector('[data-preview-button]');

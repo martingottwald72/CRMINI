@@ -1,6 +1,6 @@
 <?php
 /**
- * Kopf eines Kundendokuments nach Dokumentvorlage (E-035) – gemeinsam für Angebote und künftig Rechnungen.
+ * Kopf eines Kundendokuments nach Dokumentvorlage (E-038) – gemeinsam für Angebote und künftig Rechnungen.
  * Erwartet: $tpl (DocTemplates::resolve), $styleNonce, $tenant, $tenantId, $recipient (Klartext), $ph (Platzhalter).
  */
 use App\Sales\DocTemplates;

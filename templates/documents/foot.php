@@ -1,5 +1,5 @@
 <?php
-/** Fuß eines Kundendokuments: bis zu drei Spalten (z. B. Anschrift · Bank · Register), E-035. */
+/** Fuß eines Kundendokuments: bis zu drei Spalten (z. B. Anschrift · Bank · Register), E-038. */
 use App\Sales\DocTemplates;
 $cols = array_values(array_filter(array_map(fn($k) => DocTemplates::fill($tpl['config'][$k], $ph), ['footer_1', 'footer_2', 'footer_3']), fn($t) => $t !== ''));
 ?>

@@ -74,7 +74,7 @@ final class TenantDeleter
                 throw new \DomainException($why);
             }
             $logo = (string)($this->db->value("SELECT value FROM tenant_settings WHERE tenant_id = ? AND name = 'logo'", [$tid]) ?? '');
-            // eigene Dokumentlogos der Vorlagen (E-035)
+            // eigene Dokumentlogos der Vorlagen (E-038)
             $docLogos = array_column($this->db->all('SELECT logo_key FROM document_templates WHERE tenant_id = ? AND logo_key IS NOT NULL', [$tid]), 'logo_key');
             $base = $tenant['slug'] . '-' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(4));
             $file = $dir . '/' . $base . (function_exists('gzopen') ? '.json.gz' : '.json');

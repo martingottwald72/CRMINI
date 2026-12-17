@@ -175,7 +175,7 @@ return static function (App $app): void {
     $app->route('GET', "$t/import", [ImportController::class, 'form'], ['perm' => 'import.run']);
     $app->route('POST', "$t/import", [ImportController::class, 'run'], ['perm' => 'import.run']);
 
-    // Vorlagen-Editor für Kundendokumente (E-035)
+    // Vorlagen-Editor für Kundendokumente (E-038)
     $dt = ['perm' => 'tenant.admin'];
     $app->route('GET', "$t/document-templates", [\App\Web\DocTemplateController::class, 'index'], $dt);
     $app->route('GET', "$t/document-templates/new", [\App\Web\DocTemplateController::class, 'create'], $dt);

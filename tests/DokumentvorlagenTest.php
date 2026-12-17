@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/** Vorlagen-Editor für Angebote (E-035): Gestaltung, Logo, Vorschau, Auswahl je Angebot, Rechte, Mandantengrenze, CSP. */
+/** Vorlagen-Editor für Angebote (E-038): Gestaltung, Logo, Vorschau, Auswahl je Angebot, Rechte, Mandantengrenze, CSP. */
 
 function dv_setup(): array
 {
@@ -33,7 +33,7 @@ function dv_nonce_ok(App\Core\Response $r): bool
 }
 
 return [
-    'Dokumentvorlagen (E-035): anlegen mit eigenem Logo, wird Standard, gilt für Druckansicht und Online-Link' => function () {
+    'Dokumentvorlagen (E-038): anlegen mit eigenem Logo, wird Standard, gilt für Druckansicht und Online-Link' => function () {
         extract(dv_setup());
         T::eq(200, $br->get('/t/alpha/document-templates')->status, 'Übersicht');
         $new = $br->get('/t/alpha/document-templates/new');
@@ -73,7 +73,7 @@ return [
         T::eq(409, $br->post("/t/alpha/document-templates/{$tpl['id']}", dv_form(['version' => $v]))->status, 'veraltete Version → Konflikt');
     },
 
-    'Dokumentvorlagen (E-035): ohne Vorlage wie bisher, Vorschau mit Beispieldaten im eigenen Rahmen' => function () {
+    'Dokumentvorlagen (E-038): ohne Vorlage wie bisher, Vorschau mit Beispieldaten im eigenen Rahmen' => function () {
         extract(dv_setup());
         App\Support\Settings::set($env->db, $t, 'doc_sender', 'Alter Absender');
         App\Support\Settings::set($env->db, $t, 'doc_footer', 'Alte Fußzeile');
@@ -99,7 +99,7 @@ return [
         T::eq(419, $br->post('/t/alpha/document-templates/preview', dv_form(), false)->status, 'CSRF');
     },
 
-    'Dokumentvorlagen (E-035): Prüfung der Werte, kein CSS/HTML aus Eingaben' => function () {
+    'Dokumentvorlagen (E-038): Prüfung der Werte, kein CSS/HTML aus Eingaben' => function () {
         extract(dv_setup());
         foreach ([['accent' => '#000;}body{x'], ['accent' => 'red'], ['logo_width' => '999'], ['font_size' => '3'], ['font' => 'comic'], ['logo_mode' => 'x'],
                   ['logo_position' => 'top'], ['heading' => ''], ['name' => ''], ['intro' => str_repeat('x', 4001)]] as $bad) {
@@ -119,7 +119,7 @@ return [
         T::contains('width:20mm', $css, 'Breite begrenzt');
     },
 
-    'Dokumentvorlagen (E-035): mehrere Vorlagen, Auswahl je Angebot, Standard wechseln, Kopie, Löschen' => function () {
+    'Dokumentvorlagen (E-038): mehrere Vorlagen, Auswahl je Angebot, Standard wechseln, Kopie, Löschen' => function () {
         extract(dv_setup());
         $br->post('/t/alpha/document-templates', dv_form(['name' => 'Eins', 'heading' => 'Angebot Eins']));
         $br->post('/t/alpha/document-templates', dv_form(['name' => 'Zwei', 'heading' => 'Angebot Zwei']));
@@ -142,7 +142,7 @@ return [
         T::eq($one, (int)$env->db->value('SELECT id FROM document_templates WHERE is_default = 1'), 'neuer Standard');
     },
 
-    'Dokumentvorlagen (E-035): nur tenant.admin, Mandantengrenze bei Editor, Vorschau und Auswahl' => function () {
+    'Dokumentvorlagen (E-038): nur tenant.admin, Mandantengrenze bei Editor, Vorschau und Auswahl' => function () {
         extract(dv_setup());
         $br->post('/t/alpha/document-templates', dv_form());
         $id = (int)$env->db->value('SELECT id FROM document_templates WHERE tenant_id = ?', [$t]);

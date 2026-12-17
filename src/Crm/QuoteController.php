@@ -343,7 +343,7 @@ final class QuoteController
         return self::renderDocument($c, self::documentData($c->db(), $c->tenantId(), $q, (int)$c->req->q('v', '0')) + ['public' => false]);
     }
 
-    /** Dokument mit Vorlagen-Stil ausgeben (Style-Block nur mit CSP-Nonce, E-035). */
+    /** Dokument mit Vorlagen-Stil ausgeben (Style-Block nur mit CSP-Nonce, E-038). */
     public static function renderDocument(Ctx $c, array $data, bool $preview = false): Response
     {
         $nonce = DocTemplates::nonce();

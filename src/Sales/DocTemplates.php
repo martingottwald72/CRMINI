@@ -11,7 +11,7 @@ use App\Support\Logo;
 use App\Support\Settings;
 
 /**
- * Dokumentvorlagen (E-035): Gestaltung von Angeboten – vorbereitet für weitere Dokumentarten (Rechnungen).
+ * Dokumentvorlagen (E-038): Gestaltung von Angeboten – vorbereitet für weitere Dokumentarten (Rechnungen).
  *
  * Eine Vorlage speichert nur geprüfte Werte (Auswahllisten, Zahlen mit Grenzen, Farbe als #rrggbb, Klartext).
  * Texte werden bei der Ausgabe mit e() maskiert; Platzhalter {{name}} werden vorher durch Klartext ersetzt.

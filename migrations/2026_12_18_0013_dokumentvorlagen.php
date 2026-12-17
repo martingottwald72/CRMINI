@@ -1,5 +1,5 @@
 <?php
-// E-035: Dokumentvorlagen (Vorlagen-Editor) für Angebote – später auch für Rechnungen (Spalte kind).
+// E-038: Dokumentvorlagen (Vorlagen-Editor) für Angebote – später auch für Rechnungen (Spalte kind).
 // Gestaltung als JSON in `config` (nur geprüfte Werte, siehe App\Sales\DocTemplates), eigenes Dokumentlogo
 // wie das Mandantenlogo unter storage/logos/<Schlüssel>. Angebote verweisen optional auf eine Vorlage;
 // ohne Verweis gilt die Standardvorlage des Mandanten, ohne Vorlage die bisherigen Einstellungen.
