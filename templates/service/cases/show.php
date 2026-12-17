@@ -13,14 +13,19 @@ $closed = in_array($case['status'], ['resolved', 'closed'], true);
       <?php if ($case['description'] && !array_filter($messages, fn($m) => $m['direction'] === 'in')): ?><p class="body"><?= nl2br(e($case['description'])) ?></p><?php endif ?>
       <?php if ($messages): ?><ol class="thread"><?php foreach ($messages as $m): ?>
         <li class="<?= e($m['direction']) ?>"><div class="meta"><?= ['in' => 'Kunde', 'out' => 'Antwort', 'note' => 'Interne Notiz'][$m['direction']] ?><?= (int)($m['is_question'] ?? 0) === 1 ? ' · <span class="badge">Rückfrage</span>' : '' ?> · <?= e($m['author'] ?? $m['from_email'] ?? '') ?> · <?= e(fmt_dt($m['created_at'], $c->tz())) ?><?php
-          if ($m['direction'] === 'out' && !empty($m['mail_status'])): ?> · <span class="badge<?= $m['mail_status'] === 'failed' ? ' badge-danger' : '' ?>" title="<?= e((string)$m['mail_reason']) ?>"><?= e(['queued' => 'Versand geplant', 'sending' => 'wird versendet', 'sent' => 'versendet', 'suppressed' => 'nicht versendet', 'failed' => 'Versand fehlgeschlagen'][$m['mail_status']] ?? $m['mail_status']) ?></span><?php endif ?></div><?= nl2br(e($m['body'])) ?></li>
+          if ($m['direction'] === 'out' && !empty($m['mail_status'])): ?> · <span class="badge<?= $m['mail_status'] === 'failed' ? ' badge-danger' : '' ?>" title="<?= e((string)$m['mail_reason']) ?>"><?= e(['queued' => 'Versand geplant', 'sending' => 'wird versendet', 'sent' => 'versendet', 'suppressed' => 'nicht versendet', 'failed' => 'Versand fehlgeschlagen'][$m['mail_status']] ?? $m['mail_status']) ?></span><?php endif ?></div><?php
+          if (!empty($m['body_html'])): ?><div class="rich"><?= \App\Support\RichText::sanitize((string)$m['body_html']) ?></div><?php else: ?><?= nl2br(e($m['body'])) ?><?php endif ?><?php
+          if (!empty($m['outbound_message_id']) && ($mf = \App\Support\MailAttachments::ofMessage($c, (int)$m['outbound_message_id']))): ?>
+          <p class="small mail-files">Anhänge: <?= implode(', ', array_map(fn($f) => '<a href="' . e($c->t('/files/' . $f['id'])) . '">' . e($f['filename']) . '</a>', $mf)) ?></p><?php endif ?></li>
       <?php endforeach ?></ol><?php endif ?>
       <?php if ($canEdit): ?>
-      <form method="post" action="<?= e($c->t('/cases/' . $case['id'] . '/messages')) ?>" class="form">
+      <form method="post" action="<?= e($c->t('/cases/' . $case['id'] . '/messages')) ?>" class="form" enctype="multipart/form-data">
         <?= $c->csrf() ?>
         <?php if ($snippets): ?><div class="field"><label for="snip">Textbaustein</label><select id="snip" name="snippet_id" data-snippet-target="body"><option value="">–</option><?php foreach ($snippets as $sn): ?><option value="<?= (int)$sn['id'] ?>" data-text="<?= e(\App\Web\CaseController::fillSnippet($c, $case, $sn['body'])) ?>"><?= e($sn['title']) ?></option><?php endforeach ?></select>
           <div class="hint">Wird in das Textfeld übernommen (ohne JavaScript beim Speichern angehängt).</div></div><?php endif ?>
-        <div class="field"><label for="body">Antwort oder Notiz</label><textarea id="body" name="body" rows="7"></textarea></div>
+        <?= $view->partial('partials/rich-editor', ['c' => $c, 'id' => 'body', 'name' => 'body', 'label' => 'Antwort oder Notiz', 'rows' => 8,
+            'attach' => true, 'files' => \App\Support\Attachments::list($c, 'case', (int)$case['id']),
+            'hint' => 'Anhänge gehen mit einer Antwort an den Kunden hinaus; bei internen Notizen werden sie nur am Ticket abgelegt.']) ?>
         <fieldset class="field"><legend class="visually-hidden">Art</legend><div class="checks">
           <label><input type="radio" name="kind" value="reply" checked> Antwort an Kunden<?= $case['requester_email'] || $contact ? '' : ' (keine E-Mail hinterlegt – wird nur dokumentiert)' ?></label>
           <label><input type="radio" name="kind" value="note"> Interne Notiz</label></div></fieldset>

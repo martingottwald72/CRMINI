@@ -62,7 +62,8 @@ $canCreate = $c->authz()->has('activity.create');
         <?php elseif ($a['type'] !== 'system' && $a['owner_name']): ?>
           <span class="muted small">· <?= e($a['owner_name']) ?></span>
         <?php endif ?>
-        <?php if ($a['body']): ?><div class="body"><?= e($a['body']) ?></div><?php endif ?>
+        <?php if (!empty($a['body_html'])): ?><div class="body rich"><?= \App\Support\RichText::sanitize((string)$a['body_html']) ?></div>
+        <?php elseif ($a['body']): ?><div class="body"><?= e($a['body']) ?></div><?php endif ?>
       </div>
     </li>
     <?php endforeach ?>

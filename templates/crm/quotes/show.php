@@ -67,9 +67,10 @@ $editable = $canEdit && in_array($q['status'], ['draft', 'sent'], true);
     <?php if ($editable): ?>
     <section class="card" aria-labelledby="h-send">
       <h2 id="h-send">An Kunden senden</h2>
-      <form method="post" action="<?= e($c->t('/quotes/' . $q['id'] . '/send')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$q['version'] ?>">
+      <form method="post" action="<?= e($c->t('/quotes/' . $q['id'] . '/send')) ?>" class="form" enctype="multipart/form-data"><?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$q['version'] ?>">
         <div class="field"><label for="qs-to">Empfänger</label><input id="qs-to" type="email" name="to_email" value="<?= e($recipient ?? '') ?>" required></div>
-        <div class="field"><label for="qs-msg">Persönliche Nachricht (optional)</label><textarea id="qs-msg" name="message" rows="3"></textarea></div>
+        <?= $view->partial('partials/rich-editor', ['c' => $c, 'id' => 'qs-msg', 'name' => 'message', 'label' => 'Persönliche Nachricht (optional)', 'rows' => 5,
+            'attach' => true, 'files' => $attachments]) ?>
         <button class="btn btn-sm" type="submit">Angebot senden</button>
         <p class="hint">Der Kunde erhält einen persönlichen Link zur Online-Ansicht (gültig bis zum Ablauf des Angebots). Der Status wird „Versendet“.</p>
       </form>
