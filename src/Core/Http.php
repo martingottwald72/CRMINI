@@ -41,7 +41,12 @@ final class Request
             $_GET,
             $_POST,
             $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0',
-            (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+            // Shared Hosting (z. B. ALL-INKL) beendet TLS oft vor Apache: dann fehlt HTTPS, gesetzt sind Port oder Forwarded-Header.
+            // Wirkung nur auf die HTTPS-Umleitung; Cookies bleiben in prod immer "secure".
+            (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https'
+                || strtolower((string)($_SERVER['REQUEST_SCHEME'] ?? '')) === 'https'
+                || (string)($_SERVER['SERVER_PORT'] ?? '') === '443',
             $headers,
             $body,
             $_FILES,
