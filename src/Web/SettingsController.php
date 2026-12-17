@@ -59,7 +59,7 @@ final class SettingsController
                     $alias = Support::optionalEmail($c->req->input('email_alias'));
                     $data = ['name' => mb_substr($name, 0, 100), 'kind' => $kind, 'email_alias' => $alias, 'keywords' => Support::str($c, 'keywords', 2000),
                         'default_assignee_user_id' => Support::member($c, $c->req->input('default_assignee_user_id')), 'default_team_id' => Support::team($c, $c->req->input('default_team_id')),
-                        'updated_at' => $now];
+                        'round_robin' => (int)!empty($c->req->post['round_robin']), 'updated_at' => $now];
                     $id = (int)$c->req->input('id');
                     if ($id) {
                         $db->update('areas', $data, 'tenant_id = ? AND id = ?', [$tid, $id]);

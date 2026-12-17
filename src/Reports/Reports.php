@@ -259,12 +259,9 @@ final class Reports
         $today = new \DateTimeImmutable(gmdate('Y-m-d'));
         foreach ($db->all("SELECT x.*, co.name AS company_name FROM contracts x JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id AND $cw
                            WHERE $xw AND x.status <> 'draft' AND x.start_date IS NOT NULL", [...$cp, ...$xp]) as $x) {
-            $end = min($today, new \DateTimeImmutable($x['end_date'] && $x['status'] !== 'active' ? $x['end_date'] : $today->format('Y-m-d')));
-            $diff = (new \DateTimeImmutable($x['start_date']))->diff($end);
-            $months = $diff->invert ? 0 : $diff->y * 12 + $diff->m + ($diff->d > 0 ? 1 : 0);
             $cid = (int)$x['company_id'];
             $byCo[$cid] ??= ['id' => $cid, 'name' => $x['company_name'], 'revenue' => 0, 'deals' => 0, 'contract_revenue' => 0];
-            $byCo[$cid]['contract_revenue'] += Contracts::mrr($x) * $months;
+            $byCo[$cid]['contract_revenue'] += Contracts::revenueToDate($x, $today);
         }
         foreach ($byCo as &$r) {
             $r['clv'] = $r['revenue'] + $r['contract_revenue'];

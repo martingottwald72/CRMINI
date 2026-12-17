@@ -21,7 +21,7 @@ $entity = $row['entity'] === 'lead' ? 'lead' : 'contact';
     <?php foreach ($rules as $i => $r): ?>
     <div class="rule-row">
       <label class="visually-hidden" for="rf-<?= $i ?>">Feld <?= $i + 1 ?></label>
-      <select id="rf-<?= $i ?>" name="rules[<?= $i ?>][field]"><option value="">– Feld –</option><?php foreach (Segments::FIELDS[$entity] as $k => [$l]): ?><option value="<?= e($k) ?>"<?= ($r['field'] ?? '') === $k ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach ?></select>
+      <select id="rf-<?= $i ?>" name="rules[<?= $i ?>][field]"><option value="">– Feld –</option><?php foreach (Segments::fields($c->db(), $c->tenantId(), $entity) as $k => $l): ?><option value="<?= e($k) ?>"<?= ($r['field'] ?? '') === $k ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach ?></select>
       <label class="visually-hidden" for="ro-<?= $i ?>">Bedingung <?= $i + 1 ?></label>
       <select id="ro-<?= $i ?>" name="rules[<?= $i ?>][op]"><?php foreach (Segments::OPS as $k => $l): ?><option value="<?= e($k) ?>"<?= ($r['op'] ?? '') === $k ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach ?></select>
       <label class="visually-hidden" for="rv-<?= $i ?>">Wert <?= $i + 1 ?></label>

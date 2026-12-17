@@ -91,10 +91,7 @@ final class CompanyController
         $mrr = 0;
         $today = new \DateTimeImmutable(gmdate('Y-m-d'));
         foreach ($db->all("SELECT x.* FROM contracts x WHERE $xw AND x.deleted_at IS NULL AND x.company_id = ? AND x.status <> 'draft' AND x.start_date IS NOT NULL", [...$xp, $companyId]) as $x) {
-            $end = min($today, new \DateTimeImmutable($x['end_date'] && $x['status'] !== 'active' ? $x['end_date'] : $today->format('Y-m-d')));
-            $diff = (new \DateTimeImmutable($x['start_date']))->diff($end);
-            $months = $diff->invert ? 0 : $diff->y * 12 + $diff->m + ($diff->d > 0 ? 1 : 0);
-            $contract += \App\Sales\Contracts::mrr($x) * $months;
+            $contract += \App\Sales\Contracts::revenueToDate($x, $today);
             $mrr += $x['status'] === 'active' ? \App\Sales\Contracts::mrr($x) : 0;
         }
         $out['value'] = ['won' => $won, 'contract' => $contract, 'clv' => $won + $contract, 'mrr' => $mrr];

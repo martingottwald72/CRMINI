@@ -51,8 +51,31 @@ final class Duplicates
         [$w, $p] = $scope;
         if ($kind === 'contact') {
             $rows = $db->all("SELECT x.id, x.first_name, x.last_name, x.email, x.company_id, x.created_at FROM contacts x
-                              WHERE $w AND x.email IS NOT NULL AND x.email <> '' ORDER BY x.id LIMIT 5000", $p);
-            $key = fn($r) => mb_strtolower((string)$r['email']);
+                              WHERE $w ORDER BY x.id LIMIT 5000", $p);
+            // gleiche E-Mail-Adresse, außerdem gleicher Vor- und Nachname (Hinweis, z. B. neue Adresse nach Firmenwechsel)
+            $groups = [];
+            foreach ($rows as $r) {
+                if ((string)$r['email'] !== '') {
+                    $groups['mail:' . mb_strtolower((string)$r['email'])][] = $r;
+                }
+            }
+            $inMail = [];
+            foreach ($groups as $g) {
+                if (count($g) > 1) {
+                    foreach ($g as $r) {
+                        $inMail[(int)$r['id']] = true;
+                    }
+                }
+            }
+            foreach ($rows as $r) {
+                $name = trim((string)preg_replace('/[^\p{L}\p{N}]+/u', ' ', mb_strtolower($r['first_name'] . ' ' . $r['last_name'])));
+                if (trim((string)$r['first_name']) !== '' && trim((string)$r['last_name']) !== '') {
+                    $groups['name:' . $name][] = $r;
+                }
+            }
+            // Namensgruppen nur, wenn sie nicht vollständig in einer Adressgruppe aufgehen
+            return array_values(array_filter($groups, fn($g, $k) => count($g) > 1
+                && (str_starts_with($k, 'mail:') || array_filter($g, fn($r) => !isset($inMail[(int)$r['id']]))), ARRAY_FILTER_USE_BOTH));
         } else {
             $rows = $db->all("SELECT x.id, x.name, x.city, x.created_at FROM companies x WHERE $w ORDER BY x.id LIMIT 5000", $p);
             $key = fn($r) => self::normalizeName((string)$r['name']);

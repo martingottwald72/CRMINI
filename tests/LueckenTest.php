@@ -865,4 +865,60 @@ return [
         $rep = $br->get('/t/alpha/reports?r=service')->body;
         T::ok(preg_match('#<div class="value">([1-9]\d*)</div><div class="label">[^<]*(Frist|überfällig)#u', $rep) === 1, 'verletzte Erstreaktionsfrist zählt als Frist überschritten');
     },
+    'Fachabnahme 2 Rest: eigene Felder in Zielgruppe und Export, Dubletten über den Namen, Rundum-Verteilung, Kundenwert ohne Doppelzählung' => function () {
+        extract(lk_setup());
+        $db = $env->db;
+        $now = utc_now();
+        $br = $env->browser();
+        $br->login('chef@alpha.de');
+        // eigene Felder
+        $fid = $db->insert('custom_fields', ['tenant_id' => $t, 'resource' => 'contact', 'field_key' => 'heimathafen', 'label' => 'Heimathafen', 'type' => 'text', 'position' => 1, 'created_at' => $now]);
+        $k1 = lk_contact($env, $t, ['first_name' => 'Hanna', 'last_name' => 'Hafen', 'email' => 'hanna@kunde-r2.de', 'owner_user_id' => $admin]);
+        $k2 = lk_contact($env, $t, ['first_name' => 'Ole', 'last_name' => 'Ost', 'email' => 'ole@kunde-r2.de', 'owner_user_id' => $admin]);
+        $db->insert('custom_values', ['tenant_id' => $t, 'field_id' => $fid, 'record_id' => $k1, 'value' => 'Kiel', 'updated_at' => $now]);
+        $db->insert('custom_values', ['tenant_id' => $t, 'field_id' => $fid, 'record_id' => $k2, 'value' => 'Lübeck', 'updated_at' => $now]);
+        $rules = App\Marketing\Segments::validate('contact', [['field' => 'cf.heimathafen', 'op' => 'eq', 'value' => 'kiel']]);
+        $ids = App\Marketing\Segments::ids($db, $t, ['entity' => 'contact', 'match_mode' => 'all', 'rules' => json_encode($rules)]);
+        T::eq([$k1], $ids, 'Zielgruppe nach eigenem Feld');
+        T::eq(422, (function () { try { App\Marketing\Segments::validate('contact', [['field' => "cf.x') OR 1=1 --", 'op' => 'eq', 'value' => '']]); return 200; } catch (App\Core\HttpException $e) { return $e->status; } })(), 'nur gültige Feldschlüssel');
+        T::contains('Heimathafen (eigenes Feld)', $br->get('/t/alpha/segments/new')->body, 'Feld in der Auswahl');
+        $csv = $br->get('/t/alpha/export/contacts')->body;
+        T::contains('Heimathafen', $csv, 'Spalte im Export');
+        T::contains('Lübeck', $csv, 'Wert im Export');
+        T::notContains('_id', $csv, 'keine interne Kennung');
+        // Dubletten über den Namen
+        $k3 = lk_contact($env, $t, ['first_name' => 'Hanna', 'last_name' => 'Hafen', 'email' => 'h.hafen@neue-firma-r2.de', 'owner_user_id' => $admin]);
+        T::contains('Gleicher Name: Hanna Hafen', $br->get('/t/alpha/duplicates')->body, 'Namensdublette in der Liste');
+        $r = $br->post('/t/alpha/contacts', ['first_name' => 'Hanna', 'last_name' => 'Hafen', 'email' => 'hanna.privat@mail-r2.de']);
+        T::eq(422, $r->status, 'Warnung bei gleichem Namen');
+        T::contains('Trotzdem neu anlegen', $r->body, 'Ausweg');
+        // Rundum-Verteilung
+        $vt = $env->teamId($t, 'Vertrieb');
+        $area = $db->insert('areas', ['tenant_id' => $t, 'name' => 'Vertrieb Web', 'kind' => 'sales', 'default_team_id' => $vt, 'round_robin' => 1, 'position' => 1, 'created_at' => $now, 'updated_at' => $now]);
+        $areaRow = $db->one('SELECT * FROM areas WHERE id = ?', [$area]);
+        $members = array_map('intval', array_column($db->all("SELECT m.user_id FROM team_members tm JOIN memberships m ON m.tenant_id = tm.tenant_id AND m.id = tm.membership_id WHERE tm.tenant_id = ? AND tm.team_id = ?", [$t, $vt]), 'user_id'));
+        $got = [];
+        for ($i = 0; $i < count($members); $i++) {
+            $u = App\Crm\LeadRouting::assignee($db, $t, $areaRow);
+            $got[] = $u;
+            $db->insert('leads', ['tenant_id' => $t, 'title' => "RR $i", 'status' => 'new', 'priority' => 'normal', 'owner_user_id' => $u, 'created_at' => $now, 'updated_at' => $now]);
+        }
+        sort($got);
+        sort($members);
+        T::eq($members, $got, 'jedes Teammitglied bekommt reihum einen Lead');
+        // Kundenwert: Vertrag aus Auftrag zählt die erste Laufzeit nicht doppelt
+        $co = $env->company($t, 'Dampfer R2', $admin);
+        $stg = $db->one("SELECT id, pipeline_id FROM pipeline_stages WHERE tenant_id = ? AND kind = 'won' LIMIT 1", [$t]);
+        $opp = $db->insert('opportunities', ['tenant_id' => $t, 'title' => 'Wartung 12 Monate', 'company_id' => $co, 'pipeline_id' => $stg['pipeline_id'], 'stage_id' => $stg['id'], 'currency' => 'EUR',
+            'amount_cents' => 1200000, 'probability' => 100, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        $ord = $db->insert('orders', ['tenant_id' => $t, 'opportunity_id' => $opp, 'company_id' => $co, 'number' => 'AU-R2-1', 'title' => 'Wartung', 'amount_cents' => 1200000, 'ordered_at' => $now, 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        $db->insert('contracts', ['tenant_id' => $t, 'number' => 'V-R2-1', 'title' => 'Wartung', 'company_id' => $co, 'order_id' => $ord, 'status' => 'active', 'start_date' => gmdate('Y-m-d', time() - 150 * 86400),
+            'renewal_term_months' => 12, 'value_cents' => 100000, 'billing_interval' => 'monthly', 'owner_user_id' => $admin, 'created_at' => $now, 'updated_at' => $now]);
+        $biz = (function () use ($env, $t, $admin, $co) {
+            $page = $env->browser();
+            $page->login('chef@alpha.de');
+            return $page->get("/t/alpha/companies/$co")->body;
+        })();
+        T::ok(preg_match('#<div class="value">12\.000,00 €</div><div class="label">Kundenwert bisher#u', $biz) === 1, 'Kundenwert = Auftrag, Vertrag in erster Laufzeit nicht zusätzlich');
+    },
 ];

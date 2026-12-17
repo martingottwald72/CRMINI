@@ -79,7 +79,7 @@ final class Forms
         $tid = (int)$form['tenant_id'];
         $now = utc_now();
         $area = $form['area_id'] ? $db->one('SELECT * FROM areas WHERE tenant_id = ? AND id = ?', [$tid, $form['area_id']]) : null;
-        $owner = $area['default_assignee_user_id'] ?? null;
+        $owner = \App\Crm\LeadRouting::assignee($db, $tid, $area);
         $source = 'Webformular „' . $form['name'] . '“ – ' . $how;
         // Dublettenprüfung: offener Lead mit derselben Adresse wird ergänzt statt neu angelegt
         $existing = \App\Crm\Duplicates::openLeadByEmail($db, $tid, (string)$data['email']);

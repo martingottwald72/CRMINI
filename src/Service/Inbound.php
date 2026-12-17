@@ -53,7 +53,7 @@ final class Inbound
             $id = $db->insert('leads', ['tenant_id' => $tid, 'title' => $subject, 'contact_name' => $fromName ?: null, 'email' => $from ?: null,
                 'source' => 'E-Mail', 'status' => 'new', 'priority' => 'normal', 'notes' => mb_substr($text, 0, 10000), 'area_id' => $areaId,
                 'contact_id' => $contact ? (int)$contact['id'] : null, 'company_id' => $contact && $contact['company_id'] ? (int)$contact['company_id'] : null,
-                'owner_user_id' => $contact['owner_user_id'] ?? ($area['default_assignee_user_id'] ?? null), 'team_id' => $contact['team_id'] ?? ($area['default_team_id'] ?? null),
+                'owner_user_id' => $contact['owner_user_id'] ?? \App\Crm\LeadRouting::assignee($db, $tid, $area), 'team_id' => $contact['team_id'] ?? ($area['default_team_id'] ?? null),
                 'created_at' => $now, 'updated_at' => $now]);
             Events::emit($db, $tid, null, 'lead.created', 'lead', $id);
             return ['type' => 'lead', 'id' => $id];

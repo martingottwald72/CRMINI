@@ -4,7 +4,7 @@
 <?php if ($can['tenant']): ?>
 <section class="card" id="area" aria-labelledby="h-areas"><h2 id="h-areas">Bereiche (Anfragekategorien)</h2>
   <p class="muted small">Eingehende Anfragen (E-Mail, Formular, Ticket) werden über die Empfängeradresse oder Schlüsselwörter einem Bereich zugeordnet. Vertriebsbereiche erzeugen Leads, Servicebereiche Tickets.</p>
-  <?php foreach ([...$areas, ['id' => '', 'name' => '', 'kind' => 'both', 'email_alias' => '', 'keywords' => '', 'default_assignee_user_id' => null, 'default_team_id' => null]] as $a): ?>
+  <?php foreach ([...$areas, ['id' => '', 'name' => '', 'kind' => 'both', 'email_alias' => '', 'keywords' => '', 'default_assignee_user_id' => null, 'default_team_id' => null, 'round_robin' => 0]] as $a): ?>
   <details<?= $a['id'] === '' ? '' : '' ?>><summary><?= $a['id'] === '' ? 'Neuen Bereich anlegen' : e($a['name']) . ' <span class="muted small">(' . ['sales' => 'Vertrieb', 'service' => 'Service', 'both' => 'beides'][$a['kind']] . ($a['email_alias'] ? ', ' . e($a['email_alias']) : '') . ')</span>' ?></summary>
     <form method="post" action="<?= e($c->t('/settings')) ?>" class="form"><?= $c->csrf() ?><input type="hidden" name="section" value="area"><input type="hidden" name="id" value="<?= e($a['id']) ?>">
       <?= $view->partial('partials/fields', ['row' => $a, 'fields' => [
@@ -13,6 +13,7 @@
           ['email_alias', 'Empfängeradresse', 'email', 'half' => true, 'hint' => 'z. B. vertrieb@ihre-firma.de'],
           ['default_assignee_user_id', 'Standard-Zuständig', 'select', 'options' => array_column(array_map(fn($m) => ['id' => $m['id'], 'n' => $m['name'] ?: $m['email']], $members), 'n', 'id'), 'half' => true],
           ['default_team_id', 'Standard-Team', 'select', 'options' => array_column($teams, 'name', 'id')],
+          ['round_robin', 'Neue Leads reihum an das Standard-Team verteilen (wer am wenigsten offene Leads hat, zuerst)', 'checkbox'],
           ['keywords', 'Schlüsselwörter (kommagetrennt)', 'textarea', 'rows' => 2],
       ]]) ?><button class="btn btn-sm" type="submit">Speichern</button></form></details>
   <?php endforeach ?>

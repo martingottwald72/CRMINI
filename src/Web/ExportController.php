@@ -12,12 +12,12 @@ use App\Crm\Support;
 final class ExportController
 {
     private const LISTS = [
-        'contacts' => ['contact', "SELECT x.first_name AS Vorname, x.last_name AS Nachname, x.email AS \"E-Mail\", x.phone AS Telefon, x.position AS Position, co.name AS Unternehmen,
+        'contacts' => ['contact', "SELECT x.id AS _id, x.first_name AS Vorname, x.last_name AS Nachname, x.email AS \"E-Mail\", x.phone AS Telefon, x.position AS Position, co.name AS Unternehmen,
             x.city AS Ort, x.lifecycle_stage AS Lebenszyklus, x.score AS Punkte, x.email_consent AS Werbeeinwilligung, x.created_at AS Angelegt
             FROM contacts x LEFT JOIN companies co ON co.tenant_id = x.tenant_id AND co.id = x.company_id WHERE %s ORDER BY x.last_name, x.first_name"],
-        'companies' => ['company', "SELECT x.name AS Name, x.industry AS Branche, x.city AS Ort, x.website AS Website, x.employees AS Mitarbeitende, x.customer_status AS Kundenstatus,
+        'companies' => ['company', "SELECT x.id AS _id, x.name AS Name, x.industry AS Branche, x.city AS Ort, x.website AS Website, x.employees AS Mitarbeitende, x.customer_status AS Kundenstatus,
             x.created_at AS Angelegt FROM companies x WHERE %s ORDER BY x.name"],
-        'leads' => ['lead', "SELECT x.title AS Bezeichnung, x.company_name AS Firma, x.contact_name AS Ansprechperson, x.email AS \"E-Mail\", x.phone AS Telefon, x.source AS Quelle,
+        'leads' => ['lead', "SELECT x.id AS _id, x.title AS Bezeichnung, x.company_name AS Firma, x.contact_name AS Ansprechperson, x.email AS \"E-Mail\", x.phone AS Telefon, x.source AS Quelle,
             x.status AS Status, x.score AS Punkte, x.email_consent AS Werbeeinwilligung, x.created_at AS Angelegt FROM leads x WHERE %s ORDER BY x.created_at DESC"],
         'opportunities' => ['opportunity', "SELECT x.title AS Titel, co.name AS Unternehmen, s.name AS Phase, x.amount_cents AS \"Betrag (Cent)\", x.currency AS Währung, x.probability AS Wahrscheinlichkeit,
             x.expected_close_date AS \"Abschluss erwartet\", x.created_at AS Angelegt FROM opportunities x JOIN pipeline_stages s ON s.tenant_id = x.tenant_id AND s.id = x.stage_id
@@ -48,6 +48,32 @@ final class ExportController
         return $out;
     }
 
+    /** Eigene Felder als zusätzliche Spalten (Kontakte, Unternehmen, Leads); interne Kennung entfernen. */
+    private static function customColumns(Ctx $c, string $res, array $rows): array
+    {
+        if (!$rows || !array_key_exists('_id', $rows[0])) {
+            return $rows;
+        }
+        $fields = $c->db()->all('SELECT id, label FROM custom_fields WHERE tenant_id = ? AND resource = ? ORDER BY position, id', [$c->tenantId(), $res]);
+        $vals = [];
+        if ($fields) {
+            foreach (array_chunk(array_column($rows, '_id'), 500) as $chunk) {
+                foreach ($c->db()->all('SELECT field_id, record_id, value FROM custom_values WHERE tenant_id = ? AND field_id IN (' . \App\Core\Db::placeholders(count($fields)) . ')
+                                        AND record_id IN (' . \App\Core\Db::placeholders(count($chunk)) . ')', [$c->tenantId(), ...array_column($fields, 'id'), ...$chunk]) as $v) {
+                    $vals[(int)$v['record_id']][(int)$v['field_id']] = $v['value'];
+                }
+            }
+        }
+        foreach ($rows as &$r) {
+            $id = (int)$r['_id'];
+            unset($r['_id']);
+            foreach ($fields as $f) {
+                $r[isset($r[$f['label']]) ? $f['label'] . ' (eigenes Feld)' : $f['label']] = $vals[$id][(int)$f['id']] ?? '';
+            }
+        }
+        return $rows;
+    }
+
     public function export(Ctx $c): Response
     {
         $list = (string)($c->params['list'] ?? '');
@@ -55,6 +81,7 @@ final class ExportController
         $c->authz()->require("$res.export");
         [$w, $p] = $c->authz()->scopeSql($res, 'export', 'x');
         $rows = array_map([self::class, 'money'], $c->db()->all(sprintf($sql, $w) . ' LIMIT 50000', $p));
+        $rows = self::customColumns($c, $res, $rows);
         $out = fopen('php://temp', 'w+');
         fwrite($out, "\xEF\xBB\xBF");
         if ($rows) {

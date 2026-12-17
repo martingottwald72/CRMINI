@@ -32,6 +32,16 @@ final class Segments
     public const OPS = ['eq' => 'ist', 'neq' => 'ist nicht', 'contains' => 'enthält', 'empty' => 'ist leer', 'not_empty' => 'ist nicht leer',
         'gt' => 'größer als', 'lt' => 'kleiner als', 'in' => 'ist einer von'];
 
+    /** Auswählbare Felder samt eigenen Feldern des Mandanten (Schlüssel cf.<feld>). */
+    public static function fields(Db $db, int $tid, string $entity): array
+    {
+        $out = array_map(fn($f) => $f[0], self::FIELDS[$entity] ?? []);
+        foreach ($db->all('SELECT field_key, label FROM custom_fields WHERE tenant_id = ? AND resource = ? ORDER BY position, id', [$tid, $entity === 'lead' ? 'lead' : 'contact']) as $f) {
+            $out['cf.' . $f['field_key']] = $f['label'] . ' (eigenes Feld)';
+        }
+        return $out;
+    }
+
     public static function validate(string $entity, array $rules): array
     {
         if (!isset(self::FIELDS[$entity])) {
@@ -42,7 +52,8 @@ final class Segments
             if (($r['field'] ?? '') === '') {
                 continue;
             }
-            if (!isset(self::FIELDS[$entity][$r['field']]) || !isset(self::OPS[$r['op'] ?? ''])) {
+            $custom = preg_match('/^cf\.[a-z0-9_]{1,40}$/', (string)$r['field']) === 1;   // eigenes Feld (cf.<schlüssel>)
+            if ((!$custom && !isset(self::FIELDS[$entity][$r['field']])) || !isset(self::OPS[$r['op'] ?? ''])) {
                 throw new HttpException(422, 'Ungültige Filterregel.');
             }
             $out[] = ['field' => $r['field'], 'op' => $r['op'], 'value' => mb_substr(trim((string)($r['value'] ?? '')), 0, 190)];
@@ -81,8 +92,22 @@ final class Segments
                 WHERE g.tenant_id = x.tenant_id AND g.resource = '$entity' AND g.record_id = x.id AND LOWER(t.name) = LOWER(?))";
             return [$r['op'] === 'neq' ? "NOT $exists" : $exists, [$v]];
         }
-        $col = self::FIELDS[$entity][$r['field']][1];
-        return match ($r['op']) {
+        $colP = [];
+        if (str_starts_with((string)$r['field'], 'cf.')) {
+            // Wert eines eigenen Feldes; Schlüssel als Parameter, Ressource aus Code
+            $col = "(SELECT v.value FROM custom_values v JOIN custom_fields f ON f.tenant_id = v.tenant_id AND f.id = v.field_id
+                     WHERE v.tenant_id = x.tenant_id AND f.resource = '" . ($entity === 'lead' ? 'lead' : 'contact') . "' AND f.field_key = ? AND v.record_id = x.id)";
+            $colP = [substr((string)$r['field'], 3)];
+        } else {
+            $col = self::FIELDS[$entity][$r['field']][1];
+        }
+        [$sql, $p] = self::op($r['op'], $col, $v);
+        return [$sql, [...array_merge(...array_fill(0, max(1, substr_count($sql, $col)), $colP)), ...$p]];
+    }
+
+    private static function op(string $op, string $col, string $v): array
+    {
+        return match ($op) {
             'eq' => ["LOWER(COALESCE($col, '')) = LOWER(?)", [$v]],
             'neq' => ["LOWER(COALESCE($col, '')) <> LOWER(?)", [$v]],
             'contains' => ["LOWER(COALESCE($col, '')) LIKE LOWER(?) ESCAPE '!'", ['%' . strtr($v, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%']],

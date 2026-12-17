@@ -37,10 +37,19 @@ final class ContactController
     {
         return Support::form($c, function () use ($c) {
             $data = $this->input($c) + Support::ownership($c, 'contact');
-            if ($data['email'] && ($c->req->post['allow_duplicate'] ?? '') !== '1') {
+            if (($c->req->post['allow_duplicate'] ?? '') !== '1') {
                 // Dublettenwarnung nur aus dem eigenen Sichtbereich (verrät keine fremden Datensätze)
                 [$w, $p] = $c->authz()->scopeSql('contact', 'read', 'x');
-                $dup = $c->db()->one("SELECT x.id, x.first_name, x.last_name FROM contacts x WHERE $w AND LOWER(x.email) = ? LIMIT 1", [...$p, mb_strtolower($data['email'])]);
+                $dup = $data['email'] ? $c->db()->one("SELECT x.id, x.first_name, x.last_name FROM contacts x WHERE $w AND LOWER(x.email) = ? LIMIT 1", [...$p, mb_strtolower($data['email'])]) : null;
+                if (!$dup && trim($data['first_name']) !== '') {
+                    // gleicher Vor- und Nachname mit anderer Adresse: ebenfalls nachfragen
+                    $dup = $c->db()->one("SELECT x.id, x.first_name, x.last_name FROM contacts x WHERE $w AND LOWER(x.first_name) = ? AND LOWER(x.last_name) = ? AND x.first_name <> '' LIMIT 1",
+                        [...$p, mb_strtolower(trim($data['first_name'])), mb_strtolower(trim($data['last_name']))]);
+                    if ($dup) {
+                        throw new \App\Core\HttpException(422, 'Es gibt bereits einen Kontakt mit diesem Namen (mit anderer E-Mail-Adresse): ' . trim($dup['first_name'] . ' ' . $dup['last_name'])
+                            . ' (Nr. ' . $dup['id'] . '). Ist es dieselbe Person? Dann bitte dort ergänzen – oder „Trotzdem neu anlegen“ ankreuzen.');
+                    }
+                }
                 if ($dup) {
                     throw new \App\Core\HttpException(422, 'Mit dieser E-Mail-Adresse gibt es bereits einen Kontakt: ' . trim($dup['first_name'] . ' ' . $dup['last_name'])
                         . ' (Nr. ' . $dup['id'] . '). Bitte dort ergänzen – oder „Trotzdem neu anlegen“ ankreuzen.');
