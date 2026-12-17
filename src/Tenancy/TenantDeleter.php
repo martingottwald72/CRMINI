@@ -77,10 +77,11 @@ final class TenantDeleter
             $base = $tenant['slug'] . '-' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(4));
             $file = $dir . '/' . $base . (function_exists('gzopen') ? '.json.gz' : '.json');
             $rows = $this->backup($file, $tenant, array_keys($schema));
-            // 1) selbstbezügliche, optionale Verweise lösen (z. B. Unterkampagnen), damit die Reihenfolge eindeutig ist
+            // 1) optionale Verweise zwischen Mandantentabellen lösen (z. B. Unterkampagnen, Chance ↔ Projekt ↔ Auftrag),
+            //    damit nur Pflichtverweise die Reihenfolge bestimmen und keine Zyklen bleiben
             foreach ($schema as $t => $info) {
                 foreach ($info['fks'] as $fk) {
-                    if ($fk['table'] === $t && $fk['nullable']) {
+                    if ($fk['nullable'] && isset($schema[$fk['table']])) {
                         $set = implode(', ', array_map(fn($c) => "$c = NULL", $fk['cols']));
                         $this->db->run("UPDATE $t SET $set WHERE tenant_id = ?", [$tid]);
                     }
@@ -256,13 +257,13 @@ final class TenantDeleter
         return $fks;
     }
 
-    /** Topologische Reihenfolge: eine Tabelle erst löschen, wenn keine andere Mandantentabelle mehr auf sie verweist. */
+    /** Topologische Reihenfolge über Pflichtverweise: eine Tabelle erst löschen, wenn keine andere Mandantentabelle mehr zwingend auf sie verweist. */
     public function deleteOrder(array $schema): array
     {
         $refs = []; // Eltern → Kinder
         foreach ($schema as $t => $info) {
             foreach ($info['fks'] as $fk) {
-                if ($fk['table'] !== $t && isset($schema[$fk['table']])) {
+                if ($fk['table'] !== $t && !$fk['nullable'] && isset($schema[$fk['table']])) {
                     $refs[$fk['table']][$t] = true;
                 }
             }

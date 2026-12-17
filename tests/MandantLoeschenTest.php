@@ -161,6 +161,7 @@ return [
         foreach (['memberships', 'companies', 'audit_log', 'change_log', 'tenant_settings', 'api_tokens'] as $t) {
             T::ok(in_array($t, $order, true), "$t erfasst");
         }
-        T::ok(array_search('activities', $order, true) < array_search('leads', $order, true), 'Kinder vor Eltern');
+        T::ok(array_search('membership_roles', $order, true) < array_search('memberships', $order, true), 'Kinder vor Eltern');
+        T::ok(array_search('pipeline_stages', $order, true) < array_search('pipelines', $order, true), 'Pflichtverweis vor Ziel');
     },
 ];
