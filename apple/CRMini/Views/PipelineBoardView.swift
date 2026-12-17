@@ -13,13 +13,21 @@ struct PipelineBoardView: View {
 
     var body: some View {
         let stages = app.meta.defaultPipeline?.stages ?? []
-        ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(stages) { stage in
-                    column(stage)
+        GeometryReader { geo in
+            // So viele ganze Spalten wie in die Breite passen; Blättern rastet an Spalten ein (keine angeschnittenen Spalten)
+            let visible = max(1, min(stages.count, Int((geo.size.width - 24) / (columnWidth + 12))))
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(stages) { stage in
+                        column(stage)
+                            .containerRelativeFrame(.horizontal, count: visible, span: 1, spacing: 12)
+                    }
                 }
+                .scrollTargetLayout()
+                .padding(.vertical)
             }
-            .padding()
+            .contentMargins(.horizontal, 12, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
         }
         .crispScrollEdges()
         .clipped()   // Spalten außerhalb der Inhaltsspalte nicht unter der Detailspalte zeichnen (iPad)
@@ -71,7 +79,7 @@ struct PipelineBoardView: View {
             }
             Spacer(minLength: 40)
         }
-        .frame(width: columnWidth, alignment: .top)
+        .frame(maxWidth: .infinity, alignment: .top)
         .frame(minHeight: 300, alignment: .top)
         .padding(10)
         .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))

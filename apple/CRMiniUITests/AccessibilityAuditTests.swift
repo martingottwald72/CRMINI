@@ -65,7 +65,15 @@ final class AccessibilityAuditTests: XCTestCase {
         let areas = [("dashboard", "Übersicht"), ("contact", "Kontakte"), ("pipeline", "Pipeline"), ("case", "Tickets"),
                      ("campaign", "Kampagnen"), ("contract", "Verträge"), ("reports", "Auswertungen")]
         for (id, title) in areas {
-            guard open(app, id) else { findings.append("[\(title)] Bereich nicht erreichbar"); continue }
+            if !open(app, id) {
+                // Rückfall: App direkt im Bereich starten (Seitenleiste nicht antippbar, z. B. ausgeblendet auf dem iPad)
+                app.terminate()
+                app.launchEnvironment["CRMINI_UITEST_SECTION"] = id
+                app.launch()
+                guard app.windows.firstMatch.waitForExistence(timeout: 30) else { findings.append("[\(title)] Bereich nicht erreichbar"); continue }
+                sleep(4)
+                print("A11Y-INFO: [\(title)] direkt gestartet")
+            }
             sleep(2)
             audit(app, screen: title)
             if title == "Kontakte" || title == "Tickets" {

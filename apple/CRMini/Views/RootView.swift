@@ -62,7 +62,22 @@ struct RootView: View {
 
 struct MainView: View {
     @Environment(AppState.self) private var app
-    @State private var section: SidebarItem? = .dashboard
+    @State private var section: SidebarItem? = MainView.initialSection
+
+    /// Nur für UI-Tests (Debug): Startbereich über die Umgebung wählen, z. B. CRMINI_UITEST_SECTION=contact.
+    private static var initialSection: SidebarItem {
+        #if DEBUG
+        switch ProcessInfo.processInfo.environment["CRMINI_UITEST_SECTION"] ?? "" {
+        case "", "dashboard": return .dashboard
+        case "pipeline": return .pipeline
+        case "reports": return .reports
+        case "problems": return .problems
+        case let r: return .resource(r)
+        }
+        #else
+        return .dashboard
+        #endif
+    }
     @State private var selection: String?
     @State private var columnVisibility = NavigationSplitViewVisibility.all
 
