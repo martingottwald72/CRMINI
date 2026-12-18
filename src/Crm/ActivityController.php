@@ -112,8 +112,19 @@ final class ActivityController
         $row = $c->authz()->find($kind, $c->id());
         $back = $c->t('/' . $kind . 's/' . $row['id']);
         $subject = trim($c->req->input('subject'));
+        $body = $c->req->input('body');
+        if ($sid = (int)$c->req->input('snippet_id')) {
+            // Ohne JavaScript: gewählten Textbaustein anhängen (nur heute gültige Vertriebsbausteine, E-036)
+            $area = $kind === 'lead' && !empty($row['area_id']) ? (int)$row['area_id'] : null;
+            $usable = array_column(\App\Support\Snippets::forUse($c->db(), $c->tenantId(), 'insert', 'sales', $area), 'body', 'id');
+            $sn = \App\Support\Snippets::render((string)($usable[$sid] ?? throw new HttpException(422, 'Dieser Textbaustein ist nicht (mehr) gültig.')),
+                ['agent' => (string)($c->user['name'] ?? '')] + \App\Support\Snippets::vars($c->db(), $c->tenantId(), [$kind . '_id' => (int)$row['id']]));
+            if (!str_contains($body, trim($sn))) {
+                $body = trim($body . "\n\n" . $sn);
+            }
+        }
         // Editor (E-038): bereinigtes HTML + Textfassung; ohne JavaScript kommt reiner Text an
-        ['html' => $html, 'text' => $body] = \App\Support\RichText::fromInput($c->req->input('body'));
+        ['html' => $html, 'text' => $body] = \App\Support\RichText::fromInput($body);
         if ($subject === '' || $body === '' || mb_strlen($subject) > 190 || mb_strlen($body) > 20000 || strlen($html) > 200000) {
             $c->flash('error', 'Bitte Betreff und Text angeben.');
             return $c->redirect($back);

@@ -54,7 +54,8 @@ Bei Kontakten und Leads zeigt die *Kundensicht* auf einen Blick: Schlagwörter, 
 Bei Kontakten und Leads mit Adresse (ohne Sperre und ohne Widerspruch) kannst du eine persönliche Nachricht senden. Sie wird über die Warteschlange verschickt und im Verlauf festgehalten. Keine Werbung über diesen Weg.
 
 - `subject` **Betreff** der Mail.
-- `body` **Text** der Mail, mit Formatierung (siehe unten). Höchstens 50 Mails pro Stunde und Person.
+- `snippet_id` **Textbaustein** – übernimmt einen gültigen Vertriebsbaustein (bei Leads auch aus dem Bereich des Leads) ins Textfeld (siehe [Textbausteine](/anleitung/textbausteine)).
+- `body` **Text** der Mail, mit Formatierung (siehe unten). Höchstens 50 Mails pro Stunde und Person. Automatisch angehängte Bausteine (z. B. Signatur) stehen als Hinweis darunter.
 
 ## Mail-Editor und Anhänge {#mail-editor}
 

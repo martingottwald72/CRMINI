@@ -15,13 +15,17 @@ Platzhalter in doppelten geschweiften Klammern werden beim Versand oder Anlegen 
 | `{{company}}` | Firma der Person |
 | `{{tenant}}` | Name deines Mandanten |
 
-## Textbausteine für Ticketantworten {#textbausteine}
+## Textbausteine {#textbausteine}
 
 | Platzhalter | Wert |
 |---|---|
-| `{{name}}` | Name des Kunden (Kontakt oder Absender), sonst „Kundin, Kunde“ |
-| `{{ticket}}` | Ticketnummer, z. B. T-2026-001 |
-| `{{agent}}` | dein Name (wer antwortet) |
+| `{{name}}` | Name des Kunden (Kontakt, Lead oder Absender); in Ticketantworten sonst „Kundin, Kunde“ |
+| `{{first_name}}`, `{{last_name}}` | Vor- und Nachname der Person |
+| `{{company}}` | Firma der Person |
+| `{{tenant}}` | Name deines Mandanten |
+| `{{ticket}}` | Ticketnummer, z. B. T-2026-001 (nur bei Tickets) |
+| `{{agent}}` | beim Einfügen: dein Name; beim automatischen Anhängen: die zuständige Person des Tickets |
+| `{{date}}` | heutiges Datum |
 
 ## Aufgaben im Kampagnen-Ablauf {#kampagnen}
 

@@ -261,7 +261,7 @@ final class RichText
             . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f2f4f7"><tr><td align="center" style="padding:24px 12px">'
             . '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:8px">'
             . '<tr><td style="padding:32px 32px 16px;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;color:#1d2939">'
-            . $inner
+            . $inner . '<!--appendix-->'
             . '</td></tr><tr><td style="padding:0 32px 28px;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#667085">'
             . ($sender !== '' ? $h($sender) : '') . '<!--footer--></td></tr></table></td></tr></table></body></html>';
     }

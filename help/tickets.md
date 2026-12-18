@@ -31,7 +31,7 @@ Tickets sind Kundenanliegen – per E-Mail, Telefon, Webformular, Portal oder Ch
 
 ## Antworten und Notizen {#antworten}
 
-- `snippet_id` **Textbaustein** – fügt eine vorbereitete Antwort ins Textfeld ein; Platzhalter `{{name}}`, `{{ticket}}`, `{{agent}}` werden ersetzt (siehe [Platzhalter](/anleitung/platzhalter#textbausteine)).
+- `snippet_id` **Textbaustein** – fügt eine vorbereitete Antwort ins Textfeld ein; angeboten werden nur heute gültige Bausteine für den Kundenservice ohne Bereich oder aus dem Bereich des Tickets. Platzhalter wie `{{name}}`, `{{ticket}}`, `{{agent}}` werden ersetzt (siehe [Textbausteine](/anleitung/textbausteine)). Unter dem Textfeld steht, welche Bausteine automatisch an die Mail angehängt werden.
 - `body` **Antwort oder Notiz** – der Text.
 - `kind` **Antwort an Kunden** oder **Interne Notiz** – Antworten gehen sofort per Mail an den Kunden (Absender ist das Servicepostfach, mit Link zum Ticketstatus); Notizen sieht nur das Team. Am Eintrag im Verlauf steht, ob die Mail versendet wurde.
 - `then` **Danach (bei Antwort)** – *Antwort – wartet auf Rückmeldung des Kunden* (Status *Wartet auf Kunde*), *Rückfrage – wir brauchen Angaben vom Kunden* (ebenso, zählt aber als Rückfrage in den Qualitätskennzahlen), *Zwischenstand – Ticket bleibt in Bearbeitung* oder *Lösung – Ticket als gelöst markieren* (der Text wird als Lösung gespeichert). Antwortet der Kunde per Mail oder über den Link, geht das Ticket wieder auf *In Bearbeitung*.

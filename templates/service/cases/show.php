@@ -25,7 +25,8 @@ $closed = in_array($case['status'], ['resolved', 'closed'], true);
           <div class="hint">Wird in das Textfeld übernommen (ohne JavaScript beim Speichern angehängt).</div></div><?php endif ?>
         <?= $view->partial('partials/rich-editor', ['c' => $c, 'id' => 'body', 'name' => 'body', 'label' => 'Antwort oder Notiz', 'rows' => 8,
             'attach' => true, 'files' => \App\Support\Attachments::list($c, 'case', (int)$case['id']),
-            'hint' => 'Anhänge gehen mit einer Antwort an den Kunden hinaus; bei internen Notizen werden sie nur am Ticket abgelegt.']) ?>
+            'hint' => ($appended ? 'An Antworten per Mail wird automatisch angehängt: ' . implode(', ', $appended) . '. ' : '')
+                . 'Anhänge gehen mit einer Antwort an den Kunden hinaus; bei internen Notizen werden sie nur am Ticket abgelegt.']) ?>
         <fieldset class="field"><legend class="visually-hidden">Art</legend><div class="checks">
           <label><input type="radio" name="kind" value="reply" checked> Antwort an Kunden<?= $case['requester_email'] || $contact ? '' : ' (keine E-Mail hinterlegt – wird nur dokumentiert)' ?></label>
           <label><input type="radio" name="kind" value="note"> Interne Notiz</label></div></fieldset>
