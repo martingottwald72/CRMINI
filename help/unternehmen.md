@@ -30,6 +30,7 @@ Unternehmen bündeln Kontakte, Verkaufschancen, Aufträge, Verträge und Tickets
 - `vat_id` **USt-IdNr.** des Kunden – erscheint auf der Rechnung; bei Kunden im EU-Ausland mit USt-IdNr. werden 0-%-Positionen als Reverse Charge ausgewiesen.
 - `einvoice_format` **Rechnungsformat** – *ZUGFeRD* (PDF mit Rechnungsdaten) oder *XRechnung* (XML); leer: Standard aus *Einstellungen → Rechnungen*.
 - `invoice_email` **E-Mail für Rechnungen** – Rechnungen gehen an diese Adresse, sonst an die Kontaktperson des Auftrags.
+- `payment_term_id` **Zahlungsbedingung** – aus *Einstellungen → [Zahlungsbedingungen](/anleitung/zahlungsbedingungen)*; leer: Standardbedingung. Erscheint auf Angeboten und Rechnungen, das Zahlungsziel gilt für neue Rechnungen.
 - `buyer_reference` **Käuferreferenz / Leitweg-ID** – bei öffentlichen Auftraggebern Pflicht (XRechnung). Leer: Bestellnummer bzw. Auftragsnummer. Siehe [Rechnungen](/anleitung/rechnungen).
 
 ## Unternehmensseite {#detail}

@@ -21,7 +21,7 @@ $f = function (string $k, string $label, string $attrs = '', string $hint = '') 
   </fieldset>
   <fieldset class="group"><legend>Bankverbindung und Zahlung</legend>
     <div class="form-row"><?= $f('inv_iban', 'IBAN', ' maxlength="42"') ?><?= $f('inv_bic', 'BIC', ' maxlength="11"') ?><?= $f('inv_bank', 'Bank', ' maxlength="120"') ?></div>
-    <div class="form-row"><?= $f('inv_due_days', 'Zahlungsziel (Tage)', ' type="number" min="0" max="365"') ?>
+    <div class="form-row"><?= $f('inv_due_days', 'Zahlungsziel (Tage)', ' type="number" min="0" max="365"', 'Gilt, wenn weder Kunde noch Mandant eine Zahlungsbedingung haben (Einstellungen → Zahlungsbedingungen).') ?>
       <div class="field"><label for="f-inv_format">Standardformat</label><select id="f-inv_format" name="inv_format" aria-describedby="f-inv_format-h"><?php foreach (Invoices::FORMATS as $k => $l): ?><option value="<?= e($k) ?>"<?= $s['inv_format'] === $k ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach ?></select>
         <div class="hint" id="f-inv_format-h">Gilt für Kunden ohne eigene Einstellung im Kundenstamm.</div></div></div>
   </fieldset>

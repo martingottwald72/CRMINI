@@ -62,12 +62,15 @@ $editable = $canEdit && in_array($q['status'], ['draft', 'sent'], true);
         <dt>Entschieden</dt><dd><?= e(fmt_dt($q['decided_at'], $c->tz())) ?: '–' ?></dd>
       </dl>
       <?php if ($q['status'] === 'accepted' && $opp): ?><p><a class="btn btn-sm" href="<?= e($c->t('/opportunities/' . $opp['id'])) ?>#h-order">Zur Chance: Auftrag &amp; Projekt anlegen</a></p><?php endif ?>
-      <p><a class="btn btn-sm" href="<?= e($c->t('/quotes/' . $q['id'] . '/document')) ?>" target="_blank" rel="noopener">Dokument drucken / PDF</a></p>
+      <p><a class="btn btn-sm" href="<?= e($c->t('/quotes/' . $q['id'] . '/document')) ?>" target="_blank" rel="noopener">Dokument drucken / PDF</a>
+        <?php if ($editable): ?><a class="btn btn-sm" href="<?= e($c->t('/quotes/' . $q['id'] . '/document/edit')) ?>">Dokument bearbeiten</a><?php endif ?></p>
+      <?php if (!empty($q['doc_config'])): ?><p class="small muted">Dieses Angebot hat eine eigene Fassung des Dokuments<?= $q['status'] === 'sent' ? ' (beim Versand festgehalten oder bearbeitet)' : '' ?>.</p><?php endif ?>
       <?php if (count($templates) > 1 && $editable): ?>
       <form method="post" action="<?= e($c->t('/quotes/' . $q['id'] . '/template')) ?>" class="filters"><?= $c->csrf() ?><input type="hidden" name="version" value="<?= (int)$q['version'] ?>">
         <label for="q-tpl">Dokumentvorlage</label>
         <select id="q-tpl" name="template_id"><option value="">Standardvorlage</option><?php foreach ($templates as $tid => $tname): ?><option value="<?= (int)$tid ?>"<?= (int)($q['template_id'] ?? 0) === $tid ? ' selected' : '' ?>><?= e($tname) ?></option><?php endforeach ?></select>
-        <button class="btn btn-sm" type="submit">Übernehmen</button></form>
+        <button class="btn btn-sm" type="submit"<?= !empty($q['doc_config']) ? '' : '' ?>>Übernehmen</button></form>
+        <?php if (!empty($q['doc_config'])): ?><p class="hint">Eine andere Vorlage ersetzt die eigene Fassung des Dokuments.</p><?php endif ?>
       <?php elseif (!empty($q['template_id']) && isset($templates[(int)$q['template_id']])): ?><p class="small muted">Dokumentvorlage: <?= e($templates[(int)$q['template_id']]) ?></p><?php endif ?>
     </section>
     <?php if ($editable): ?>

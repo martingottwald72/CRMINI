@@ -14,6 +14,34 @@
   document.querySelectorAll('select[data-autosubmit]').forEach(function (sel) {
     sel.addEventListener('change', function () { if (sel.value !== sel.getAttribute('data-current')) { sel.form.requestSubmit(); } });
   });
+  // Logo vor dem Hochladen zeigen (E-041): Rahmen in Dateigröße, Name, Typ, Größe, Abmessung – nur im Browser, nichts wird gesendet.
+  document.querySelectorAll('input[type="file"][data-logo-pick]').forEach(function (inp) {
+    var box = document.getElementById(inp.getAttribute('data-logo-pick'));
+    if (!box) { return; }
+    inp.addEventListener('change', function () {
+      box.textContent = '';
+      var f = inp.files && inp.files[0];
+      if (!f) { return; }
+      var kb = f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : (f.size / 1048576).toFixed(1).replace('.', ',') + ' MB';
+      var fig = document.createElement('figure'); fig.className = 'logo-info';
+      var frame = document.createElement('div'); frame.className = 'logo-frame';
+      var img = document.createElement('img'); img.alt = 'Ausgewähltes Logo (noch nicht gespeichert)';
+      frame.appendChild(img); fig.appendChild(frame);
+      var cap = document.createElement('figcaption'); var dl = document.createElement('dl'); dl.className = 'props small';
+      var row = function (k, v) { var dt = document.createElement('dt'); dt.textContent = k; var dd = document.createElement('dd'); dd.textContent = v; dl.appendChild(dt); dl.appendChild(dd); return dd; };
+      row('Datei', f.name); row('Typ', f.type || 'unbekannt'); row('Größe', kb + (f.size > 1000000 ? ' – zu groß (höchstens 1 MB)' : ''));
+      var dims = row('Abmessung', '…');
+      row('Status', 'ausgewählt, wird beim Speichern hochgeladen');
+      cap.appendChild(dl); fig.appendChild(cap); box.appendChild(fig);
+      var rd = new FileReader();
+      rd.onload = function () {
+        img.onload = function () { dims.textContent = img.naturalWidth && img.naturalHeight ? img.naturalWidth + ' × ' + img.naturalHeight + ' px' : 'skalierbar'; };
+        img.onerror = function () { dims.textContent = 'Bild lässt sich nicht anzeigen'; };
+        img.src = rd.result;
+      };
+      rd.readAsDataURL(f);
+    });
+  });
   // Vorlagen-Editor (E-040): Vorschau im Rahmen nach Änderungen aktualisieren (ohne JavaScript: Knopf „Vorschau aktualisieren“).
   // Die Logodatei wird dabei nicht mitgeschickt – sie erscheint nach dem Speichern.
   document.querySelectorAll('form[data-live-preview]').forEach(function (form) {

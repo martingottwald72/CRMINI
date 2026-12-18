@@ -539,3 +539,19 @@ main.plain .brand-logo img { max-height: 72px; padding: 0; }
 .rich ul { list-style: disc; } .rich ol { list-style: decimal; }
 .timeline .rich li, .thread .rich li { display: list-item; padding: 0; border: 0; border-radius: 0; background: none; margin: 0 0 2px; }
 .rte-area:focus-visible { box-shadow: none; }
+
+/* Logo-Vorschau mit Dateiangaben (E-041): feiner Rahmen um die Bildfläche, damit Ränder und Seitenverhältnis sichtbar sind */
+.logo-info { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-start; margin: 0 0 var(--sp-3); }
+.logo-frame { display: inline-block; padding: 0; border: 1px solid #9aa3ad; background: #fff linear-gradient(45deg, #f1f3f5 25%, transparent 25%, transparent 75%, #f1f3f5 75%) 0 0 / 12px 12px; line-height: 0; }
+.logo-frame img { display: block; max-width: 280px; max-height: 120px; outline: 1px dashed #c3c9d0; }
+.logo-info figcaption .props { margin: 0; }
+/* Formatierte Textblöcke in Dokumenten (E-041) */
+.doc .rich, .doc footer.doc-cols .rich { white-space: normal; }
+.doc .rich p { margin: 0 0 .5em; } .doc .rich p:last-child { margin-bottom: 0; }
+.doc .rich ul, .doc .rich ol { margin: 0 0 .5em; padding-left: 1.4em; }
+.doc .rich h1, .doc .rich h2, .doc .rich h3 { font-size: 1.1em; margin: .6em 0 .3em; color: inherit; }
+.doc .sender .rich { margin-top: .15em; }
+.doc-editor .style-grid input[type="color"] { width: 3.2rem; height: 2rem; }
+.doc-editor .style-grid input[type="number"] { width: 5.5em; }
+.doc-editor .logo-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sp-3); }
+.doc-editor .logo-choices h3 { margin: 0 0 var(--sp-2); }

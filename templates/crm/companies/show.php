@@ -46,6 +46,8 @@ $actions = ($canEdit ? '<a class="btn" href="' . e($c->t('/companies/' . $row['i
         <dt>Rechnungsanschrift</dt><dd><?= $addr !== '' ? nl2br(e($addr)) : '<span class="muted">fehlt</span>' ?></dd>
         <?php if (!empty($row['vat_id'])): ?><dt>USt-IdNr.</dt><dd><?= e($row['vat_id']) ?></dd><?php endif ?>
         <dt>E-Rechnung</dt><dd><?= e(\App\Billing\Invoices::FORMATS[$row['einvoice_format'] ?? ''] ?? 'Mandantenstandard') ?><?= !empty($row['invoice_email']) ? '<br>an ' . e($row['invoice_email']) : '' ?><?= !empty($row['buyer_reference']) ? '<br>Referenz/Leitweg-ID ' . e($row['buyer_reference']) : '' ?></dd>
+        <?php $pterm = \App\Sales\PaymentTerms::forCompany($c->db(), $c->tenantId(), (int)$row['id']); ?>
+        <dt>Zahlungsbedingung</dt><dd><?= $pterm ? e($pterm['name']) . (empty($row['payment_term_id']) ? ' <span class="muted small">(Standard)</span>' : '') . '<br><span class="small">' . e(\App\Sales\PaymentTerms::text($pterm)) . '</span>' : '<span class="muted">Standard (Zahlungsziel aus „Rechnungen einrichten“)</span>' ?></dd>
         <dt>Verantwortlich</dt><dd><?= e($owner ?? 'nicht zugewiesen') ?></dd>
         <dt>Angelegt</dt><dd><?= e(fmt_dt($row['created_at'], $c->tz(), 'd.m.Y')) ?></dd>
       </dl>

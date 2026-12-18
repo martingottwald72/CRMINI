@@ -6,7 +6,7 @@
 use App\Sales\DocTemplates;
 $cfg = $tpl['config'];
 $logoUrl = DocTemplates::logoUrl($c, (int)$tenantId, $tpl);
-$sender = DocTemplates::fill($cfg['sender'], $ph);
+$sender = DocTemplates::rich($cfg['sender'], $ph);   // bereinigtes HTML, Platzhalterwerte escaped
 ?>
 <style nonce="<?= e($styleNonce) ?>"><?= DocTemplates::css($cfg) ?></style>
 <?php if ($logoUrl): ?><div class="doc-logo-row doc-logo-<?= e($cfg['logo_position']) ?>"><img class="doc-logo" src="<?= e($logoUrl) ?>" alt="<?= e($tenant['name']) ?>"></div><?php endif ?>
@@ -15,5 +15,5 @@ $sender = DocTemplates::fill($cfg['sender'], $ph);
     <?php if ($cfg['return_line'] !== ''): ?><div class="return-line"><?= e(DocTemplates::fill($cfg['return_line'], $ph)) ?></div><?php endif ?>
     <div class="recipient"><?= e($recipient) ?></div>
   </div>
-  <div class="sender"><strong><?= e($tenant['name']) ?></strong><?= $sender !== '' ? "\n" . e($sender) : '' ?></div>
+  <div class="sender"><strong><?= e($tenant['name']) ?></strong><?php if ($sender !== ''): ?><div class="rich"><?= $sender ?></div><?php endif ?></div>
 </header>

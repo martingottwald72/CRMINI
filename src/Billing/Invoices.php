@@ -107,13 +107,26 @@ final class Invoices
                 'type_code' => 380, 'status' => 'draft', 'format' => self::formatFor($db, $tid, $company),
                 'title' => $order['title'], 'currency' => $order['currency'],
                 'net_cents' => $t['net'], 'tax_cents' => array_sum($t['taxes']), 'gross_cents' => $t['gross'],
-                'due_days' => max(0, min(365, (int)Settings::get($db, $tid, 'inv_due_days'))),
+                // Zahlungsziel aus der Zahlungsbedingung des Kunden bzw. dem Standard (E-041), sonst aus „Rechnungen einrichten“
+                'due_days' => max(0, min(365, (int)(\App\Sales\PaymentTerms::forCompany($db, $tid, (int)$order['company_id'])['due_days'] ?? Settings::get($db, $tid, 'inv_due_days')))),
                 'owner_user_id' => $order['owner_user_id'], 'team_id' => $order['team_id'], 'created_at' => $now, 'updated_at' => $now,
             ]);
             self::saveItems($db, $tid, $id, $items);
             Support::audit($c, 'invoice.draft', 'invoice', $id, ['order_id' => (int)$order['id']]);
             return $id;
         });
+    }
+
+    /** Zahlungshinweis: Text der Zahlungsbedingung des Kunden (E-041) mit Fälligkeit, sonst Standardsatz. */
+    private static function paymentText(Db $db, int $tid, int $companyId, ?string $dueDate, int $days): string
+    {
+        $term = \App\Sales\PaymentTerms::forCompany($db, $tid, $companyId);
+        // {{tage}} folgt dem Zahlungsziel der Rechnung (kann je Rechnung abweichen)
+        $text = $term ? trim(\App\Sales\PaymentTerms::text(['due_days' => $days] + $term, $dueDate)) : '';
+        if ($text === '') {
+            return 'Zahlbar bis ' . fmt_date($dueDate) . ' ohne Abzug.';
+        }
+        return str_contains((string)$term['text'], '{{faellig_am}}') || !$dueDate ? $text : $text . ' Fällig am ' . fmt_date($dueDate) . '.';
     }
 
     public static function saveItems(Db $db, int $tid, int $invoiceId, array $items): void
@@ -178,7 +191,7 @@ final class Invoices
             'order_reference' => $orderNo, 'buyer_order_reference' => $invoice['buyer_order_reference'],
             // BT-10 ist in der XRechnung Pflicht: Leitweg-ID/Käuferreferenz am Kunden, sonst Bestellnummer, sonst Auftragsnummer
             'buyer_reference' => trim((string)($company['buyer_reference'] ?? '')) ?: ($invoice['buyer_order_reference'] ?: $orderNo),
-            'note' => $invoice['note'], 'payment_terms' => (int)$invoice['type_code'] === 381 ? '' : 'Zahlbar bis ' . fmt_date($dueDate) . ' ohne Abzug.',
+            'note' => $invoice['note'], 'payment_terms' => (int)$invoice['type_code'] === 381 ? '' : self::paymentText($db, $tid, (int)$invoice['company_id'], $dueDate, (int)$invoice['due_days']),
             'legal_note' => $hasZero ? $exempt : null, 'zero_category' => $reverse ? 'AE' : 'E', 'exempt_reason' => $hasZero ? $exempt : null,
             'preceding' => $preceding,
             'seller' => $seller,

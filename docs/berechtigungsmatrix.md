@@ -28,6 +28,8 @@ Zusätzlich: `users.admin` (Konten, Einladungen, Rollen, Teams), `tenant.admin` 
 
 Rechnungen (`invoice`, E-039): Admin alles, Teamleitung wie CRM-Ressourcen, Beratung/Vertrieb nur `read` (team), Lesen `read` (tenant), Service/Marketing nichts. Rechnung aus Auftrag braucht `invoice.create` und Lesezugriff auf den Auftrag; Festschreiben, Senden, Bezahlt, Storno über `invoice.update`; *Einstellungen → Rechnungen* nur `tenant.admin`. Festgeschriebene Rechnungen sind für niemanden änderbar oder löschbar.
 
+Dokumente (E-040/E-041): Dokumentvorlagen und Zahlungsbedingungen verwalten über `tenant.admin`; Zahlungsbedingung im Unternehmen zuordnen über `company.update` (nur Bedingungen des eigenen Mandanten); Angebotsdokument bearbeiten, Vorschau und Zurücksetzen über `quote.update` im Sichtbereich, nur im Status Entwurf/Versendet.
+
 Sonderfälle: Auftrag anlegen braucht `order.create` **und** `project.create` sowie Lesezugriff auf die Chance. Folgechance braucht `opportunity.create` und Lesezugriff aufs Projekt. Meilensteine und Feedback laufen über `project.update`.
 
 ## Zusammenspiel

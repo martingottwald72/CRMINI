@@ -93,7 +93,7 @@ return [
         $d = $br->post('/t/alpha/document-templates/preview', dv_form(['id' => (string)$id, 'heading' => 'Kostenvoranschlag', 'accent' => '#ffff00']));
         T::eq(200, $d->status, 'ungespeicherte Vorschau');
         T::contains('Kostenvoranschlag A-', $d->body, 'Eingaben übernommen');
-        T::contains('.doc h1,.doc h2{color:#111111}', $d->body, 'helle Akzentfarbe nicht für Text');
+        T::contains('.doc h1{color:#111111', $d->body, 'helle Akzentfarbe nicht für Text');
         T::eq('Angebot', json_decode((string)$env->db->value('SELECT config FROM document_templates WHERE id = ?', [$id]), true)['heading'], 'Vorschau speichert nichts');
         T::eq(422, $br->post('/t/alpha/document-templates/preview', dv_form(['accent' => 'red']))->status, 'ungültige Vorschau');
         T::eq(419, $br->post('/t/alpha/document-templates/preview', dv_form(), false)->status, 'CSRF');
@@ -102,14 +102,14 @@ return [
     'Dokumentvorlagen (E-040): Prüfung der Werte, kein CSS/HTML aus Eingaben' => function () {
         extract(dv_setup());
         foreach ([['accent' => '#000;}body{x'], ['accent' => 'red'], ['logo_width' => '999'], ['font_size' => '3'], ['font' => 'comic'], ['logo_mode' => 'x'],
-                  ['logo_position' => 'top'], ['heading' => ''], ['name' => ''], ['intro' => str_repeat('x', 4001)]] as $bad) {
+                  ['logo_position' => 'top'], ['heading' => ''], ['name' => ''], ['intro' => str_repeat('x', 20001)]] as $bad) {
             T::eq(422, $br->post('/t/alpha/document-templates', dv_form($bad))->status, 'abgelehnt: ' . json_encode($bad));
         }
         T::eq(0, (int)$env->db->value('SELECT COUNT(*) FROM document_templates'), 'nichts gespeichert');
         $br->post('/t/alpha/document-templates', dv_form(['intro' => '<script>alert(1)</script> </style><b>x</b>', 'heading' => '<i>Angebot</i>']));
         $doc = $br->get("/t/alpha/quotes/$qid/document")->body;
         T::notContains('<script>alert', $doc, 'Text maskiert');
-        T::contains('&lt;script&gt;', $doc, 'als Text');
+        T::contains('<b>x</b>', $doc, 'erlaubte Formatierung bleibt');
         T::notContains('<i>Angebot', $doc, 'Überschrift maskiert');
         T::eq(422, $br->post('/t/alpha/document-templates', dv_form())->status, 'Name doppelt');
         // Manipulierter Datenbankinhalt landet nicht im CSS

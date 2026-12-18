@@ -56,7 +56,8 @@ final class DocTemplateController
                     $db->run('UPDATE document_templates SET is_default = 0, version = version + 1, updated_at = ? WHERE tenant_id = ? AND kind = ? AND is_default = 1', [$now, $tid, $kind]);
                 }
                 return $db->insert('document_templates', ['tenant_id' => $tid, 'kind' => $kind, 'name' => $name, 'is_default' => $default ? 1 : 0,
-                    'config' => json_encode($cfg, JSON_UNESCAPED_UNICODE), 'logo_key' => $newKey ?: null, 'created_at' => $now, 'updated_at' => $now]);
+                    'config' => json_encode($cfg, JSON_UNESCAPED_UNICODE), 'logo_key' => $newKey ?: null, 'logo_name' => $newKey ? $this->uploadName($c) : null,
+                    'created_at' => $now, 'updated_at' => $now]);
             });
             Support::audit($c, 'doc_template.created', 'document_template', $id);
             $c->flash('success', 'Vorlage gespeichert.');
@@ -85,9 +86,10 @@ final class DocTemplateController
                 if ($default && (int)$row['is_default'] !== 1) {
                     $db->run('UPDATE document_templates SET is_default = 0, version = version + 1, updated_at = ? WHERE tenant_id = ? AND kind = ? AND is_default = 1', [$now, $tid, $row['kind']]);
                 }
-                $n = $db->run('UPDATE document_templates SET name = ?, is_default = ?, config = ?, logo_key = ?, version = version + 1, updated_at = ?
+                $logoName = $key === '' ? null : ($key !== (string)$row['logo_key'] ? $this->uploadName($c) : $row['logo_name']);
+                $n = $db->run('UPDATE document_templates SET name = ?, is_default = ?, config = ?, logo_key = ?, logo_name = ?, version = version + 1, updated_at = ?
                                WHERE tenant_id = ? AND id = ? AND version = ?',
-                    [$name, $default ? 1 : 0, json_encode($cfg, JSON_UNESCAPED_UNICODE), $key ?: null, $now, $tid, $row['id'], (int)$c->req->input('version')])->rowCount();
+                    [$name, $default ? 1 : 0, json_encode($cfg, JSON_UNESCAPED_UNICODE), $key ?: null, $logoName, $now, $tid, $row['id'], (int)$c->req->input('version')])->rowCount();
                 if ($n !== 1) {
                     throw new HttpException(409, 'Die Vorlage wurde zwischenzeitlich geändert. Bitte neu laden.');
                 }
@@ -203,6 +205,7 @@ final class DocTemplateController
                 'scope_text' => "Beispieltext: Analyse der Lagerprozesse, Workshop mit dem Team, Empfehlungen mit Umsetzungsplan."],
             'items' => $items, 'company' => ['name' => 'Musterkunde GmbH', 'city' => '12345 Musterstadt'], 'contact' => ['first_name' => 'Erika', 'last_name' => 'Mustermann'],
             'tenant' => ['name' => (string)$c->tenant['name']], 'tenantId' => $c->tenantId(), 'tpl' => $tpl,
+            'term' => \App\Sales\PaymentTerms::forCompany($c->db(), $c->tenantId(), null) ?? ['text' => 'Zahlbar innerhalb von {{tage}} Tagen ohne Abzug.', 'due_days' => 14],
         ]);
         return QuoteController::renderDocument($c, $data + ['public' => false], true);
     }
@@ -211,7 +214,20 @@ final class DocTemplateController
     {
         $cfg = is_array($row['config']) ? $row['config'] : DocTemplates::config($c->db(), $c->tenantId(), $row);
         return $c->render('admin/doc-templates/form', ['title' => $title, 'row' => $row, 'cfg' => $cfg, 'error' => $error,
-            'logoUrl' => Logo::keyUrl($c, (string)($row['logo_key'] ?? '')), 'tenantLogo' => Logo::url($c)], $error ? 422 : 200);
+            'ownLogo' => self::ownLogo($c, $row), 'tenantLogo' => self::tenantLogo($c)], $error ? 422 : 200);
+    }
+
+    /** Eigenes Dokumentlogo einer Vorlage mit Dateiangaben (E-041). */
+    public static function ownLogo(Ctx $c, ?array $row): array
+    {
+        $key = (string)($row['logo_key'] ?? '');
+        return ['url' => Logo::keyUrl($c, $key), 'info' => Logo::info($c, $key), 'name' => (string)($row['logo_name'] ?? '')];
+    }
+
+    public static function tenantLogo(Ctx $c): array
+    {
+        $key = \App\Support\Settings::get($c->db(), $c->tenantId(), 'logo');
+        return ['url' => Logo::url($c), 'info' => Logo::info($c, $key), 'name' => \App\Support\Settings::get($c->db(), $c->tenantId(), 'logo_name')];
     }
 
     /** @return array{0: string, 1: array} Name und geprüfte Konfiguration */
@@ -224,6 +240,11 @@ final class DocTemplateController
             throw new HttpException(422, 'Es gibt schon eine Vorlage mit diesem Namen.');
         }
         return [$name, DocTemplates::parse($c->req->post)];
+    }
+
+    private function uploadName(Ctx $c): string
+    {
+        return mb_substr(\App\Support\Attachments::cleanName((string)($c->req->files['doc_logo']['name'] ?? '')), 0, 190);
     }
 
     /** Optionales Dokumentlogo hochladen (gleiche Prüfung wie das Mandantenlogo). */
@@ -239,14 +260,7 @@ final class DocTemplateController
     /** Eingaben nach Fehler erneut anzeigen (ungeprüft, nur zur Anzeige mit e()). */
     private function posted(Ctx $c, array $row): array
     {
-        $cfg = DocTemplates::defaults($c->db(), $c->tenantId(), (string)$row['kind']);
-        foreach ($cfg as $k => $_) {
-            if (in_array($k, DocTemplates::FLAGS, true)) {
-                $cfg[$k] = $c->req->input($k) === '1' ? 1 : 0;
-            } elseif (isset($c->req->post[$k]) && is_string($c->req->post[$k])) {
-                $cfg[$k] = $c->req->post[$k];
-            }
-        }
+        $cfg = DocTemplates::redisplay(DocTemplates::defaults($c->db(), $c->tenantId(), (string)$row['kind']), $c->req->post);
         return ['name' => $c->req->input('name'), 'is_default' => $c->req->input('is_default') === '1' ? 1 : (int)($row['is_default'] ?? 0), 'config' => $cfg] + $row;
     }
 

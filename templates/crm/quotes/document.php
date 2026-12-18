@@ -4,7 +4,7 @@ use App\Sales\QuoteItems;
 $cur = $v['currency'];
 $cfg = $tpl['config'];
 $recipient = trim(($company['name'] ?? '') . "\n" . ($contact ? trim($contact['first_name'] . ' ' . $contact['last_name']) : '') . "\n" . ($company['city'] ?? ''));
-$fill = fn(string $k) => DocTemplates::fill($cfg[$k], $ph);
+$fill = fn(string $k) => DocTemplates::rich($cfg[$k], $ph);   // bereinigtes HTML, Platzhalterwerte escaped
 $showDisc = (bool)$cfg['show_discount'];
 $showTax = (bool)$cfg['show_tax'];
 $span = 4 + ($showDisc ? 1 : 0) + ($showTax ? 1 : 0);
@@ -13,7 +13,7 @@ $span = 4 + ($showDisc ? 1 : 0) + ($showTax ? 1 : 0);
   <?= $view->partial('documents/head', ['c' => $c, 'tpl' => $tpl, 'styleNonce' => $styleNonce, 'tenant' => $tenant, 'tenantId' => $tenantId, 'recipient' => $recipient, 'ph' => $ph]) ?>
   <h1><?= e($cfg['heading']) ?> <?= e($q['number']) ?> · <?= e($q['title']) ?></h1>
   <p class="meta">Version <?= (int)$v['version_no'] ?> vom <?= e(fmt_date(substr($v['created_at'], 0, 10))) ?><?= $v['valid_until'] ? ' · gültig bis ' . e(fmt_date($v['valid_until'])) : '' ?></p>
-  <?php if ($cfg['intro'] !== ''): ?><section class="intro"><?= e($fill('intro')) ?></section><?php endif ?>
+  <?php if ($cfg['intro'] !== ''): ?><section class="intro rich"><?= $fill('intro') ?></section><?php endif ?>
   <?php if ($v['scope_text']): ?><section class="scope"><?= e($v['scope_text']) ?></section><?php endif ?>
   <?php if ($items): ?>
   <table>
@@ -28,8 +28,8 @@ $span = 4 + ($showDisc ? 1 : 0) + ($showTax ? 1 : 0);
   <table><tbody><tr><th scope="row">Pauschalpreis netto</th><td class="num"><?= e(fmt_money((int)$v['amount_cents'], $cur)) ?></td></tr></tbody></table>
   <p class="meta">Alle Preise zuzüglich der gesetzlichen Umsatzsteuer.</p>
   <?php endif ?>
-  <?php if ($cfg['terms'] !== ''): ?><section class="terms"><h2 class="small">Bedingungen</h2><?= e($fill('terms')) ?></section><?php endif ?>
-  <?php if ($cfg['closing'] !== ''): ?><section class="closing"><?= e($fill('closing')) ?></section><?php endif ?>
+  <?php if ($cfg['terms'] !== ''): ?><section class="terms"><h2 class="small">Bedingungen</h2><div class="rich"><?= $fill('terms') ?></div></section><?php endif ?>
+  <?php if ($cfg['closing'] !== ''): ?><section class="closing rich"><?= $fill('closing') ?></section><?php endif ?>
   <?php if ($public && $q['status'] === 'sent'): ?>
   <section class="accept" aria-labelledby="h-accept"><h2 id="h-accept" class="small">Angebot annehmen</h2>
     <form method="post" action="/q/<?= e($token ?? '') ?>/accept"><?= $c->csrf() ?>

@@ -43,6 +43,37 @@ final class Logo
         return self::exists($c, $key) ? '/logo/' . str_replace('.', '-', $key) : null;
     }
 
+    /**
+     * Angaben zur Logodatei für die Anzeige (E-041): Größe, Typ, Abmessungen in Pixeln (SVG: aus width/height bzw. viewBox).
+     * @return array{bytes:int, type:string, width:?int, height:?int, vector:bool}|null
+     */
+    public static function info(Ctx $c, string $key): ?array
+    {
+        if (!self::exists($c, $key)) {
+            return null;
+        }
+        $file = self::dir($c) . '/' . $key;
+        $ext = pathinfo($key, PATHINFO_EXTENSION);
+        [$w, $h] = [null, null];
+        if ($ext === 'svg') {
+            $head = (string)file_get_contents($file, false, null, 0, 4096);
+            if (preg_match('/<svg\b[^>]*>/is', $head, $m)) {
+                $num = fn(string $a) => preg_match('/\s' . $a . '\s*=\s*["\']\s*([\d.]+)\s*(px)?\s*["\']/i', $m[0], $x) ? (int)round((float)$x[1]) : null;
+                [$w, $h] = [$num('width'), $num('height')];
+                if ((!$w || !$h) && preg_match('/viewBox\s*=\s*["\']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i', $m[0], $vb)) {
+                    [$w, $h] = [(int)round((float)$vb[1]), (int)round((float)$vb[2])];
+                }
+            }
+        } else {
+            $size = @getimagesize($file);
+            if ($size) {
+                [$w, $h] = [(int)$size[0], (int)$size[1]];
+            }
+        }
+        $types = ['svg' => 'SVG (Vektorgrafik)', 'png' => 'PNG', 'jpg' => 'JPEG', 'jpeg' => 'JPEG', 'gif' => 'GIF', 'webp' => 'WebP'];
+        return ['bytes' => (int)filesize($file), 'type' => $types[$ext] ?? strtoupper($ext), 'width' => $w ?: null, 'height' => $h ?: null, 'vector' => $ext === 'svg'];
+    }
+
     /** Datei zu einem nicht mehr genutzten Schlüssel löschen (z. B. ersetztes Dokumentlogo). */
     public static function discard(Ctx $c, string $key): void
     {
