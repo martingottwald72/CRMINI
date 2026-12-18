@@ -102,8 +102,10 @@ table.data a.row-link { font-weight: 500; }
 /* Filterleiste */
 .filters { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; margin-bottom: var(--sp-3); }
 .filters input[type="search"] { min-width: 240px; }
-.segmented { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface); }
-.segmented a { padding: 6px var(--sp-3); color: var(--text); font-size: var(--fs-sm); border-right: 1px solid var(--border); }
+/* Verschachtelte Filterzeilen (z. B. Suchformular neben Sortierung) ohne eigenen Abstand, damit alles auf einer Linie liegt */
+.filters .filters, .filters > form { margin: 0; }
+.segmented { display: inline-flex; align-items: stretch; min-height: 36px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface); }
+.segmented a { display: inline-flex; align-items: center; padding: 0 var(--sp-3); color: var(--text); font-size: var(--fs-sm); border-right: 1px solid var(--border); white-space: nowrap; }
 .segmented a:last-child { border-right: 0; }
 .segmented a[aria-current="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 
