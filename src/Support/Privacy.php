@@ -89,6 +89,8 @@ final class Privacy
             'werbewiderspruch' => $s['email'] ? (bool)$db->value('SELECT 1 FROM suppressions WHERE tenant_id = ? AND email_hash = ?', [$tid, hash('sha256', $s['email'])]) : false,
             'kampagnen' => $db->all("SELECT cp.name AS kampagne, m.status, m.created_at, m.responded_at FROM campaign_members m JOIN campaigns cp ON cp.tenant_id = m.tenant_id AND cp.id = m.campaign_id
                                      WHERE m.tenant_id = ? AND (m.contact_id IN ($c) OR m.lead_id IN ($l))", [$tid]),
+            'verteiler' => $db->all("SELECT ml.name AS verteiler, m.created_at AS aufgenommen, m.unsubscribed_at AS abgemeldet FROM mailing_list_members m
+                                     JOIN mailing_lists ml ON ml.tenant_id = m.tenant_id AND ml.id = m.list_id WHERE m.tenant_id = ? AND m.contact_id IN ($c)", [$tid]),
             'versandte_nachrichten' => $db->all("SELECT to_email, subject, body, status, sent_at, opened_at, created_at FROM outbound_messages WHERE tenant_id = ? AND (contact_id IN ($c) OR lead_id IN ($l)"
                 . ($s['email'] ? ' OR LOWER(to_email) = ?' : '') . ') ORDER BY id', $s['email'] ? [$tid, $s['email']] : [$tid]),
             'aktivitaeten' => $db->all("SELECT type, subject, body, due_at, done_at, created_at FROM activities WHERE tenant_id = ? AND deleted_at IS NULL AND (contact_id IN ($c) OR lead_id IN ($l)) ORDER BY id", [$tid]),
@@ -148,6 +150,7 @@ final class Privacy
                         WHERE tenant_id = ? AND id = ?", ['Gelöschter Lead #' . $lid, $now, $now, $now, $tid, $lid])->rowCount();
                 }
             }
+            $db->run("DELETE FROM mailing_list_members WHERE tenant_id = ? AND contact_id IN ($pc)", [$tid, ...$c]);
             $db->run("UPDATE outbound_messages SET to_email = 'anonymisiert', body = '', body_html = NULL, subject = '(gelöscht)' WHERE tenant_id = ? AND (contact_id IN ($pc) OR lead_id IN ($pl)"
                 . ($s['email'] ? ' OR LOWER(to_email) = ?' : '') . ')', [$tid, ...$c, ...$l, ...($s['email'] ? [$s['email']] : [])]);
             $db->run("UPDATE activities SET subject = '(gelöscht)', body = NULL, body_html = NULL, deleted_at = COALESCE(deleted_at, ?), updated_at = ? WHERE tenant_id = ? AND (contact_id IN ($pc) OR lead_id IN ($pl))

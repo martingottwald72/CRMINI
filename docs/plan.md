@@ -19,6 +19,7 @@
 3. Apple-Entwicklerkonto: Team-ID und Bundle-ID festlegen, App-Store-Connect-Eintrag, Datenschutzangaben (siehe Privacy Manifest)
 4. SMTP-Zugang je Mandant und E-Mail-Weiterleitung für den Eingang (info@/vertrieb@ → Webhook)
 5. Danach Etappe 5 (MFA, Ops-Endpunkte, Deployment)
+6. Newsletter (E-037) gebaut: Verteiler, Editor, Anhänge, Planung, Abmeldung. Geplanter Versand braucht den Cronjob aus Punkt 2. Offen: Bounce-Verarbeitung, Double-Opt-In-Anmeldeformular je Verteiler, Impressum im Mailfuß
 
 ## Ehemals nächste Schritte (Etappe 4) – erledigt im Vollausbau
 

@@ -183,6 +183,33 @@ return static function (App $app): void {
     }
     $app->route('GET', "$t/forms/{id}/embed", [WebFormController::class, 'embed'], $mk);
     $app->route('GET', "$t/forms/{id}/embed/preview", [WebFormController::class, 'embedPreview'], $mk);
+    // Newsletter und Verteiler (E-037)
+    $nl = \App\Web\NewsletterController::class;
+    $ml = \App\Web\MailingListController::class;
+    $send = ['perm' => 'marketing.send'];
+    $app->route('GET', "$t/newsletters", [$nl, 'index'], $mk);
+    $app->route('GET', "$t/newsletters/new", [$nl, 'create'], $mk);
+    $app->route('POST', "$t/newsletters", [$nl, 'store'], $mk);
+    $app->route('GET', "$t/newsletters/{id}", [$nl, 'show'], $mk);
+    $app->route('POST', "$t/newsletters/{id}", [$nl, 'update'], $mk);
+    $app->route('GET', "$t/newsletters/{id}/preview", [$nl, 'preview'], $mk);
+    $app->route('POST', "$t/newsletters/{id}/copy", [$nl, 'copy'], $mk);
+    $app->route('POST', "$t/newsletters/{id}/delete", [$nl, 'delete'], $mk);
+    $app->route('POST', "$t/newsletters/{id}/files", [$nl, 'upload'], $mk);
+    $app->route('GET', "$t/newsletters/{id}/files/{fid}", [$nl, 'download'], $mk);
+    $app->route('POST', "$t/newsletters/{id}/files/{fid}/delete", [$nl, 'deleteFile'], $mk);
+    $app->route('POST', "$t/newsletters/{id}/test", [$nl, 'test'], $send);
+    $app->route('POST', "$t/newsletters/{id}/schedule", [$nl, 'schedule'], $send);
+    $app->route('POST', "$t/newsletters/{id}/unschedule", [$nl, 'unschedule'], $send);
+    $app->route('POST', "$t/newsletters/{id}/cancel", [$nl, 'cancel'], $send);
+    $app->route('GET', "$t/lists", [$ml, 'index'], $mk);
+    $app->route('GET', "$t/lists/new", [$ml, 'create'], $mk);
+    $app->route('POST', "$t/lists", [$ml, 'store'], $mk);
+    $app->route('GET', "$t/lists/{id}", [$ml, 'show'], $mk);
+    $app->route('POST', "$t/lists/{id}", [$ml, 'update'], $mk);
+    $app->route('POST', "$t/lists/{id}/members", [$ml, 'addMembers'], $mk);
+    $app->route('POST', "$t/lists/{id}/members/remove", [$ml, 'removeMembers'], $mk);
+    $app->route('POST', "$t/lists/{id}/delete", [$ml, 'delete'], $mk);
     $app->route('POST', "$t/segments/{id}/nps", [SegmentController::class, 'nps'], ['perm' => 'marketing.send']);
     $app->route('GET', "$t/import", [ImportController::class, 'form'], ['perm' => 'import.run']);
     $app->route('POST', "$t/import", [ImportController::class, 'run'], ['perm' => 'import.run']);
@@ -227,6 +254,9 @@ return static function (App $app): void {
     $app->route('GET', '/o/{token}.gif', [PublicController::class, 'open'], $pub);
     $app->route('GET', '/u/{token}', [PublicController::class, 'unsubscribeShow'], $pub);
     $app->route('POST', '/u/{token}', [PublicController::class, 'unsubscribe'], $pub);
+    // Ein-Klick-Abmeldung aus dem Postfach (RFC 8058): der Mailanbieter sendet POST ohne Sitzung – Token ist der Nachweis (E-037)
+    $app->route('POST', '/u/{token}/1click', [PublicController::class, 'unsubscribeOneClick'], $pub + ['csrf' => false]);
+    $app->route('GET', '/nl/bild/{key}', [PublicController::class, 'newsletterImage'], $pub);
     $app->route('GET', '/s/{token}', [PublicController::class, 'surveyShow'], $pub);
     $app->route('POST', '/s/{token}', [PublicController::class, 'surveyAnswer'], $pub);
 

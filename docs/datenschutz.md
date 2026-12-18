@@ -30,7 +30,7 @@ Keine Rechtsberatung. Vor Einsatz mit echten Kundendaten mit einer fachkundigen 
 ## Marketing & Service (Vollausbau)
 
 - **Einwilligung** (Art. 6 Abs. 1 lit. a, Art. 7 DSGVO; § 7 UWG): Status am Kontakt/Lead, jede Änderung mit Zeitpunkt, Herkunft und Person in `consent_log`. Import übernimmt Einwilligungen nur mit Herkunftsangabe; Webformulare nutzen Double-Opt-In (Bestätigungslink 14 Tage gültig).
-- **Widerruf/Abmeldung**: Link in jeder Werbe-Mail, Bestätigung per Klick (POST), Sperrliste als SHA-256 der Adresse (auch nach Löschung des Kontakts wirksam).
+- **Widerruf/Abmeldung**: Link in jeder Werbe-Mail, Bestätigung per Klick (POST), Sperrliste als SHA-256 der Adresse (auch nach Löschung des Kontakts wirksam). Newsletter (E-037): wahlweise nur vom Verteiler abmelden (Einwilligung bleibt, protokolliert) oder ganz; Ein-Klick-Abmeldung im Postfach (`List-Unsubscribe`, RFC 8058) wirkt wie der vollständige Widerruf. Auskunft enthält Verteiler-Mitgliedschaften, Anonymisierung entfernt sie. Bilder im Newsletter sind über einen Zufallsschlüssel öffentlich abrufbar – keine personenbezogenen Bilder verwenden.
 - **Öffnungsmessung nur als Opt-in** (E-026): standardmäßig aus; eingeschaltet nur für Werbe-Mails an Personen mit Einwilligung. Der Einwilligungstext muss die Messung von Öffnungen und Klicks nennen. Klickzählung je Mandant abschaltbar. Datenauskunft enthält den Öffnungszeitpunkt.
 - **Testmandant**: kein Versand jeglicher Mails.
 - **Umfragen/Formulare**: Tokens nur als Hash gespeichert, Honeypot statt CAPTCHA (keine Drittanbieter), Ratenbegrenzung je IP-Hash.

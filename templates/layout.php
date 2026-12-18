@@ -49,7 +49,7 @@ $nav = static function (string $href, string $label, bool $exact = false) use ($
         <?php if ($a->scope('campaign', 'read') || $a->has('marketing.admin') || $a->has('import.run')): ?>
           <li class="sep" aria-hidden="true">Marketing</li>
           <?php if ($a->scope('campaign', 'read')) echo $nav("$b/campaigns", 'Kampagnen') ?>
-          <?php if ($a->has('marketing.admin')) { echo $nav("$b/segments", 'Zielgruppen'); echo $nav("$b/templates", 'E-Mail-Vorlagen'); echo $nav("$b/forms", 'Webformulare'); } ?>
+          <?php if ($a->has('marketing.admin')) { echo $nav("$b/newsletters", 'Newsletter'); echo $nav("$b/lists", 'Verteiler'); echo $nav("$b/segments", 'Zielgruppen'); echo $nav("$b/templates", 'E-Mail-Vorlagen'); echo $nav("$b/forms", 'Webformulare'); } ?>
           <?php if ($a->has('import.run')) echo $nav("$b/import", 'Adressen importieren') ?>
         <?php endif ?>
         <li class="sep" aria-hidden="true">Vertrieb</li>

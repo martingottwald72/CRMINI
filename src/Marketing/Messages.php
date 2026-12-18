@@ -54,32 +54,44 @@ final class Messages
         }
         $token = bin2hex(random_bytes(16));
         $body = (string)$m['body'];
+        $html = isset($m['body_html']) ? (string)$m['body_html'] : null;
         $links = [];
         if ($marketing && $reason === null) {
             if (Settings::get($db, $tid, 'click_tracking') === '1') {
                 // Nur Links aus der Vorlage selbst – nie Adressen, die über Platzhalter (z. B. Formulareingaben) in den Text gelangen
                 $allowed = $m['template_urls'] ?? [];
-                $body = preg_replace_callback('#https?://[^\s<>"\']+#', function ($mm) use (&$links, $token, $allowed) {
-                    if (!in_array($mm[0], $allowed, true)) {
-                        return $mm[0];
+                $track = static function (string $url) use (&$links, $token): string {
+                    $i = array_search($url, $links, true);
+                    if ($i === false) {
+                        $links[] = $url;
+                        $i = count($links) - 1;
                     }
-                    $links[] = $mm[0];
-                    return '{{base}}/r/' . $token . '/' . (count($links) - 1);
-                }, $body) ?? $body;
+                    return '{{base}}/r/' . $token . '/' . $i;
+                };
+                $body = preg_replace_callback('#https?://[^\s<>"\']+#', fn($mm) => in_array($mm[0], $allowed, true) ? $track($mm[0]) : $mm[0], $body) ?? $body;
+                if ($html !== null) {
+                    $html = preg_replace_callback('#href="(https?://[^"]+)"#', function ($mm) use ($allowed, $track) {
+                        $url = html_entity_decode($mm[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                        return in_array($url, $allowed, true) ? 'href="' . htmlspecialchars($track($url), ENT_QUOTES, 'UTF-8') . '"' : $mm[0];
+                    }, $html) ?? $html;
+                }
             }
             $body .= "\n\n--\nSie erhalten diese Nachricht, weil Sie zugestimmt haben. Abmelden: {{base}}/u/$token";
+            if ($html !== null) {
+                $foot = '<p style="margin:16px 0 0">Sie erhalten diese Nachricht, weil Sie zugestimmt haben. <a style="color:#667085" href="{{base}}/u/' . $token . '">Abmelden</a></p>';
+                $html = str_contains($html, '<!--footer-->') ? str_replace('<!--footer-->', $foot, $html) : $html . $foot;
+            }
             $trackOpen = Settings::get($db, $tid, 'open_tracking') === '1';   // E-026: nur auf Wunsch des Mandanten
         }
         $id = $db->insert('outbound_messages', [
-            'tenant_id' => $tid, 'campaign_id' => $m['campaign_id'] ?? null, 'member_id' => $m['member_id'] ?? null,
+            'tenant_id' => $tid, 'campaign_id' => $m['campaign_id'] ?? null, 'member_id' => $m['member_id'] ?? null, 'newsletter_id' => $m['newsletter_id'] ?? null,
             'case_id' => $m['case_id'] ?? null, 'contact_id' => $m['contact_id'] ?? null, 'lead_id' => $m['lead_id'] ?? null,
-            'to_email' => mb_substr($email, 0, 190), 'subject' => mb_substr((string)$m['subject'], 0, 190), 'body' => $body,
+            'to_email' => mb_substr($email, 0, 190), 'subject' => mb_substr((string)$m['subject'], 0, 190), 'body' => $body, 'body_html' => $reason ? null : $html,
             'links' => $links ? json_encode($links) : null, 'is_marketing' => (int)$marketing, 'status' => $reason ? 'suppressed' : 'queued', 'reason' => $reason,
             'variant' => $m['variant'] ?? null, 'step_position' => $m['step_position'] ?? null,
             'track_open' => (int)!empty($trackOpen), 'token' => $token, 'created_at' => utc_now(),
             'mailbox_id' => $m['mailbox_id'] ?? null, 'message_id' => $m['message_id'] ?? null, 'in_reply_to' => $m['in_reply_to'] ?? null,
             'is_human' => (int)!empty($m['is_human']),
-            'body_html' => $reason ? null : ($m['body_html'] ?? null),
         ]);
         // Dateianhänge (E-038): nur Dateien desselben Mandanten; der Aufrufer hat die Sichtbarkeit am Datensatz geprüft
         foreach (array_unique(array_map('intval', $m['attachment_ids'] ?? [])) as $aid) {
@@ -94,9 +106,11 @@ final class Messages
      * Versand der Warteschlange (Konsole: tick / mail:dispatch).
      * Mit $onlyId wird genau diese Nachricht versendet (z. B. Opt-In-Bestätigung direkt beim Absenden, ohne auf den Cronjob zu warten).
      */
-    public static function dispatch(Db $db, Mailer $mailer, string $baseUrl, int $limit = 100, ?int $onlyId = null): array
+    public static function dispatch(Db $db, Mailer $mailer, string $baseUrl, int $limit = 100, ?int $onlyId = null, ?string $storage = null): array
     {
         $stats = ['sent' => 0, 'failed' => 0];
+        $files = [];   // Anhänge je Newsletter (einmal je Durchlauf ermittelt)
+        $storage ??= $mailer->storage();
         // Werbe-Mails pausierter Kampagnen bleiben in der Warteschlange und gehen erst nach dem Fortsetzen hinaus.
         foreach ($db->all("SELECT m.*, t.is_demo, t.status AS tenant_status, c.status AS campaign_status, c.deleted_at AS campaign_deleted FROM outbound_messages m
                            JOIN tenants t ON t.id = m.tenant_id
@@ -120,17 +134,26 @@ final class Messages
             if (!$claimed) {
                 continue;
             }
-            $body = str_replace('{{base}}', rtrim($baseUrl, '/'), $m['body']);
+            $base = rtrim($baseUrl, '/');
+            $body = str_replace('{{base}}', $base, $m['body']);
+            $pixel = $base . '/o/' . $m['token'] . '.gif';
             try {
                 $opts = ['message_id' => $m['message_id'], 'in_reply_to' => $m['in_reply_to'], 'auto' => (int)$m['is_human'] !== 1];
                 if ($m['mailbox_id']) {
                     $opts = \App\Service\Mailboxes::senderOptions($db, $mailer, (int)$m['tenant_id'], (int)$m['mailbox_id']) + $opts;
                 }
+                if ((int)$m['is_marketing'] === 1) {
+                    // RFC 2369/8058: Abmelden direkt im Postfach (Ein-Klick, E-037)
+                    $opts['headers'] = ['List-Unsubscribe: <' . $base . '/u/' . $m['token'] . '/1click>', 'List-Unsubscribe-Post: List-Unsubscribe=One-Click'];
+                }
                 $opts['attachments'] = self::files($db, $mailer, $m);
-                $pixel = rtrim($baseUrl, '/') . '/o/' . $m['token'] . '.gif';
+                if ($m['newsletter_id']) {
+                    $opts['attachments'] = array_merge($opts['attachments'],
+                        $files[(int)$m['newsletter_id']] ??= Newsletters::attachmentFiles($db, $storage, (int)$m['tenant_id'], (int)$m['newsletter_id']));
+                }
                 if (($m['body_html'] ?? null) !== null && $m['body_html'] !== '') {
-                    // Editor-Inhalt (E-038): bereinigtes HTML; ein Ausschnitt bekommt den schlichten Mailrahmen
-                    $html = str_replace('{{base}}', rtrim($baseUrl, '/'), (string)$m['body_html']);
+                    // Editor-Inhalt (E-038): bereinigtes HTML; ein Ausschnitt bekommt den schlichten Mailrahmen, ein Newsletter-Dokument geht unverändert
+                    $html = str_replace('{{base}}', $base, (string)$m['body_html']);
                     $html = str_starts_with($html, '<!DOCTYPE') ? $html : \App\Support\RichText::simpleDocument($html);
                     if ((int)$m['track_open'] === 1) {
                         $html = str_replace('</body>', '<img src="' . htmlspecialchars($pixel, ENT_QUOTES, 'UTF-8') . '" width="1" height="1" alt="" style="display:block;border:0"></body>', $html);
@@ -216,6 +239,7 @@ final class Messages
         if (!$url || !preg_match('#^https?://#', $url)) {
             return null;
         }
+        $db->run('UPDATE outbound_messages SET clicked_at = ? WHERE id = ? AND clicked_at IS NULL', [utc_now(), $m['id']]);
         if ($m['member_id']) {
             Campaigns::click($db, (int)$m['tenant_id'], (int)$m['member_id'], $url);
         }
@@ -235,6 +259,7 @@ final class Messages
             $db->insert('suppressions', ['tenant_id' => $tid, 'email_hash' => $hash, 'reason' => 'unsubscribe', 'created_at' => utc_now()]);
         }
         Consent::set($db, $tid, $m['contact_id'] ? (int)$m['contact_id'] : null, $m['lead_id'] ? (int)$m['lead_id'] : null, 'revoked', 'Abmeldelink', null);
+        $db->run('UPDATE outbound_messages SET unsubscribed_at = ? WHERE id = ? AND unsubscribed_at IS NULL', [utc_now(), $m['id']]);
         $db->run("UPDATE outbound_messages SET status = 'suppressed', reason = 'Adresse hat sich abgemeldet' WHERE tenant_id = ? AND to_email = ? AND status = 'queued' AND is_marketing = 1",
             [$tid, mb_strtolower($m['to_email'])]);
         if ($m['member_id']) {
