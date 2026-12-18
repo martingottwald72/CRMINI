@@ -129,11 +129,9 @@ final class PublicController
         }
         $db = $c->db();
         $tid = (int)$case['tenant_id'];
-        \App\Service\Cases::message($db, $tid, (int)$case['id'], 'in', null, $body, $case['requester_email']);
-        if (in_array($case['status'], ['pending', 'resolved'], true)) {
-            $db->run("UPDATE cases SET status = 'open', resolved_at = NULL, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?", [utc_now(), $tid, $case['id']]);
-        }
-        $notify = $case['assignee_user_id'] ?: $case['owner_user_id'];   // ohne Zuständige: verantwortliche Person
+        // „wartet“ → „in Bearbeitung“, „gelöst“ → wieder geöffnet (gleiche Regel wie beim Mail-Eingang)
+        \App\Service\Cases::customerMessage($db, $tid, $case, $body, $case['requester_email']);
+        $notify = $case['assignee_user_id'] ? null : $case['owner_user_id'];   // ohne Zuständige: verantwortliche Person
         if ($notify) {
             \App\Support\Notifications::add($db, $tid, (int)$notify, 'Neue Kundennachricht zu ' . $case['number'], '/cases/' . $case['id']);
         }

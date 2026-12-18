@@ -33,6 +33,7 @@ final class Tick
             $out['workflow_queue'] = (new Engine($db))->processQueue();
             $out['campaign_auto_enroll'] = Campaigns::autoEnroll($db);
             $out['campaign_steps'] = Campaigns::processDue($db);
+            $out['service_mailboxes'] = \App\Service\Mailboxes::fetchDue($db, $mailer, $cfg);
             $out['sla_breaches'] = Cases::checkSla($db);
             $out['contracts'] = Contracts::daily($db);
             $out['mail'] = Messages::dispatch($db, $mailer, (string)$cfg['url']);

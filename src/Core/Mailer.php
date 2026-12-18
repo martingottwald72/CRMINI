@@ -17,8 +17,18 @@ final class Mailer
     {
     }
 
-    /** @return array{accepted:bool, info:string} — "accepted" heißt: vom Server angenommen, nicht zugestellt. */
-    public function send(string $to, string $subject, string $text, ?string $html = null): array
+    /** Schlüssel für verschlüsselte Zugangsdaten (Postfach-SMTP, E-035). */
+    public function secrets(): \App\Support\Secrets
+    {
+        return \App\Support\Secrets::fromConfig($this->cfg);
+    }
+
+    /**
+     * @param array $o from, from_name, reply_to, message_id, in_reply_to (ohne <>), auto (bool, Standard true: „Auto-Submitted“),
+     *                 smtp (eigener Server des Servicepostfachs: host, port, encryption, user, pass)
+     * @return array{accepted:bool, info:string} — "accepted" heißt: vom Server angenommen, nicht zugestellt.
+     */
+    public function send(string $to, string $subject, string $text, ?string $html = null, array $o = []): array
     {
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
             return ['accepted' => false, 'info' => 'ungültige Adresse'];
@@ -27,26 +37,42 @@ final class Mailer
             return ['accepted' => false, 'info' => 'reservierte Beispieladresse – Versand unterbunden'];
         }
         $mail = $this->cfg['mail'];
-        $msg = $this->build($mail['from'], $mail['from_name'], $to, $subject, $text, $html);
+        $own = !empty($o['smtp']['host']);
+        $from = $own && !empty($o['from']) ? (string)$o['from'] : (string)$mail['from'];
+        $msg = $this->build($from, (string)($o['from_name'] ?? '') ?: (string)$mail['from_name'], $to, $subject, $text, $html, $o);
+        if ($own && $mail['transport'] === 'smtp') {
+            return $this->smtp($o['smtp'], $from, $to, $msg);
+        }
         return match ($mail['transport']) {
-            'smtp' => $this->smtp($mail['smtp'], $mail['from'], $to, $msg),
+            'smtp' => $this->smtp($mail['smtp'], $from, $to, $msg),
             default => $this->log($to, $msg),
         };
     }
 
-    private function build(string $from, string $fromName, string $to, string $subject, string $text, ?string $html = null): string
+    private function build(string $from, string $fromName, string $to, string $subject, string $text, ?string $html = null, array $o = []): string
     {
         $enc = static fn(string $s) => '=?UTF-8?B?' . base64_encode($s) . '?=';
         $host = substr(strrchr($from, '@') ?: '@localhost', 1);
+        $clean = static fn(string $s) => preg_replace('/[^\x21-\x7E]/', '', $s) ?? '';   // keine Kopfzeilen-Injektion
+        $mid = !empty($o['message_id']) ? $clean((string)$o['message_id']) : bin2hex(random_bytes(12)) . "@$host";
         $headers = [
             'Date: ' . gmdate('D, d M Y H:i:s') . ' +0000',
             'From: ' . $enc($fromName) . " <$from>",
             "To: <$to>",
             'Subject: ' . $enc($subject),
-            'Message-ID: <' . bin2hex(random_bytes(12)) . "@$host>",
+            'Message-ID: <' . $mid . '>',
             'MIME-Version: 1.0',
-            'Auto-Submitted: auto-generated',
         ];
+        if (!empty($o['reply_to']) && filter_var($o['reply_to'], FILTER_VALIDATE_EMAIL) && strcasecmp((string)$o['reply_to'], $from) !== 0) {
+            $headers[] = 'Reply-To: <' . $clean((string)$o['reply_to']) . '>';
+        }
+        if (!empty($o['in_reply_to'])) {
+            $headers[] = 'In-Reply-To: <' . $clean((string)$o['in_reply_to']) . '>';
+            $headers[] = 'References: <' . $clean((string)$o['in_reply_to']) . '>';
+        }
+        if ($o['auto'] ?? true) {
+            $headers[] = 'Auto-Submitted: auto-generated';
+        }
         $b64 = static fn(string $s) => chunk_split(base64_encode($s), 76, "\r\n");
         if ($html === null) {
             array_push($headers, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64');

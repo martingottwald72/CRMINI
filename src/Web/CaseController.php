@@ -7,7 +7,10 @@ use App\Core\Ctx;
 use App\Core\HttpException;
 use App\Core\Response;
 use App\Crm\Support;
+use App\Core\Mailer;
+use App\Marketing\Messages;
 use App\Service\Cases;
+use App\Service\Mailboxes;
 use App\Support\Notifications;
 
 /** Kundenservice: Ticket-Warteschlange, Bearbeitung mit Verlauf, Antworten, interne Notizen, SLA. */
@@ -15,12 +18,15 @@ final class CaseController
 {
     public function index(Ctx $c): Response
     {
+        // Ohne Cronjob: Servicepostfach beiläufig abrufen (höchstens alle 3 Minuten, kurze Zeitgrenze)
+        Mailboxes::fetchIfDue($c->db(), new Mailer($c->app->cfg), $c->app->cfg, $c->tenantId());
         [$w, $p] = $c->authz()->scopeSql('case', 'read', 'x');
         $view = $c->req->q('view', 'open');
         match ($view) {
             'mine' => [$w .= " AND x.assignee_user_id = ? AND x.status IN ('new','open','pending')", $p[] = $c->userId()],
             'unassigned' => $w .= " AND x.assignee_user_id IS NULL AND x.status IN ('new','open','pending')",
             'breached' => $w .= " AND x.sla_breached = 1 AND x.status IN ('new','open','pending')",
+            'reopened' => $w .= " AND x.reopen_count > 0 AND x.status IN ('new','open','pending')",
             'resolved' => $w .= " AND x.status IN ('resolved','closed')",
             'all' => null,
             default => $w .= " AND x.status IN ('new','open','pending')",
@@ -79,7 +85,9 @@ final class CaseController
         $case = $c->authz()->find('case', $c->id());
         $db = $c->db();
         $tid = $c->tenantId();
-        $msgs = $db->all('SELECT m.*, u.name AS author FROM case_messages m LEFT JOIN users u ON u.id = m.author_user_id WHERE m.tenant_id = ? AND m.case_id = ? ORDER BY m.id', [$tid, $case['id']]);
+        $msgs = $db->all('SELECT m.*, u.name AS author, om.status AS mail_status, om.reason AS mail_reason FROM case_messages m LEFT JOIN users u ON u.id = m.author_user_id
+            LEFT JOIN outbound_messages om ON om.tenant_id = m.tenant_id AND om.id = m.outbound_message_id
+            WHERE m.tenant_id = ? AND m.case_id = ? ORDER BY m.id', [$tid, $case['id']]);
         [$kw, $kp] = $c->authz()->scopeSql('kb', 'read', 'x');
         $words = array_slice(array_filter(preg_split('/\W+/u', mb_strtolower($case['subject'])) ?: [], fn($w) => mb_strlen($w) > 4), 0, 3);
         $kb = [];
@@ -100,7 +108,8 @@ final class CaseController
             'snippets' => $db->all('SELECT id, title, body FROM text_snippets WHERE tenant_id = ? ORDER BY title', [$tid]),
             'contracts' => $this->contractOptions($c, $case),
             'mergedInto' => $case['merged_into_id'] ? Support::visible($c, 'case', $case['merged_into_id'], 'x.id, x.number, x.subject') : null,
-            'canMerge' => $c->authz()->can('case', 'merge', $case) && !in_array($case['status'], ['closed'], true)]);
+            'canMerge' => $c->authz()->can('case', 'merge', $case) && !in_array($case['status'], ['closed'], true),
+            'mailbox' => Mailboxes::forCase($db, $tid, $case)]);
     }
 
     public function message(Ctx $c): Response
@@ -124,8 +133,34 @@ final class CaseController
             }
             $c->flash('success', 'Interne Notiz gespeichert.');
         } else {
-            Cases::reply($c->db(), $c->tenantId(), $case, $c->userId(), $body, $c->req->input('wait') === '1');
-            $c->flash('success', 'Antwort gespeichert' . ($case['requester_email'] || $case['contact_id'] ? ' und zum Versand eingeplant.' : '.'));
+            // danach: Rückfrage (wartet, zählt als Rückfrage) | wartet auf Rückmeldung | offen lassen | gelöst (Antwort ist die Lösung)
+            $then = $c->req->input('then') ?: ($c->req->input('wait') === '1' ? 'wait' : 'open');
+            if (!in_array($then, ['question', 'wait', 'open', 'resolved'], true)) {
+                throw new HttpException(422, 'Ungültige Auswahl.');
+            }
+            $db = $c->db();
+            $outId = null;
+            Cases::reply($db, $c->tenantId(), $case, $c->userId(), $body, in_array($then, ['question', 'wait'], true), null, $outId, $then === 'question');
+            $sent = null;
+            if ($outId) {
+                // sofort versenden – nicht auf den Cronjob warten
+                Messages::dispatch($db, new Mailer($c->app->cfg), (string)$c->app->cfg['url'], 1, $outId);
+                $om = $db->one('SELECT status, reason FROM outbound_messages WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $outId]);
+                $sent = (string)$om['status'];
+            }
+            if ($then === 'resolved') {
+                $fresh = $db->one('SELECT * FROM cases WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $case['id']]);
+                if (in_array('resolved', Cases::TRANSITIONS[$fresh['status']] ?? [], true)) {
+                    Cases::setStatus($db, $c->tenantId(), $fresh, 'resolved', $c->userId(), null, $c->req->input('resolution') ?: $body);
+                }
+            }
+            $c->flash($sent === 'failed' ? 'error' : 'success', match ($sent) {
+                'sent' => 'Antwort versendet.',
+                'failed' => 'Antwort gespeichert, der Versand ist fehlgeschlagen (' . ($om['reason'] ?? 'unbekannt') . '). Bitte Adresse und Postfach-Einstellungen prüfen.',
+                'suppressed' => 'Antwort gespeichert (Testmandant: kein Versand).',
+                null => 'Antwort gespeichert (keine E-Mail-Adresse – nur dokumentiert).',
+                default => 'Antwort gespeichert und zum Versand eingeplant.',
+            } . ($then === 'resolved' ? ' Ticket gelöst.' : ''));
         }
         return $c->redirect($c->t('/cases/' . $case['id']) . '#verlauf');
     }
@@ -133,7 +168,7 @@ final class CaseController
     public function status(Ctx $c): Response
     {
         $case = $c->authz()->find('case', $c->id(), 'update');
-        if (!Cases::setStatus($c->db(), $c->tenantId(), $case, $c->req->input('status'), $c->userId(), (int)$c->req->input('version'))) {
+        if (!Cases::setStatus($c->db(), $c->tenantId(), $case, $c->req->input('status'), $c->userId(), (int)$c->req->input('version'), $c->req->input('resolution') ?: null)) {
             throw new HttpException(409, 'Das Ticket wurde zwischenzeitlich geändert. Bitte neu laden.');
         }
         Support::audit($c, 'case.status', 'case', (int)$case['id'], ['to' => $c->req->input('status')]);
