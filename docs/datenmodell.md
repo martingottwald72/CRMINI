@@ -70,3 +70,11 @@ Alle neuen Mandantentabellen mit `tenant_id`, `UNIQUE(tenant_id,id)` und zusamme
 | Client-Server | `api_tokens` (Hash, Gerät, Ablauf, Widerruf; `kind` device/agent, `can_write`, `can_delete` für Agenten-Schlüssel, E-030), `change_log` (per Trigger), `sync_mutations` (Idempotenz), `sync_state` |
 
 Neue Spalten: `contacts` (`email_consent`, `consent_at`, `do_not_contact`, `lifecycle_stage`, `score`, `source`, `city`), `companies` (`customer_status`, `employees`), `leads` (`campaign_id`, `area_id`, `score`, `email_consent`), `opportunities.campaign_id`, `activities.case_id`, `activities.campaign_id` – FKs in MariaDB (E-009).
+
+## Dokumentvorlagen (Migration `2026_12_18_0013`, E-040)
+
+| Tabelle | Inhalt |
+| --- | --- |
+| `document_templates` | Vorlagen je Mandant und Art (`kind` = `quote`, später Rechnungen): Name (`UNIQUE(tenant_id, kind, name)`), `is_default`, `config` (geprüftes JSON: Logo-Modus/-Position/-Breite, Farbe, Schrift, Texte, Fußspalten), `logo_key` (eigenes Dokumentlogo unter `storage/logos`), `version` |
+
+Neue Spalte: `quotes.template_id` (optional, FK `(tenant_id, template_id)` in MariaDB; leer = Standardvorlage).

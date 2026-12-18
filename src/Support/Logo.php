@@ -37,6 +37,18 @@ final class Logo
         return self::exists($c, $key) ? '/logo/' . str_replace('.', '-', $key) : null;
     }
 
+    /** URL zu einem gespeicherten Schlüssel (z. B. eigenes Dokumentlogo einer Vorlage, E-040) oder null. */
+    public static function keyUrl(Ctx $c, string $key): ?string
+    {
+        return self::exists($c, $key) ? '/logo/' . str_replace('.', '-', $key) : null;
+    }
+
+    /** Datei zu einem nicht mehr genutzten Schlüssel löschen (z. B. ersetztes Dokumentlogo). */
+    public static function discard(Ctx $c, string $key): void
+    {
+        self::delete($c, $key);
+    }
+
     /** Fehlerseiten ohne Mandantenkontext: zuletzt genutzter Mandant der angemeldeten Person (nur mit aktiver Mitgliedschaft). */
     private static function lastTenant(Ctx $c): ?int
     {

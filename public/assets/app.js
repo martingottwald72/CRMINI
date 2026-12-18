@@ -6,12 +6,33 @@
     var form = ev.target;
     var msg = form.getAttribute('data-confirm');
     if (msg && !window.confirm(msg)) { ev.preventDefault(); return; }
+    if (ev.submitter && ev.submitter.hasAttribute('formtarget')) { return; } // Vorschau im Rahmen: Seite bleibt bedienbar
     var btn = form.querySelector('button[type="submit"], button:not([type])');
     if (btn) { btn.setAttribute('aria-busy', 'true'); }
   });
   // Phasenauswahl im Kanban: Absenden per Auswahl (Tastatur: Auswahl + Button bleibt verfügbar)
   document.querySelectorAll('select[data-autosubmit]').forEach(function (sel) {
     sel.addEventListener('change', function () { if (sel.value !== sel.getAttribute('data-current')) { sel.form.requestSubmit(); } });
+  });
+  // Vorlagen-Editor (E-040): Vorschau im Rahmen nach Änderungen aktualisieren (ohne JavaScript: Knopf „Vorschau aktualisieren“).
+  // Die Logodatei wird dabei nicht mitgeschickt – sie erscheint nach dem Speichern.
+  document.querySelectorAll('form[data-live-preview]').forEach(function (form) {
+    var btn = form.querySelector('[data-preview-button]');
+    if (!btn) { return; }
+    var timer = null;
+    var refresh = function () {
+      var files = form.querySelectorAll('input[type="file"]');
+      files.forEach(function (f) { f.disabled = true; });
+      form.requestSubmit(btn);
+      setTimeout(function () { files.forEach(function (f) { f.disabled = false; }); }, 0);
+    };
+    var later = function (ev) {
+      if (ev && ev.target && ev.target.type === 'file') { return; }
+      clearTimeout(timer); timer = setTimeout(refresh, 500);
+    };
+    form.addEventListener('input', later);
+    form.addEventListener('change', later);
+    refresh();
   });
   // Textbaustein ins Antwortfeld übernehmen (ohne JavaScript hängt der Server ihn an)
   document.querySelectorAll('select[data-snippet-target]').forEach(function (sel) {
