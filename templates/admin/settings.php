@@ -1,6 +1,6 @@
 <?php use App\Service\Cases; use App\Marketing\Scoring; use App\Workflow\Catalog; ?>
 <?= $view->partial('partials/page-header', ['title' => 'Einstellungen', 'sub' => 'Bereiche, Service-Level, Lead-Scoring, Vertriebsziele und E-Mail-Eingang.',
-    'actions' => $can['tenant'] ? '<a class="btn" href="' . e($c->t('/settings/pipelines')) . '">Pipelines &amp; Phasen</a><a class="btn" href="' . e($c->t('/settings/fields')) . '">Eigene Felder</a><a class="btn" href="' . e($c->t('/settings/invoicing')) . '">Rechnungen</a>' : '']) ?>
+    'actions' => $can['tenant'] ? '<a class="btn" href="' . e($c->t('/settings/pipelines')) . '">Pipelines &amp; Phasen</a><a class="btn" href="' . e($c->t('/settings/fields')) . '">Eigene Felder</a><a class="btn" href="' . e($c->t('/settings/invoicing')) . '">Rechnungen</a><a class="btn" href="' . e($c->t('/settings/payment-terms')) . '">Zahlungsbedingungen</a>' : '']) ?>
 <?php if ($can['tenant']): ?>
 <section class="card" id="area" aria-labelledby="h-areas"><h2 id="h-areas">Bereiche (Anfragekategorien)</h2>
   <p class="muted small">Eingehende Anfragen (E-Mail, Formular, Ticket) werden über die Empfängeradresse oder Schlüsselwörter einem Bereich zugeordnet. Vertriebsbereiche erzeugen Leads, Servicebereiche Tickets.</p>
@@ -75,14 +75,15 @@
 <section class="card" id="logo" aria-labelledby="h-logo"><h2 id="h-logo">Eigenes Logo</h2>
   <p class="muted small">Erscheint oben links auf allen Seiten dieses Mandanten – auch auf Fehlerseiten, öffentlichen Formularen, im Kundenportal und auf Angebotsdokumenten. SVG, PNG, JPG, GIF oder WebP, höchstens 1 MB. Am besten mit transparentem Hintergrund und im Querformat (etwa 4 : 1); angezeigt wird es höchstens 56 Pixel hoch.</p>
   <?php if ($logoUrl = \App\Support\Logo::url($c)): ?>
-    <div class="logo-preview"><img src="<?= e($logoUrl) ?>" alt="Aktuelles Logo"></div>
+    <?= $view->partial('partials/logo-info', ['url' => $logoUrl, 'info' => \App\Support\Logo::info($c, $settings['logo'] ?? ''), 'name' => $settings['logo_name'] ?? '', 'alt' => 'Aktuelles Logo']) ?>
   <?php else: ?>
     <p class="small">Noch kein eigenes Logo – oben links steht der Schriftzug „CRMini“.</p>
   <?php endif ?>
   <form method="post" action="<?= e($c->t('/settings')) ?>" enctype="multipart/form-data" class="filters"><?= $c->csrf() ?><input type="hidden" name="section" value="logo">
     <label for="lg-f"><?= $logoUrl ? 'Neues Logo' : 'Logodatei' ?></label>
-    <input id="lg-f" type="file" name="logo" accept=".svg,.png,.jpg,.jpeg,.gif,.webp,image/svg+xml,image/png,image/jpeg,image/gif,image/webp" required>
+    <input id="lg-f" type="file" name="logo" accept=".svg,.png,.jpg,.jpeg,.gif,.webp,image/svg+xml,image/png,image/jpeg,image/gif,image/webp" required data-logo-pick="lg-f-preview">
     <button class="btn btn-sm btn-primary" type="submit">Logo hochladen</button></form>
+  <div id="lg-f-preview" class="logo-pick-preview" aria-live="polite"></div>
   <?php if ($logoUrl): ?>
   <form method="post" action="<?= e($c->t('/settings')) ?>" class="inline-form"><?= $c->csrf() ?><input type="hidden" name="section" value="logo"><input type="hidden" name="remove_logo" value="1">
     <button class="btn-link small" type="submit">Logo entfernen (wieder „CRMini“ anzeigen)</button></form>

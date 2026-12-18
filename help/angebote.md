@@ -30,6 +30,7 @@ Angebote entstehen immer aus einer Verkaufschance. Sie haben Positionen mit Steu
 - `to_email` **Empfänger** – an wen der Link geht.
 - `snippet_id` **Textbaustein** – übernimmt einen gültigen Vertriebsbaustein in die Nachricht (siehe [Textbausteine](/anleitung/textbausteine)).
 - `message` **Persönliche Nachricht (optional)** – kurzer Begleittext in der Mail.
+- **Dokument bearbeiten** – Texte, Logo, Farben und Größen nur für dieses Angebot ändern (siehe [Dokumentvorlagen](/anleitung/dokumentvorlagen#ablauf)); beim Versand wird die Gestaltung festgehalten.
 - `template_id` **Dokumentvorlage** – erscheint, wenn es mehrere [Dokumentvorlagen](/anleitung/dokumentvorlagen) gibt; leer heißt Standardvorlage.
 
 ## Versionen und Status {#status}

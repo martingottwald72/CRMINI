@@ -23,7 +23,8 @@ final class Settings
         'business_hours' => '',           // Geschäftszeiten für SLA, z. B. „1-5 08:00-17:00“ (leer = Kalenderzeit)
         'color_set' => 'hafenblau',       // Farbset der Oberfläche (E-029)
         'care_days' => '90',              // Kundenpflege: Hinweis, wenn so viele Tage kein Kontakt
-        'logo' => '',                     // eigenes Logo oben links: Schlüssel unter storage/logos (E-033)
+        'logo' => '',
+        'logo_name' => '',                // ursprünglicher Dateiname des Logos (nur Anzeige, E-041)                     // eigenes Logo oben links: Schlüssel unter storage/logos (E-033)
         // Rechnungssteller (E-039): strukturierte Angaben für Rechnungen und E-Rechnung (ZUGFeRD/XRechnung)
         'inv_name' => '',                 // Firmenname laut Register (leer = Mandantenname)
         'inv_street' => '',

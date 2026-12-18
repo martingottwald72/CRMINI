@@ -121,8 +121,11 @@ final class SettingsController
                     $c->authz()->require('tenant.admin');
                     if ($c->req->input('remove_logo') === '1') {
                         \App\Support\Logo::setTenant($c, $db, $tid, '');
+                        Settings::set($db, $tid, 'logo_name', '');
                     } else {
-                        \App\Support\Logo::setTenant($c, $db, $tid, \App\Support\Logo::store($c, (array)($c->req->files['logo'] ?? [])));
+                        $lf = (array)($c->req->files['logo'] ?? []);
+                        \App\Support\Logo::setTenant($c, $db, $tid, \App\Support\Logo::store($c, $lf));
+                        Settings::set($db, $tid, 'logo_name', mb_substr(\App\Support\Attachments::cleanName((string)($lf['name'] ?? '')), 0, 190));   // Anzeige (E-041)
                     }
                     break;
                 case 'general':

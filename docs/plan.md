@@ -11,6 +11,7 @@
 | S Servicedesk | Eingangspostfach per IMAP, Antworten mit Postfach als Absender, Wiedereröffnung, Rückfragen/Lösung, Kennzahlen, KI-Export (E-035) | ✅ 17.12.2026 lokal (SQLite) |
 | M Mail-Editor | Formatierter Text und Dateianhänge beim Schreiben von Mails (Einzelmail, Ticketantwort, Angebotsversand), gemeinsame Komponente für den Newsletter (E-038) | ✅ 18.12.2026 lokal (SQLite) |
 | D Dokumentvorlagen | Vorlagen-Editor für Angebote mit Logo, Farbe, Schrift, Texten, Fußspalten, Live-Vorschau; vorbereitet für Rechnungen (E-040) | ✅ 17.12.2026 lokal (SQLite) |
+| D2 Dokumente ausbauen | Zahlungsbedingungen (Einstellungen, Unternehmensstamm, Angebot, Rechnung), formatierte Textblöcke, Farbe/Größe je Bereich, Angebotsdokument bearbeiten und beim Versand einfrieren, Logo-Angaben (E-041) | ✅ 18.12.2026 lokal (SQLite) |
 | T Textbausteine | Gültigkeit, Bereich, Einsatzbereich, automatisch an Mails anhängen, eigene Verwaltungsseite (E-036) | ✅ 17.12.2026 lokal (SQLite) |
 | R Rechnungen | Rechnung aus Auftrag, ZUGFeRD/XRechnung, Festschreiben (GoBD), Storno, Versand, Zahlungsstatus (E-039) | ✅ 18.12.2026 lokal (SQLite), E-Rechnungen mit Mustang/veraPDF geprüft |
 | 5 Abnahme & Betrieb | ~~MariaDB-Testlauf~~ (✅ lokal + CI), Trigger-Recht im KAS prüfen, Cronjob `tick`, MFA, Ops-Endpunkte, `release:deploy`, Backups, App-Signierung (Apple-Entwicklerkonto), erstes freigegebenes Deployment | ⏳ |

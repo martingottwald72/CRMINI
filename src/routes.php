@@ -230,6 +230,17 @@ return static function (App $app): void {
     $app->route('GET', "$t/import", [ImportController::class, 'form'], ['perm' => 'import.run']);
     $app->route('POST', "$t/import", [ImportController::class, 'run'], ['perm' => 'import.run']);
 
+    // Zahlungsbedingungen (E-041)
+    $app->route('GET', "$t/settings/payment-terms", [\App\Web\PaymentTermController::class, 'index'], ['perm' => 'tenant.admin']);
+    $app->route('POST', "$t/settings/payment-terms", [\App\Web\PaymentTermController::class, 'store'], ['perm' => 'tenant.admin']);
+    $app->route('POST', "$t/settings/payment-terms/{id}", [\App\Web\PaymentTermController::class, 'update'], ['perm' => 'tenant.admin']);
+    $app->route('POST', "$t/settings/payment-terms/{id}/delete", [\App\Web\PaymentTermController::class, 'delete'], ['perm' => 'tenant.admin']);
+    // Angebotsdokument nachträglich bearbeiten (E-041)
+    $app->route('GET', "$t/quotes/{id}/document/edit", [QuoteController::class, 'documentEdit'], ['perm' => 'quote.update']);
+    $app->route('POST', "$t/quotes/{id}/document/edit", [QuoteController::class, 'documentSave'], ['perm' => 'quote.update']);
+    $app->route('POST', "$t/quotes/{id}/document/preview", [QuoteController::class, 'documentPreview'], ['perm' => 'quote.update']);
+    $app->route('POST', "$t/quotes/{id}/document/reset", [QuoteController::class, 'documentReset'], ['perm' => 'quote.update']);
+
     // Vorlagen-Editor für Kundendokumente (E-040)
     $dt = ['perm' => 'tenant.admin'];
     $app->route('GET', "$t/document-templates", [\App\Web\DocTemplateController::class, 'index'], $dt);

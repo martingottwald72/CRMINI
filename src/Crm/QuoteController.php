@@ -167,6 +167,7 @@ final class QuoteController
             Support::history($c, ['opportunity_id' => $q['opportunity_id'], 'company_id' => $q['company_id']],
                 "Angebot {$q['number']} (Version {$q['current_version']}): " . self::STATUS[$to]);
             if ($to === 'sent') {
+                self::freezeDocument($db, $tid, (int)$q['id']);
                 self::forecast($c, $q);
             }
             if (!$canWin) {
@@ -362,8 +363,9 @@ final class QuoteController
         $company = $q['company_id'] ? $db->one('SELECT name, city FROM companies WHERE tenant_id = ? AND id = ?', [$tid, $q['company_id']]) : null;
         $contact = !empty($opp['contact_id']) ? $db->one('SELECT first_name, last_name FROM contacts WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$tid, $opp['contact_id']]) : null;
         $tenant = $db->one('SELECT name FROM tenants WHERE id = ?', [$tid]);
-        $tpl = DocTemplates::resolve($db, $tid, 'quote', $templateId ?? (isset($q['template_id']) ? (int)$q['template_id'] : null));
-        return self::documentVars(['q' => $q, 'v' => $v, 'items' => $items, 'company' => $company, 'contact' => $contact, 'tenant' => $tenant, 'tenantId' => $tid, 'tpl' => $tpl]);
+        $tpl = $templateId !== null ? DocTemplates::resolve($db, $tid, 'quote', $templateId) : DocTemplates::forQuote($db, $tid, $q);
+        $term = \App\Sales\PaymentTerms::forCompany($db, $tid, $q['company_id'] ? (int)$q['company_id'] : null);
+        return self::documentVars(['q' => $q, 'v' => $v, 'items' => $items, 'company' => $company, 'contact' => $contact, 'tenant' => $tenant, 'tenantId' => $tid, 'tpl' => $tpl, 'term' => $term]);
     }
 
     /** Ergänzt Summen und Platzhalterwerte (auch für die Vorschau im Vorlagen-Editor mit Beispieldaten). */
@@ -378,8 +380,96 @@ final class QuoteController
             'datum' => fmt_date(substr((string)$d['v']['created_at'], 0, 10)), 'gueltig_bis' => $d['v']['valid_until'] ? fmt_date($d['v']['valid_until']) : '',
             'summe_netto' => fmt_money($totals['net'] ?? (int)$d['v']['amount_cents'], $cur), 'summe_brutto' => $totals ? fmt_money($totals['gross'], $cur) : '',
             'mandant' => (string)($d['tenant']['name'] ?? ''),
+            'zahlungsbedingung' => !empty($d['term']) ? \App\Sales\PaymentTerms::text($d['term']) : '',
+            'zahlungsziel' => !empty($d['term']) ? (string)(int)$d['term']['due_days'] : '',
         ];
         return $d + ['title' => $d['tpl']['config']['heading'] . ' ' . $d['q']['number'], 'totals' => $totals];
+    }
+
+    /** Dokument eines Angebots bearbeiten (E-041): eigene Fassung von Texten, Farben und Größen – nur offene Angebote. */
+    public function documentEdit(Ctx $c, ?array $cfg = null, ?string $error = null): Response
+    {
+        $q = $this->editableDoc($c);
+        $tpl = DocTemplates::forQuote($c->db(), $c->tenantId(), $q);
+        return $c->render('crm/quotes/document-edit', ['title' => 'Dokument bearbeiten · ' . $q['number'], 'q' => $q, 'tpl' => $tpl, 'cfg' => $cfg ?? $tpl['config'],
+            'error' => $error, 'ownLogo' => \App\Web\DocTemplateController::ownLogo($c, ['logo_key' => $tpl['logo_key'],
+                'logo_name' => $tpl['id'] ? $c->db()->value('SELECT logo_name FROM document_templates WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $tpl['id']]) : '']),
+            'tenantLogo' => \App\Web\DocTemplateController::tenantLogo($c)], $error ? 422 : 200);
+    }
+
+    public function documentSave(Ctx $c): Response
+    {
+        $q = $this->editableDoc($c);
+        try {
+            $cfg = DocTemplates::parse($c->req->post);
+        } catch (HttpException $e) {
+            if ($e->status !== 422) {
+                throw $e;
+            }
+            $base = DocTemplates::forQuote($c->db(), $c->tenantId(), $q)['config'];
+            return $this->documentEdit($c, DocTemplates::redisplay($base, $c->req->post), $e->getMessage());
+        }
+        $n = $c->db()->run("UPDATE quotes SET doc_config = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND version = ? AND status IN ('draft','sent')",
+            [json_encode($cfg, JSON_UNESCAPED_UNICODE), utc_now(), $c->tenantId(), $q['id'], (int)$c->req->input('version')])->rowCount();
+        if ($n !== 1) {
+            throw new HttpException(409, 'Das Angebot wurde zwischenzeitlich geändert. Bitte neu laden.');
+        }
+        Support::audit($c, 'quote.document', 'quote', (int)$q['id']);
+        $c->flash('success', 'Dokument gespeichert. Diese Fassung gilt nur für dieses Angebot.');
+        return $c->redirect($c->t('/quotes/' . $q['id']));
+    }
+
+    /** Vorschau des echten Angebots mit ungespeicherten Eingaben; ändert nichts. */
+    public function documentPreview(Ctx $c): Response
+    {
+        $q = $this->editableDoc($c);
+        try {
+            $cfg = DocTemplates::parse($c->req->post);
+        } catch (HttpException $e) {
+            if ($e->status !== 422) {
+                throw $e;
+            }
+            $r = new Response('<!doctype html><html lang="de"><meta charset="utf-8"><title>Vorschau</title><p>' . e($e->getMessage()) . '</p></html>', 422, ['Content-Type' => 'text/html; charset=utf-8']);
+            $r->headers['Content-Security-Policy'] = "default-src 'none'; frame-ancestors 'self'; base-uri 'none'";
+            return $r;
+        }
+        $data = self::documentData($c->db(), $c->tenantId(), $q);
+        $data['tpl']['config'] = $cfg;
+        $data['tpl']['custom'] = true;
+        return self::renderDocument($c, self::documentVars(array_diff_key($data, ['ph' => 1, 'title' => 1, 'totals' => 1])) + ['public' => false], true);
+    }
+
+    /** Eigene Fassung verwerfen: wieder die gewählte bzw. Standardvorlage. */
+    public function documentReset(Ctx $c): Response
+    {
+        $q = $this->editableDoc($c);
+        $n = $c->db()->run('UPDATE quotes SET doc_config = NULL, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND version = ?',
+            [utc_now(), $c->tenantId(), $q['id'], (int)$c->req->input('version')])->rowCount();
+        if ($n !== 1) {
+            throw new HttpException(409, 'Das Angebot wurde zwischenzeitlich geändert. Bitte neu laden.');
+        }
+        Support::audit($c, 'quote.document_reset', 'quote', (int)$q['id']);
+        $c->flash('success', 'Das Dokument folgt wieder der Vorlage.');
+        return $c->redirect($c->t('/quotes/' . $q['id']));
+    }
+
+    private function editableDoc(Ctx $c): array
+    {
+        $q = $c->authz()->find('quote', $c->id(), 'update');
+        if (!in_array($q['status'], ['draft', 'sent'], true)) {
+            throw new HttpException(422, 'Ein angenommenes oder abgelehntes Angebot lässt sich nicht mehr bearbeiten.');
+        }
+        return $q;
+    }
+
+    /** Beim Versand wird die Gestaltung am Angebot festgehalten, damit spätere Vorlagenänderungen es nicht verändern (E-041). */
+    private static function freezeDocument(Db $db, int $tid, int $quoteId): void
+    {
+        $q = $db->one('SELECT * FROM quotes WHERE tenant_id = ? AND id = ?', [$tid, $quoteId]);
+        if ($q && empty($q['doc_config'])) {
+            $db->run('UPDATE quotes SET doc_config = ? WHERE tenant_id = ? AND id = ? AND doc_config IS NULL',
+                [json_encode(DocTemplates::forQuote($db, $tid, $q)['config'], JSON_UNESCAPED_UNICODE), $tid, $quoteId]);
+        }
     }
 
     /** Dokumentvorlage eines Angebots wählen (leer = Standardvorlage). */
@@ -392,7 +482,8 @@ final class QuoteController
         if ($id !== null && !$c->db()->value("SELECT 1 FROM document_templates WHERE tenant_id = ? AND kind = 'quote' AND id = ?", [$tid, $id])) {
             throw new HttpException(422, 'Vorlage nicht gefunden.');
         }
-        $n = $c->db()->run('UPDATE quotes SET template_id = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND version = ?',
+        // Eine andere Vorlage ersetzt eine eigene Fassung des Dokuments (E-041)
+        $n = $c->db()->run('UPDATE quotes SET template_id = ?, doc_config = NULL, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ? AND version = ?',
             [$id, utc_now(), $tid, $q['id'], (int)$c->req->input('version')])->rowCount();
         if ($n !== 1) {
             throw new HttpException(409, 'Das Angebot wurde zwischenzeitlich geändert. Bitte neu laden.');
@@ -449,6 +540,7 @@ final class QuoteController
                 . '<p>Mit freundlichen Grüßen<br>' . e($sender) . '</p>',
             'attachment_ids' => $files, 'is_human' => true], false);
         Support::history($c, ['opportunity_id' => $q['opportunity_id'], 'company_id' => $q['company_id']], "Angebot {$q['number']} (Version {$q['current_version']}) an $to versendet");
+        self::freezeDocument($c->db(), $tid, (int)$q['id']);
         self::forecast($c, $q);
         Support::audit($c, 'quote.sent', 'quote', (int)$q['id'], ['to' => $to] + ($files ? ['attachments' => count($files)] : []));
         $c->flash('success', "Angebot an $to versendet. Der Kunde erhält einen Link zur Online-Ansicht.");

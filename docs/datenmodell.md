@@ -80,6 +80,14 @@ Neue Spalten: `contacts` (`email_consent`, `consent_at`, `do_not_contact`, `life
 | `document_templates` | Vorlagen je Mandant und Art (`kind` = `quote`, später Rechnungen): Name (`UNIQUE(tenant_id, kind, name)`), `is_default`, `config` (geprüftes JSON: Logo-Modus/-Position/-Breite, Farbe, Schrift, Texte, Fußspalten), `logo_key` (eigenes Dokumentlogo unter `storage/logos`), `version` |
 
 Neue Spalte: `quotes.template_id` (optional, FK `(tenant_id, template_id)` in MariaDB; leer = Standardvorlage).
+## Dokumente ausbauen (Migration `2026_12_18_0015`, E-041)
+
+| Tabelle | Inhalt |
+| --- | --- |
+| `payment_terms` | Zahlungsbedingungen je Mandant: `name` (`UNIQUE(tenant_id, name)`), `text` (Platzhalter `{{tage}}`, `{{faellig_am}}`), `due_days`, `is_default`, `active`, `version` |
+
+Neue Spalten: `companies.payment_term_id` (FK `(tenant_id, payment_term_id)` in MariaDB; leer = Standardbedingung), `quotes.doc_config` (eigene oder beim Versand eingefrorene Gestaltung, JSON; leer = Vorlage), `document_templates.logo_name` (Anzeigename des Dokumentlogos). Einstellung `logo_name` für das Mandantenlogo.
+
 ## Textbausteine (Migration `2026_12_17_0011`, E-036)
 
 `text_snippets` (aus `2026_12_17_0004`) erhält: `mode` (`insert` zum Einfügen | `append` automatisch an Mails), `channel` (`all` | `service` | `sales` | `marketing`), `valid_from`/`valid_until` (DATE, einschließlich, Mandanten-Zeitzone), `active`, `position`, `version` (Regel 7), `updated_by_user_id`. `area_id` ist jetzt in Gebrauch, auf MariaDB mit FK `(tenant_id, area_id) → areas(tenant_id, id)`. Bestand bleibt `insert`/`service`. Index `(tenant_id, mode, channel, active)`.

@@ -29,6 +29,13 @@
       <div class="field"><label for="invoice_email">E-Mail für Rechnungen</label><input id="invoice_email" type="email" name="invoice_email" maxlength="190" value="<?= e($row['invoice_email'] ?? '') ?>" aria-describedby="h-ie"><div class="hint" id="h-ie">Leer: Rechnungen gehen an die Kontaktperson des Auftrags.</div></div>
       <div class="field"><label for="buyer_reference">Käuferreferenz / Leitweg-ID</label><input id="buyer_reference" type="text" name="buyer_reference" maxlength="100" value="<?= e($row['buyer_reference'] ?? '') ?>" aria-describedby="h-br"><div class="hint" id="h-br">Pflicht bei öffentlichen Auftraggebern (XRechnung). Leer: Bestell- bzw. Auftragsnummer.</div></div>
     </div>
+    <?php $terms = \App\Sales\PaymentTerms::active($c->db(), $c->tenantId()); $curTerm = (int)($row['payment_term_id'] ?? 0);
+      if ($curTerm && !isset($terms[$curTerm])) { $t0 = $c->db()->one('SELECT * FROM payment_terms WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $curTerm]); if ($t0) { $terms[$curTerm] = $t0; } }
+      $defTerm = array_values(array_filter($terms, fn($t) => (int)$t['is_default']))[0] ?? null; ?>
+    <div class="field"><label for="payment_term_id">Zahlungsbedingung</label><select id="payment_term_id" name="payment_term_id" aria-describedby="h-pt">
+      <option value=""><?= e($defTerm ? 'Standard (' . $defTerm['name'] . ')' : 'Standard des Mandanten') ?></option>
+      <?php foreach ($terms as $tid0 => $t0): ?><option value="<?= (int)$tid0 ?>"<?= $curTerm === (int)$tid0 ? ' selected' : '' ?>><?= e($t0['name']) ?><?= !(int)$t0['active'] ? ' (inaktiv)' : '' ?></option><?php endforeach ?>
+    </select><div class="hint" id="h-pt">Erscheint auf Angeboten und Rechnungen; das Zahlungsziel gilt für neue Rechnungen.<?php if ($c->authz()->has('tenant.admin')): ?> <a href="<?= e($c->t('/settings/payment-terms')) ?>">Zahlungsbedingungen verwalten</a><?php endif ?></div></div>
   </fieldset>
   <div class="field"><label for="website">Website</label><input id="website" type="text" name="website" value="<?= e($row['website'] ?? '') ?>" inputmode="url" placeholder="https://"></div>
   <?= $view->partial('partials/owner-fields', compact('c', 'row', 'members', 'teams', 'canAssign')) ?>

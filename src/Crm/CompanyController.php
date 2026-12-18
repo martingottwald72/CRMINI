@@ -153,7 +153,20 @@ final class CompanyController
         return ['street' => Support::str($c, 'street'), 'postal_code' => Support::str($c, 'postal_code', 20), 'country_code' => $country,
             'vat_id' => $vat ?: null, 'invoice_email' => Support::optionalEmail($c->req->input('invoice_email')),
             'einvoice_format' => isset(\App\Billing\Invoices::FORMATS[$format]) ? $format : null,
-            'buyer_reference' => Support::str($c, 'buyer_reference', 100)];
+            'buyer_reference' => Support::str($c, 'buyer_reference', 100), 'payment_term_id' => $this->paymentTermInput($c)];
+    }
+
+    /** Zahlungsbedingung (E-041): nur Bedingungen des eigenen Mandanten; leer = Standard des Mandanten. */
+    private function paymentTermInput(Ctx $c): ?int
+    {
+        $raw = $c->req->input('payment_term_id');
+        if ($raw === '') {
+            return null;
+        }
+        if (!ctype_digit($raw) || !$c->db()->value('SELECT 1 FROM payment_terms WHERE tenant_id = ? AND id = ?', [$c->tenantId(), (int)$raw])) {
+            throw new \App\Core\HttpException(422, 'Bitte eine gültige Zahlungsbedingung wählen.');
+        }
+        return (int)$raw;
     }
 
     /** Mögliche Muttergesellschaften im Sichtbereich (ohne sich selbst und eigene Töchter). */
