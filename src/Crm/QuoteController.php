@@ -373,6 +373,12 @@ final class QuoteController
         if ($until < utc_now()) {
             $until = gmdate('Y-m-d H:i:s', time() + 14 * 86400);
         }
+        // Persönliche Nachricht aus dem Editor (E-038), dazu Dateien am Angebot als Anhang
+        ['html' => $noteHtml, 'text' => $note] = \App\Support\RichText::fromInput($c->req->input('message'));
+        if (mb_strlen($note) > 20000 || strlen($noteHtml) > 200000) {
+            throw new HttpException(422, 'Die Nachricht ist zu lang.');
+        }
+        $files = \App\Support\MailAttachments::collect($c, 'quote', (int)$q['id']);
         $now = utc_now();
         $n = $c->db()->run("UPDATE quotes SET public_token_hash = ?, public_until = ?, status = 'sent', sent_at = ?, version = version + 1, updated_at = ?
                             WHERE tenant_id = ? AND id = ? AND version = ? AND status IN ('draft','sent')",
@@ -380,14 +386,17 @@ final class QuoteController
         if ($n !== 1) {
             throw new HttpException(409, 'Das Angebot wurde zwischenzeitlich geändert. Bitte neu laden.');
         }
-        $note = trim($c->req->input('message'));
         $sender = \App\Support\Settings::get($c->db(), $tid, 'sender_name') ?: (string)$c->tenant['name'];
+        $intro = "Ihr Angebot {$q['number']} (Version {$q['current_version']}) können Sie hier ansehen und ausdrucken:";
+        $valid = 'Der Link ist gültig bis ' . fmt_date(substr($until, 0, 10)) . '.';
         \App\Marketing\Messages::queue($c->db(), $tid, ['to_email' => $to, 'subject' => "Ihr Angebot {$q['number']}: {$q['title']}",
-            'body' => "Guten Tag,\n\n" . ($note !== '' ? $note . "\n\n" : '') . "Ihr Angebot {$q['number']} (Version {$q['current_version']}) können Sie hier ansehen und ausdrucken:\n{{base}}/q/$token\n\n"
-                . 'Der Link ist gültig bis ' . fmt_date(substr($until, 0, 10)) . ".\n\nMit freundlichen Grüßen\n$sender"], false);
+            'body' => "Guten Tag,\n\n" . ($note !== '' ? $note . "\n\n" : '') . "$intro\n{{base}}/q/$token\n\n$valid\n\nMit freundlichen Grüßen\n$sender",
+            'body_html' => '<p>Guten Tag,</p>' . $noteHtml . '<p>' . e($intro) . '<br><a href="{{base}}/q/' . $token . '">{{base}}/q/' . $token . '</a></p><p>' . e($valid) . '</p>'
+                . '<p>Mit freundlichen Grüßen<br>' . e($sender) . '</p>',
+            'attachment_ids' => $files, 'is_human' => true], false);
         Support::history($c, ['opportunity_id' => $q['opportunity_id'], 'company_id' => $q['company_id']], "Angebot {$q['number']} (Version {$q['current_version']}) an $to versendet");
         self::forecast($c, $q);
-        Support::audit($c, 'quote.sent', 'quote', (int)$q['id'], ['to' => $to]);
+        Support::audit($c, 'quote.sent', 'quote', (int)$q['id'], ['to' => $to] + ($files ? ['attachments' => count($files)] : []));
         $c->flash('success', "Angebot an $to versendet. Der Kunde erhält einen Link zur Online-Ansicht.");
         return $c->redirect($c->t('/quotes/' . $q['id']));
     }

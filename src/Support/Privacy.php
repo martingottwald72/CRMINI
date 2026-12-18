@@ -148,9 +148,9 @@ final class Privacy
                         WHERE tenant_id = ? AND id = ?", ['Gelöschter Lead #' . $lid, $now, $now, $now, $tid, $lid])->rowCount();
                 }
             }
-            $db->run("UPDATE outbound_messages SET to_email = 'anonymisiert', body = '', subject = '(gelöscht)' WHERE tenant_id = ? AND (contact_id IN ($pc) OR lead_id IN ($pl)"
+            $db->run("UPDATE outbound_messages SET to_email = 'anonymisiert', body = '', body_html = NULL, subject = '(gelöscht)' WHERE tenant_id = ? AND (contact_id IN ($pc) OR lead_id IN ($pl)"
                 . ($s['email'] ? ' OR LOWER(to_email) = ?' : '') . ')', [$tid, ...$c, ...$l, ...($s['email'] ? [$s['email']] : [])]);
-            $db->run("UPDATE activities SET subject = '(gelöscht)', body = NULL, deleted_at = COALESCE(deleted_at, ?), updated_at = ? WHERE tenant_id = ? AND (contact_id IN ($pc) OR lead_id IN ($pl))
+            $db->run("UPDATE activities SET subject = '(gelöscht)', body = NULL, body_html = NULL, deleted_at = COALESCE(deleted_at, ?), updated_at = ? WHERE tenant_id = ? AND (contact_id IN ($pc) OR lead_id IN ($pl))
                       AND opportunity_id IS NULL AND project_id IS NULL AND case_id IS NULL", [$now, $now, $tid, ...$c, ...$l]);
             $db->run("UPDATE survey_responses SET comment = NULL WHERE tenant_id = ? AND contact_id IN ($pc)", [$tid, ...$c]);
             if ($s['email']) {
@@ -165,7 +165,7 @@ final class Privacy
             $pk = Db::placeholders(count($caseIds));
             $db->run("UPDATE cases SET subject = '(gelöscht – Datenschutz)', description = NULL, resolution = NULL, csat_comment = NULL, requester_email = NULL, requester_name = NULL, portal_token_hash = NULL, updated_at = ?
                       WHERE tenant_id = ? AND id IN ($pk)", [$now, $tid, ...$caseIds]);
-            $db->run("UPDATE case_messages SET body = '(gelöscht – Datenschutz)', subject = NULL, from_email = NULL WHERE tenant_id = ? AND case_id IN ($pk)", [$tid, ...$caseIds]);
+            $db->run("UPDATE case_messages SET body = '(gelöscht – Datenschutz)', body_html = NULL, subject = NULL, from_email = NULL WHERE tenant_id = ? AND case_id IN ($pk)", [$tid, ...$caseIds]);
             $db->run("UPDATE inbound_emails SET from_email = NULL, subject = '(gelöscht)' WHERE tenant_id = ? AND case_id IN ($pk)", [$tid, ...$caseIds]);
             foreach ($db->all("SELECT id, storage_key, deleted_at FROM attachments WHERE tenant_id = ? AND resource = 'case' AND record_id IN ($pk)", [$tid, ...$caseIds]) as $a) {
                 @unlink(rtrim($storage, '/') . "/files/$tid/" . $a['storage_key']);
@@ -200,7 +200,7 @@ final class Privacy
                 }
             };
             // Verlauf der Person, der an Chance, Projekt oder Ticket erhalten bleibt: Notiz entfernen, Betreff schwärzen
-            $db->run("UPDATE activities SET body = NULL, updated_at = ? WHERE tenant_id = ? AND (contact_id IN ($pc) OR lead_id IN ($pl) OR case_id IN ($pk))", [$now, $tid, ...$c, ...$l, ...$caseIds]);
+            $db->run("UPDATE activities SET body = NULL, body_html = NULL, updated_at = ? WHERE tenant_id = ? AND (contact_id IN ($pc) OR lead_id IN ($pl) OR case_id IN ($pk))", [$now, $tid, ...$c, ...$l, ...$caseIds]);
             $own('activities', 'id', 'subject', "contact_id IN ($pc) OR lead_id IN ($pl) OR case_id IN ($pk)", [...$c, ...$l, ...$caseIds], $all);
             // Benachrichtigungen und Protokolleinträge zu den Datensätzen der Person
             $links = [...array_map(fn($x) => "/contacts/$x", $c), ...array_map(fn($x) => "/leads/$x", $l), ...array_map(fn($x) => "/cases/$x", $caseIds)];

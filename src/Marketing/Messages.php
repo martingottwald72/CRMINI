@@ -79,7 +79,14 @@ final class Messages
             'track_open' => (int)!empty($trackOpen), 'token' => $token, 'created_at' => utc_now(),
             'mailbox_id' => $m['mailbox_id'] ?? null, 'message_id' => $m['message_id'] ?? null, 'in_reply_to' => $m['in_reply_to'] ?? null,
             'is_human' => (int)!empty($m['is_human']),
+            'body_html' => $reason ? null : ($m['body_html'] ?? null),
         ]);
+        // Dateianhänge (E-038): nur Dateien desselben Mandanten; der Aufrufer hat die Sichtbarkeit am Datensatz geprüft
+        foreach (array_unique(array_map('intval', $m['attachment_ids'] ?? [])) as $aid) {
+            if ($aid > 0 && $db->value('SELECT 1 FROM attachments WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL', [$tid, $aid])) {
+                $db->insert('outbound_attachments', ['tenant_id' => $tid, 'message_id' => $id, 'attachment_id' => $aid]);
+            }
+        }
         return $reason ? 'unterdrückt: ' . $reason : 'in Warteschlange';
     }
 
@@ -119,7 +126,19 @@ final class Messages
                 if ($m['mailbox_id']) {
                     $opts = \App\Service\Mailboxes::senderOptions($db, $mailer, (int)$m['tenant_id'], (int)$m['mailbox_id']) + $opts;
                 }
-                $res = $mailer->send($m['to_email'], $m['subject'], $body, (int)$m['track_open'] === 1 ? self::html($body, rtrim($baseUrl, '/') . '/o/' . $m['token'] . '.gif') : null, $opts);
+                $opts['attachments'] = self::files($db, $mailer, $m);
+                $pixel = rtrim($baseUrl, '/') . '/o/' . $m['token'] . '.gif';
+                if (($m['body_html'] ?? null) !== null && $m['body_html'] !== '') {
+                    // Editor-Inhalt (E-038): bereinigtes HTML; ein Ausschnitt bekommt den schlichten Mailrahmen
+                    $html = str_replace('{{base}}', rtrim($baseUrl, '/'), (string)$m['body_html']);
+                    $html = str_starts_with($html, '<!DOCTYPE') ? $html : \App\Support\RichText::simpleDocument($html);
+                    if ((int)$m['track_open'] === 1) {
+                        $html = str_replace('</body>', '<img src="' . htmlspecialchars($pixel, ENT_QUOTES, 'UTF-8') . '" width="1" height="1" alt="" style="display:block;border:0"></body>', $html);
+                    }
+                } else {
+                    $html = (int)$m['track_open'] === 1 ? self::html($body, $pixel) : null;
+                }
+                $res = $mailer->send($m['to_email'], $m['subject'], $body, $html, $opts);
                 if (!$res['accepted']) {
                     throw new \RuntimeException($res['info']);
                 }
@@ -135,6 +154,17 @@ final class Messages
             }
         }
         return $stats;
+    }
+
+    /** Anhänge einer Nachricht aus der Dateiablage (storage/files/<Mandant>/<Schlüssel>). */
+    private static function files(Db $db, Mailer $mailer, array $m): array
+    {
+        $out = [];
+        foreach ($db->all('SELECT a.filename, a.mime, a.storage_key FROM outbound_attachments oa JOIN attachments a ON a.tenant_id = oa.tenant_id AND a.id = oa.attachment_id
+                           WHERE oa.tenant_id = ? AND oa.message_id = ? AND a.deleted_at IS NULL ORDER BY oa.id', [$m['tenant_id'], $m['id']]) as $a) {
+            $out[] = ['name' => $a['filename'], 'mime' => $a['mime'], 'path' => $mailer->storage() . '/files/' . (int)$m['tenant_id'] . '/' . $a['storage_key']];
+        }
+        return $out;
     }
 
     /** Prüfung unmittelbar vor dem Versand einer Werbe-Mail. */

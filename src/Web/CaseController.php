@@ -123,11 +123,21 @@ final class CaseController
                 $body = trim($body . "\n\n" . self::fillSnippet($c, $case, (string)$sn));
             }
         }
+        // Editor (E-038): bereinigtes HTML + Textfassung; ohne JavaScript kommt reiner Text an
+        ['html' => $html, 'text' => $body] = \App\Support\RichText::fromInput($body);
         if ($body === '') {
             return $this->show($c, 'Bitte einen Text eingeben.');
         }
+        if (mb_strlen($body) > 20000 || strlen($html) > 200000) {
+            return $this->show($c, 'Der Text ist zu lang.');
+        }
         if ($c->req->input('kind') === 'note') {
-            Cases::message($c->db(), $c->tenantId(), (int)$case['id'], 'note', $c->userId(), $body);
+            $files = \App\Support\MailAttachments::names($c, \App\Support\MailAttachments::collect($c, 'case', (int)$case['id']));   // bei Notizen nur am Ticket ablegen
+            if ($files) {
+                $body .= "\n\nDateien: " . implode(', ', $files);
+                $html .= '<p>Dateien: ' . e(implode(', ', $files)) . '</p>';
+            }
+            Cases::message($c->db(), $c->tenantId(), (int)$case['id'], 'note', $c->userId(), $body, null, null, ['body_html' => $html]);
             if ($case['status'] === 'new') {
                 $c->db()->run("UPDATE cases SET status = 'open', version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?", [utc_now(), $c->tenantId(), $case['id']]);
             }
@@ -140,7 +150,9 @@ final class CaseController
             }
             $db = $c->db();
             $outId = null;
-            Cases::reply($db, $c->tenantId(), $case, $c->userId(), $body, in_array($then, ['question', 'wait'], true), null, $outId, $then === 'question');
+            $files = \App\Support\MailAttachments::collect($c, 'case', (int)$case['id']);
+            Cases::reply($db, $c->tenantId(), $case, $c->userId(), $body, in_array($then, ['question', 'wait'], true), null, $outId, $then === 'question',
+                ['body_html' => $html, 'attachment_ids' => $files]);
             $sent = null;
             if ($outId) {
                 // sofort versenden – nicht auf den Cronjob warten

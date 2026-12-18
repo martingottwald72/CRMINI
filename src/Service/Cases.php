@@ -133,7 +133,8 @@ final class Cases
             'from_email' => $from ? mb_substr($from, 0, 190) : null, 'body' => mb_substr($body, 0, 20000), 'created_at' => $now, 'updated_at' => $now,
             'subject' => !empty($x['subject']) ? mb_substr((string)$x['subject'], 0, 190) : null,
             'message_id' => !empty($x['message_id']) ? mb_substr((string)$x['message_id'], 0, 250) : null,
-            'is_question' => (int)!empty($x['is_question']), 'outbound_message_id' => $x['outbound_message_id'] ?? null]
+            'is_question' => (int)!empty($x['is_question']), 'outbound_message_id' => $x['outbound_message_id'] ?? null,
+            'body_html' => isset($x['body_html']) && $x['body_html'] !== '' ? (string)$x['body_html'] : null]
             + ($uuid ? ['uuid' => $uuid] : []));
         $db->run('UPDATE cases SET updated_at = ? WHERE tenant_id = ? AND id = ?', [$now, $tid, $caseId]);
         return $id;
@@ -144,14 +145,16 @@ final class Cases
      * $waitForCustomer: Ticket wartet danach auf den Kunden. $question: die Antwort ist eine Rückfrage (Kennzahl Qualität; wartet immer).
      * Absender ist das Servicepostfach des Tickets (bzw. das erste aktive), damit Antworten wieder im Eingang landen.
      * @param int|null $outboundId erhält die Nummer der eingeplanten Mail (für sofortigen Versand)
+     * @param array $mail body_html (bereinigtes HTML aus dem Editor), attachment_ids (Dateien am Ticket, E-038)
      */
-    public static function reply(Db $db, int $tid, array $case, int $author, string $body, bool $waitForCustomer = true, ?string $uuid = null, ?int &$outboundId = null, bool $question = false): int
+    public static function reply(Db $db, int $tid, array $case, int $author, string $body, bool $waitForCustomer = true, ?string $uuid = null, ?int &$outboundId = null, bool $question = false, array $mail = []): int
     {
+        $html = (string)($mail['body_html'] ?? '');
         $waitForCustomer = $waitForCustomer || $question;
         $mailbox = Mailboxes::forCase($db, $tid, $case);
         $mid = Mailboxes::newMessageId($mailbox['email'] ?? '');
         $id = self::message($db, $tid, (int)$case['id'], 'out', $author, $body, $mailbox['email'] ?? null, $uuid,
-            ['subject' => '[' . $case['number'] . '] ' . $case['subject'], 'message_id' => $mid, 'is_question' => $question]);
+            ['subject' => '[' . $case['number'] . '] ' . $case['subject'], 'message_id' => $mid, 'is_question' => $question, 'body_html' => $html]);
         $now = utc_now();
         $db->run('UPDATE cases SET first_responded_at = COALESCE(first_responded_at, ?), status = ?, version = version + 1, updated_at = ? WHERE tenant_id = ? AND id = ?',
             [$now, $waitForCustomer && in_array($case['status'], ['new', 'open'], true) ? 'pending' : ($case['status'] === 'new' ? 'open' : $case['status']), $now, $tid, $case['id']]);
@@ -164,10 +167,14 @@ final class Cases
                 $db->run('UPDATE cases SET portal_token_hash = ?, portal_until = ? WHERE tenant_id = ? AND id = ?',
                     [hash('sha256', $token), gmdate('Y-m-d H:i:s', time() + 90 * 86400), $tid, $case['id']]);
                 $body .= "\n\n--\nStatus und Verlauf Ihres Anliegens, Antwort auch online: {{base}}/ticket/$token";
+                if ($html !== '') {
+                    $html .= '<p>--<br>Status und Verlauf Ihres Anliegens, Antwort auch online: <a href="{{base}}/ticket/' . $token . '">{{base}}/ticket/' . $token . '</a></p>';
+                }
                 $inReplyTo = $db->value("SELECT message_id FROM case_messages WHERE tenant_id = ? AND case_id = ? AND direction = 'in' AND message_id IS NOT NULL ORDER BY id DESC LIMIT 1", [$tid, $case['id']]);
                 Messages::queue($db, $tid, ['to_email' => $to, 'subject' => '[' . $case['number'] . '] ' . $case['subject'], 'body' => $body,
                     'case_id' => (int)$case['id'], 'contact_id' => $case['contact_id'], 'mailbox_id' => $mailbox['id'] ?? null, 'message_id' => $mid,
-                    'in_reply_to' => $inReplyTo, 'is_human' => true], false, [], $outboundId);
+                    'in_reply_to' => $inReplyTo, 'is_human' => true, 'body_html' => $html !== '' ? $html : null,
+                    'attachment_ids' => $mail['attachment_ids'] ?? []], false, [], $outboundId);
                 $db->run('UPDATE case_messages SET outbound_message_id = ? WHERE tenant_id = ? AND id = ?', [$outboundId, $tid, $id]);
             }
         }

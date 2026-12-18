@@ -25,7 +25,9 @@ final class Mailer
 
     /**
      * @param array $o from, from_name, reply_to, message_id, in_reply_to (ohne <>), auto (bool, Standard true: „Auto-Submitted“),
-     *                 smtp (eigener Server des Servicepostfachs: host, port, encryption, user, pass)
+     *                 smtp (eigener Server des Servicepostfachs: host, port, encryption, user, pass),
+     *                 headers (zusätzliche Kopfzeilen, z. B. List-Unsubscribe; geprüft gegen Zeilenumbrüche),
+     *                 attachments ([name, mime, path] oder ['name' => …, 'mime' => …, 'path'|'data' => …], E-038)
      * @return array{accepted:bool, info:string} — "accepted" heißt: vom Server angenommen, nicht zugestellt.
      */
     public function send(string $to, string $subject, string $text, ?string $html = null, array $o = []): array
@@ -73,18 +75,66 @@ final class Mailer
         if ($o['auto'] ?? true) {
             $headers[] = 'Auto-Submitted: auto-generated';
         }
+        foreach ($o['headers'] ?? [] as $hdr) {
+            if (preg_match('/^[A-Za-z][A-Za-z0-9-]{1,60}: [^\r\n]{1,900}$/', (string)$hdr)) {   // keine Kopfzeilen-Injektion
+                $headers[] = $hdr;
+            }
+        }
         $b64 = static fn(string $s) => chunk_split(base64_encode($s), 76, "\r\n");
         if ($html === null) {
-            array_push($headers, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64');
-            return implode("\r\n", $headers) . "\r\n\r\n" . $b64($text);
+            $part = "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($text);
+        } else {
+            // Text und HTML als Alternativen
+            $alt = 'crmini-alt-' . bin2hex(random_bytes(12));
+            $part = "Content-Type: multipart/alternative; boundary=\"$alt\"\r\n\r\n"
+                . "--$alt\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($text)
+                . "--$alt\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($html)
+                . "--$alt--\r\n";
         }
-        // Text und HTML als Alternativen (HTML nur für Werbe-Mails mit eingeschalteter Öffnungsmessung)
-        $boundary = 'crmini-' . bin2hex(random_bytes(12));
-        $headers[] = "Content-Type: multipart/alternative; boundary=\"$boundary\"";
-        return implode("\r\n", $headers) . "\r\n\r\n"
-            . "--$boundary\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($text)
-            . "--$boundary\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($html)
-            . "--$boundary--\r\n";
+        $files = self::attachments($o['attachments'] ?? []);
+        if (!$files) {
+            return implode("\r\n", $headers) . "\r\n" . $part;
+        }
+        // Anhänge: multipart/mixed um den Inhalt
+        $mixed = 'crmini-mix-' . bin2hex(random_bytes(12));
+        $headers[] = "Content-Type: multipart/mixed; boundary=\"$mixed\"";
+        $out = implode("\r\n", $headers) . "\r\n\r\n--$mixed\r\n" . $part;
+        foreach ($files as [$name, $mime, $data]) {
+            $safe = preg_replace('/[^A-Za-z0-9._-]+/', '_', $name);
+            $mime = preg_match('#^[a-z]+/[a-z0-9.+-]+$#', $mime) ? $mime : 'application/octet-stream';
+            $out .= "--$mixed\r\nContent-Type: $mime; name=\"$safe\"\r\nContent-Transfer-Encoding: base64\r\n"
+                . "Content-Disposition: attachment; filename=\"$safe\"; filename*=UTF-8''" . rawurlencode($name) . "\r\n\r\n"
+                . $b64($data);
+        }
+        return $out . "--$mixed--\r\n";
+    }
+
+    /** Anhänge vereinheitlichen: [Name, Inhaltstyp, Bytes]; fehlende Dateien entfallen. */
+    private static function attachments(array $list): array
+    {
+        $out = [];
+        foreach ($list as $a) {
+            if (!is_array($a)) {
+                continue;
+            }
+            $name = (string)($a['name'] ?? $a[0] ?? '');
+            $mime = (string)($a['mime'] ?? $a[1] ?? '');
+            $path = $a['path'] ?? $a[2] ?? null;
+            $data = $a['data'] ?? null;
+            if ($data === null && is_string($path) && is_file($path)) {
+                $data = (string)file_get_contents($path);
+            }
+            if ($name !== '' && is_string($data) && $data !== '') {
+                $out[] = [$name, $mime, $data];
+            }
+        }
+        return $out;
+    }
+
+    /** Ablageverzeichnis (für Anhänge aus storage/files). */
+    public function storage(): string
+    {
+        return rtrim((string)$this->cfg['storage'], '/');
     }
 
     private function log(string $to, string $msg): array
