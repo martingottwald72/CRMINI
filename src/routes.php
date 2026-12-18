@@ -108,6 +108,7 @@ return static function (App $app): void {
     $app->route('POST', "$t/quotes/{id}/status", [QuoteController::class, 'status'], ['perm' => 'quote.update']);
     $app->route('GET', "$t/quotes/{id}/document", [QuoteController::class, 'document'], ['perm' => 'quote.read']);
     $app->route('POST', "$t/quotes/{id}/send", [QuoteController::class, 'send'], ['perm' => 'quote.update']);
+    $app->route('POST', "$t/quotes/{id}/template", [QuoteController::class, 'template'], ['perm' => 'quote.update']);
     $app->route('POST', "$t/opportunities/{id}/order", [OrderController::class, 'fromOpportunity'], ['perm' => 'order.create']);
     $app->route('GET', "$t/orders", [OrderController::class, 'index'], ['perm' => 'order.read']);
     $app->route('GET', "$t/orders/{id}", [OrderController::class, 'show'], ['perm' => 'order.read']);
@@ -213,6 +214,19 @@ return static function (App $app): void {
     $app->route('POST', "$t/segments/{id}/nps", [SegmentController::class, 'nps'], ['perm' => 'marketing.send']);
     $app->route('GET', "$t/import", [ImportController::class, 'form'], ['perm' => 'import.run']);
     $app->route('POST', "$t/import", [ImportController::class, 'run'], ['perm' => 'import.run']);
+
+    // Vorlagen-Editor für Kundendokumente (E-040)
+    $dt = ['perm' => 'tenant.admin'];
+    $app->route('GET', "$t/document-templates", [\App\Web\DocTemplateController::class, 'index'], $dt);
+    $app->route('GET', "$t/document-templates/new", [\App\Web\DocTemplateController::class, 'create'], $dt);
+    $app->route('POST', "$t/document-templates", [\App\Web\DocTemplateController::class, 'store'], $dt);
+    $app->route('POST', "$t/document-templates/preview", [\App\Web\DocTemplateController::class, 'previewDraft'], $dt);
+    $app->route('GET', "$t/document-templates/{id}", [\App\Web\DocTemplateController::class, 'edit'], $dt);
+    $app->route('POST', "$t/document-templates/{id}", [\App\Web\DocTemplateController::class, 'update'], $dt);
+    $app->route('GET', "$t/document-templates/{id}/preview", [\App\Web\DocTemplateController::class, 'preview'], $dt);
+    $app->route('POST', "$t/document-templates/{id}/default", [\App\Web\DocTemplateController::class, 'makeDefault'], $dt);
+    $app->route('POST', "$t/document-templates/{id}/copy", [\App\Web\DocTemplateController::class, 'copy'], $dt);
+    $app->route('POST', "$t/document-templates/{id}/delete", [\App\Web\DocTemplateController::class, 'delete'], $dt);
 
     $wf = ['perm' => 'workflow.admin'];
     $app->route('GET', "$t/workflows", [WorkflowController::class, 'index'], $wf);
