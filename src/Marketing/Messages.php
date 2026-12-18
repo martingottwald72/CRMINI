@@ -99,7 +99,7 @@ final class Messages
             'case_id' => $m['case_id'] ?? null, 'contact_id' => $m['contact_id'] ?? null, 'lead_id' => $m['lead_id'] ?? null,
             'to_email' => mb_substr($email, 0, 190), 'subject' => mb_substr((string)$m['subject'], 0, 190), 'body' => $body, 'body_html' => $reason ? null : $html,
             'links' => $links ? json_encode($links) : null, 'is_marketing' => (int)$marketing, 'status' => $reason ? 'suppressed' : 'queued', 'reason' => $reason,
-            'variant' => $m['variant'] ?? null, 'step_position' => $m['step_position'] ?? null,
+            'variant' => $m['variant'] ?? null, 'step_position' => $m['step_position'] ?? null, 'invoice_id' => $m['invoice_id'] ?? null,
             'track_open' => (int)!empty($trackOpen), 'token' => $token, 'created_at' => utc_now(),
             'mailbox_id' => $m['mailbox_id'] ?? null, 'message_id' => $m['message_id'] ?? null, 'in_reply_to' => $m['in_reply_to'] ?? null,
             'is_human' => (int)!empty($m['is_human']),
@@ -161,6 +161,16 @@ final class Messages
                 if ($m['newsletter_id']) {
                     $opts['attachments'] = array_merge($opts['attachments'],
                         $files[(int)$m['newsletter_id']] ??= Newsletters::attachmentFiles($db, $storage, (int)$m['tenant_id'], (int)$m['newsletter_id']));
+                }
+                if ($m['invoice_id']) {
+                    // Rechnungsversand (E-039): Anhang aus der festgeschriebenen Rechnung (Prüfsumme geprüft)
+                    $inv = \App\Billing\Invoices::attachments($db, (int)$m['tenant_id'], (int)$m['invoice_id']);
+                    if (!$inv) {
+                        throw new \RuntimeException('Rechnung nicht gefunden');
+                    }
+                    foreach ($inv as $f) {
+                        $opts['attachments'][] = ['name' => $f['name'], 'mime' => $f['mime'], 'data' => $f['data']];
+                    }
                 }
                 if (($m['body_html'] ?? null) !== null && $m['body_html'] !== '') {
                     // Editor-Inhalt (E-038): bereinigtes HTML; ein Ausschnitt bekommt den schlichten Mailrahmen, ein Newsletter-Dokument geht unverändert

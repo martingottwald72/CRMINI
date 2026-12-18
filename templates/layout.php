@@ -57,6 +57,7 @@ $nav = static function (string $href, string $label, bool $exact = false) use ($
         <?php if ($a->scope('opportunity', 'read')) { echo $nav("$b/pipeline", 'Pipeline'); echo $nav("$b/opportunities", 'Verkaufschancen'); } ?>
         <?php if ($a->scope('quote', 'read')) echo $nav("$b/quotes", 'Angebote') ?>
         <?php if ($a->scope('order', 'read')) echo $nav("$b/orders", 'Aufträge') ?>
+        <?php if ($a->scope('invoice', 'read')) echo $nav("$b/invoices", 'Rechnungen') ?>
         <?php if ($a->scope('project', 'read')) echo $nav("$b/projects", 'Projekte') ?>
         <?php if ($a->scope('contract', 'read')) echo $nav("$b/contracts", 'Verträge') ?>
         <?php if ($a->scope('product', 'read')) echo $nav("$b/products", 'Produkte') ?>

@@ -42,6 +42,10 @@ $actions = ($canEdit ? '<a class="btn" href="' . e($c->t('/companies/' . $row['i
         <?php if ($parent): ?><dt>Gehört zu</dt><dd><a href="<?= e($c->t('/companies/' . $parent['id'])) ?>"><?= e($parent['name']) ?></a></dd><?php endif ?>
         <?php if ($subsidiaries): ?><dt>Tochtergesellschaften</dt><dd><?= implode(', ', array_map(fn($x) => '<a href="' . e($c->t('/companies/' . $x['id'])) . '">' . e($x['name']) . '</a>', $subsidiaries)) ?></dd><?php endif ?>
         <dt>Website</dt><dd><?= $row['website'] && preg_match('#^https?://#i', (string)$row['website']) ? '<a href="' . e($row['website']) . '" rel="noopener noreferrer" target="_blank">' . e(preg_replace('#^https?://#', '', $row['website'])) . '</a>' : e($row['website'] ?: '–') ?></dd>
+        <?php $addr = trim(implode("\n", array_filter([$row['street'] ?? '', trim(($row['postal_code'] ?? '') . ' ' . ($row['city'] ?? '')), ($row['country_code'] ?? '') && $row['country_code'] !== 'DE' ? $row['country_code'] : '']))); ?>
+        <dt>Rechnungsanschrift</dt><dd><?= $addr !== '' ? nl2br(e($addr)) : '<span class="muted">fehlt</span>' ?></dd>
+        <?php if (!empty($row['vat_id'])): ?><dt>USt-IdNr.</dt><dd><?= e($row['vat_id']) ?></dd><?php endif ?>
+        <dt>E-Rechnung</dt><dd><?= e(\App\Billing\Invoices::FORMATS[$row['einvoice_format'] ?? ''] ?? 'Mandantenstandard') ?><?= !empty($row['invoice_email']) ? '<br>an ' . e($row['invoice_email']) : '' ?><?= !empty($row['buyer_reference']) ? '<br>Referenz/Leitweg-ID ' . e($row['buyer_reference']) : '' ?></dd>
         <dt>Verantwortlich</dt><dd><?= e($owner ?? 'nicht zugewiesen') ?></dd>
         <dt>Angelegt</dt><dd><?= e(fmt_dt($row['created_at'], $c->tz(), 'd.m.Y')) ?></dd>
       </dl>

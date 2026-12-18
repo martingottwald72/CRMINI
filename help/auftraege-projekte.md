@@ -4,12 +4,13 @@ gruppe: Vertrieb
 reihenfolge: 160
 vorlagen: crm/orders/index, crm/orders/show, crm/projects/index, crm/projects/form, crm/projects/show
 ---
-Aus einer gewonnenen Verkaufschance entstehen mit einem Klick ein **Auftrag** (was verkauft wurde, mit Wert aus dem angenommenen Angebot) und ein **Beratungsprojekt** (die Durchführung mit Meilensteinen). Nach dem Projekt folgt die Kundenpflege: Feedback, Wiedervorlage und Folgegeschäft. Rechnungsstellung und Zahlungen sind nicht Teil des CRM.
+Aus einer gewonnenen Verkaufschance entstehen mit einem Klick ein **Auftrag** (was verkauft wurde, mit Wert aus dem angenommenen Angebot) und ein **Beratungsprojekt** (die Durchführung mit Meilensteinen). Nach dem Projekt folgt die Kundenpflege: Feedback, Wiedervorlage und Folgegeschäft. Aus dem Auftrag erstellen Sie auch die Rechnungen – siehe [Rechnungen und E-Rechnung](/anleitung/rechnungen).
 
 ## Aufträge {#auftraege}
 
 - Ein Auftrag hat eine laufende Nummer, den Wert des angenommenen Angebots (oder der Chance) und den Status *Offen → In Durchführung → Abgeschlossen* oder *Storniert*. Die Knöpfe **Durchführung starten**, **Auftrag abschließen** und **Stornieren** setzen ihn.
 - **Vertrag anlegen** übernimmt Kunde und Wert für eine wiederkehrende Leistung (z. B. Wartung, Retainer). Siehe [Verträge](/anleitung/vertraege).
+- **Rechnung erstellen** legt einen Rechnungsentwurf an; der Abschnitt *Rechnungen* zeigt, wie viel vom Auftragswert schon berechnet ist.
 - Workflow-Auslöser: „Auftrag angelegt“.
 
 ## Projekt anlegen und bearbeiten {#felder}

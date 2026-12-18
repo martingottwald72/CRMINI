@@ -12,6 +12,7 @@
 | M Mail-Editor | Formatierter Text und Dateianhänge beim Schreiben von Mails (Einzelmail, Ticketantwort, Angebotsversand), gemeinsame Komponente für den Newsletter (E-038) | ✅ 18.12.2026 lokal (SQLite) |
 | D Dokumentvorlagen | Vorlagen-Editor für Angebote mit Logo, Farbe, Schrift, Texten, Fußspalten, Live-Vorschau; vorbereitet für Rechnungen (E-040) | ✅ 17.12.2026 lokal (SQLite) |
 | T Textbausteine | Gültigkeit, Bereich, Einsatzbereich, automatisch an Mails anhängen, eigene Verwaltungsseite (E-036) | ✅ 17.12.2026 lokal (SQLite) |
+| R Rechnungen | Rechnung aus Auftrag, ZUGFeRD/XRechnung, Festschreiben (GoBD), Storno, Versand, Zahlungsstatus (E-039) | ✅ 18.12.2026 lokal (SQLite), E-Rechnungen mit Mustang/veraPDF geprüft |
 | 5 Abnahme & Betrieb | ~~MariaDB-Testlauf~~ (✅ lokal + CI), Trigger-Recht im KAS prüfen, Cronjob `tick`, MFA, Ops-Endpunkte, `release:deploy`, Backups, App-Signierung (Apple-Entwicklerkonto), erstes freigegebenes Deployment | ⏳ |
 
 ## Nächste Schritte nach dem Vollausbau
@@ -45,7 +46,7 @@
 
 - Erste Version läuft ohne externe Dienste; Mails lokal als Datei.
 - Mandantenanlage nur durch Betreiber; Self-Service-Onboarding und öffentliche Produktseite sind getrennte spätere Ausbaustufe.
-- Buchhaltung/Zahlung außerhalb des Umfangs. Tarife sind als Feld vorbereitet, Limits werden später unabhängig von Rollen geprüft.
+- Rechnungen mit E-Rechnung (ZUGFeRD/XRechnung) und Zahlungsstatus im CRM (E-039); Buchhaltung (Mahnwesen, DATEV-Export) außerhalb des Umfangs. Tarife sind als Feld vorbereitet, Limits werden später unabhängig von Rollen geprüft.
 
 ## Ausbauoptionen (Schnittstellen)
 

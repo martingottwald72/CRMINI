@@ -113,6 +113,21 @@ return static function (App $app): void {
     $app->route('GET', "$t/orders", [OrderController::class, 'index'], ['perm' => 'order.read']);
     $app->route('GET', "$t/orders/{id}", [OrderController::class, 'show'], ['perm' => 'order.read']);
     $app->route('POST', "$t/orders/{id}/status", [OrderController::class, 'status'], ['perm' => 'order.update']);
+    // Rechnungen aus Aufträgen (E-039)
+    $inv = \App\Billing\InvoiceController::class;
+    $app->route('POST', "$t/orders/{id}/invoices", [$inv, 'fromOrder'], ['perm' => 'invoice.create']);
+    $app->route('GET', "$t/invoices", [$inv, 'index'], ['perm' => 'invoice.read']);
+    $app->route('GET', "$t/invoices/{id}", [$inv, 'show'], ['perm' => 'invoice.read']);
+    $app->route('POST', "$t/invoices/{id}", [$inv, 'update'], ['perm' => 'invoice.update']);
+    $app->route('POST', "$t/invoices/{id}/issue", [$inv, 'issue'], ['perm' => 'invoice.update']);
+    $app->route('POST', "$t/invoices/{id}/discard", [$inv, 'discard'], ['perm' => 'invoice.update']);
+    $app->route('POST', "$t/invoices/{id}/send", [$inv, 'send'], ['perm' => 'invoice.update']);
+    $app->route('POST', "$t/invoices/{id}/paid", [$inv, 'paid'], ['perm' => 'invoice.update']);
+    $app->route('POST', "$t/invoices/{id}/cancel", [$inv, 'cancel'], ['perm' => 'invoice.update']);
+    $app->route('GET', "$t/invoices/{id}/pdf", [$inv, 'pdf'], ['perm' => 'invoice.read']);
+    $app->route('GET', "$t/invoices/{id}/xml", [$inv, 'xml'], ['perm' => 'invoice.read']);
+    $app->route('GET', "$t/settings/invoicing", [\App\Billing\BillingSettingsController::class, 'index'], ['perm' => 'tenant.admin']);
+    $app->route('POST', "$t/settings/invoicing", [\App\Billing\BillingSettingsController::class, 'save'], ['perm' => 'tenant.admin']);
     $app->route('GET', "$t/projects", [ProjectController::class, 'index'], ['perm' => 'project.read']);
     $app->route('GET', "$t/projects/{id}", [ProjectController::class, 'show'], ['perm' => 'project.read']);
     $app->route('GET', "$t/projects/{id}/edit", [ProjectController::class, 'edit'], ['perm' => 'project.update']);

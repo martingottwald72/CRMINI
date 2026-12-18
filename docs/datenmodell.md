@@ -30,12 +30,14 @@ Konventionen: `id` Integer-PK, Zeiten UTC `DATETIME`/`TEXT`, Soft-Delete `delete
 | `quotes` | Nummer `A-JJJJ-NNN` (je Mandant eindeutig), Chance (Pflicht), Status, aktuelle Version |
 | `quote_versions` | unveränderlich: Version, Betrag, Währung, gültig bis, Leistungsbeschreibung; `UNIQUE(tenant_id, quote_id, version_no)` |
 | `orders` | Nummer `AU-JJJJ-NNN`, `UNIQUE(tenant_id, opportunity_id)` → höchstens ein Auftrag je Chance; Bezug auf angenommene Angebotsversion |
+| `invoices` | E-039: Entwurf ohne Nummer; festgeschrieben mit `RE-JJJJ-NNN` (`UNIQUE(tenant_id, number)`), Typ 380/381, Status `draft`/`issued`/`paid`/`cancelled`, Bezug Auftrag/Unternehmen/stornierte Rechnung (zusammengesetzte FK), Schnappschuss (JSON), `xml_doc`/`pdf_doc` mit SHA-256 – nach Festschreiben unveränderlich |
+| `invoice_items` | Positionen (Menge in Tausendstel, Einzelpreis, Rabatt, Steuersatz, Betrag in Cent) |
 | `projects` | `UNIQUE(tenant_id, order_id)`; Leistungsumfang, Zeitraum, Status, Feedback (1–5) |
 | `milestones` | → `projects(tenant_id,id)`; Titel, Fälligkeit, erreicht |
 | `record_shares` | explizite Freigabe eines Datensatzes an eine Mitgliedschaft |
 | `audit_log` | Aktion, Ressource, ID, minimale Metadaten |
 
-Zusätzliche Spalten: `activities.project_id`, `opportunities.source_project_id` (Folgechance). In MariaDB mit zusammengesetztem FK, in SQLite ohne (E-009).
+Zusätzliche Spalten: `companies.street/postal_code/country_code/vat_id/invoice_email/einvoice_format/buyer_reference` und `outbound_messages.invoice_id` (E-039), `activities.project_id`, `opportunities.source_project_id` (Folgechance). In MariaDB mit zusammengesetztem FK, in SQLite ohne (E-009).
 
 Geplant (Ausbau): `tags`, `taggings`, `custom_fields`, `custom_values`, `saved_views`, `files`, `workflows`, `workflow_versions`, `workflow_runs`, `tenant_css_versions`, `exports`.
 
