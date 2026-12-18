@@ -239,6 +239,13 @@ return static function (App $app): void {
     $app->route('GET', "$t/reports", [ReportController::class, 'index'], ['perm' => 'reports.read']);
     $app->route('GET', "$t/reports/export", [ReportController::class, 'export'], ['perm' => 'reports.read']);
     $app->route('GET', "$t/reports/builder", [ReportController::class, 'builder'], ['perm' => 'reports.read']);
+    // Textbausteine (E-036): Recht je Einsatzbereich prüft der Controller (service.admin / marketing.admin / tenant.admin)
+    $app->route('GET', "$t/snippets", [\App\Web\SnippetController::class, 'index']);
+    $app->route('GET', "$t/snippets/new", [\App\Web\SnippetController::class, 'create']);
+    $app->route('POST', "$t/snippets", [\App\Web\SnippetController::class, 'store']);
+    $app->route('GET', "$t/snippets/{id}", [\App\Web\SnippetController::class, 'edit']);
+    $app->route('POST', "$t/snippets/{id}", [\App\Web\SnippetController::class, 'update']);
+    $app->route('POST', "$t/snippets/{id}/delete", [\App\Web\SnippetController::class, 'delete']);
     $app->route('GET', "$t/settings", [SettingsController::class, 'index']);
     $app->route('POST', "$t/settings", [SettingsController::class, 'save']);
     $app->route('GET', "$t/notifications", [NotificationController::class, 'index']);

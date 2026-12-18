@@ -411,6 +411,16 @@ final class QuoteController
         }
         $to = Support::optionalEmail($c->req->input('to_email')) ?? throw new HttpException(422, 'Bitte eine Empfängeradresse angeben.');
         $tid = $c->tenantId();
+        $note = trim($c->req->input('message'));
+        if ($sid = (int)$c->req->input('snippet_id')) {
+            // Ohne JavaScript: gewählten Textbaustein anhängen (nur heute gültige Vertriebsbausteine, E-036)
+            $usable = array_column(\App\Support\Snippets::forUse($c->db(), $tid, 'insert', 'sales', null), 'body', 'id');
+            $sn = \App\Support\Snippets::render((string)($usable[$sid] ?? throw new HttpException(422, 'Dieser Textbaustein ist nicht (mehr) gültig.')),
+                ['agent' => (string)($c->user['name'] ?? '')] + \App\Support\Snippets::vars($c->db(), $tid, []));
+            if (!str_contains($note, trim($sn))) {
+                $note = trim($note . "\n\n" . $sn);
+            }
+        }
         $token = random_token();
         $v = $c->db()->one('SELECT valid_until FROM quote_versions WHERE tenant_id = ? AND quote_id = ? AND version_no = ?', [$tid, $q['id'], $q['current_version']]);
         $until = $v['valid_until'] ? $v['valid_until'] . ' 23:59:59' : gmdate('Y-m-d H:i:s', time() + 60 * 86400);
@@ -418,7 +428,7 @@ final class QuoteController
             $until = gmdate('Y-m-d H:i:s', time() + 14 * 86400);
         }
         // Persönliche Nachricht aus dem Editor (E-038), dazu Dateien am Angebot als Anhang
-        ['html' => $noteHtml, 'text' => $note] = \App\Support\RichText::fromInput($c->req->input('message'));
+        ['html' => $noteHtml, 'text' => $note] = \App\Support\RichText::fromInput($note);   // inkl. ohne JavaScript angehängtem Textbaustein
         if (mb_strlen($note) > 20000 || strlen($noteHtml) > 200000) {
             throw new HttpException(422, 'Die Nachricht ist zu lang.');
         }

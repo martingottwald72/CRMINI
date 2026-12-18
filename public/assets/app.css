@@ -26,6 +26,8 @@ h2 { font-size: var(--fs-lg); font-weight: 600; }
 h3 { font-size: var(--fs-md); font-weight: 600; }
 .muted { color: var(--text-2); }
 .small { font-size: var(--fs-sm); }
+.prewrap { white-space: pre-wrap; font-family: inherit; margin: 0; }
+.nowrap { white-space: nowrap; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip { position: absolute; left: -999px; top: var(--sp-2); background: var(--surface); padding: var(--sp-2) var(--sp-3); z-index: 10; }
 .skip:focus { left: var(--sp-2); }
@@ -529,12 +531,10 @@ main.plain .brand-logo img { max-height: 72px; padding: 0; }
 .rte-file-list:empty { display: none; }
 .mail-files { margin: var(--sp-1) 0 0; }
 .timeline .body.rich, .thread .rich { white-space: normal; }
-<<<<<<< HEAD
-/* Newsletter (E-035) */
+/* Newsletter (E-037) */
 .flash-warning { background: var(--warning-soft); border-color: color-mix(in srgb, var(--warning) 35%, transparent); color: var(--warning); }
 .nl-preview { display: block; width: 100%; height: 640px; border: 1px solid var(--border); border-radius: var(--radius-md); background: #f2f4f7; margin-bottom: var(--sp-3); }
-=======
+/* Mail-Editor (E-038): Listen im Verlauf */
 .rich ul { list-style: disc; } .rich ol { list-style: decimal; }
 .timeline .rich li, .thread .rich li { display: list-item; padding: 0; border: 0; border-radius: 0; background: none; margin: 0 0 2px; }
 .rte-area:focus-visible { box-shadow: none; }
->>>>>>> 3e310f54abdc489a44112257e6bebd98150cd090

@@ -6,6 +6,7 @@ namespace App\Marketing;
 use App\Core\Db;
 use App\Core\Mailer;
 use App\Support\Settings;
+use App\Support\Snippets;
 
 /**
  * Ausgehende Nachrichten über eine Warteschlange.
@@ -55,6 +56,16 @@ final class Messages
         $token = bin2hex(random_bytes(16));
         $body = (string)$m['body'];
         $html = isset($m['body_html']) ? (string)$m['body_html'] : null;
+        // Textbausteine „automatisch anhängen“ (E-036): passend zu Kanal, Bereich und Datum; vor Ticket-Link und Abmeldelink,
+        // in Text- und HTML-Fassung (Mail-Editor, E-038)
+        if (($m['snippets'] ?? true) !== false) {
+            [$channel, $area] = Snippets::context($db, $tid, $m, $marketing);
+            $appendix = Snippets::appendix($db, $tid, $channel, $area, Snippets::vars($db, $tid, $m, $person));
+            $body = Snippets::attach($body, $appendix);
+            if ($html !== null && $html !== '') {
+                $html = Snippets::attachHtml($html, $appendix);
+            }
+        }
         $links = [];
         if ($marketing && $reason === null) {
             if (Settings::get($db, $tid, 'click_tracking') === '1') {

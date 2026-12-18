@@ -285,4 +285,19 @@ final class DemoData
         $db->insert('custom_fields', ['tenant_id' => $tid, 'resource' => 'company', 'field_key' => 'flottengroesse', 'label' => 'Flottengröße', 'type' => 'select',
             'options' => "1 Schiff\n2–5 Schiffe\nmehr als 5", 'position' => 2, 'created_at' => $now]);
     }
+
+    /** E-036: Textbausteine mit Gültigkeit und Bereich im Testmandanten (Signatur, befristeter Hinweis, Vertriebsbaustein). */
+    public function fillTextbausteine(int $tid): void
+    {
+        $db = $this->db;
+        $now = utc_now();
+        $year = (int)gmdate('Y');
+        $firstArea = $db->value("SELECT id FROM areas WHERE tenant_id = ? AND kind IN ('service', 'both') ORDER BY kind = 'service' DESC, position, id LIMIT 1", [$tid]);
+        foreach ([['Signatur', "{{tenant}} · Hafenstraße 1 · 00000 Kalmhafen\nhttps://www.example.com", 'all', null, null, null, 10],
+                  ['Hinweis Betriebsferien', "Bitte beachten Sie: Vom 24.12.$year bis 06.01." . ($year + 1) . " sind wir nur eingeschränkt erreichbar.", 'service', $firstArea, "$year-12-01", ($year + 1) . '-01-06', 0],
+                  ['Angebot nachfassen', "Guten Tag {{name}},\n\nhaben Sie unser Angebot schon prüfen können? Gern beantworte ich Ihre Fragen.\n\nViele Grüße\n{{agent}}", 'sales', null, null, null, 0]] as [$t, $b, $ch, $area, $from, $until, $pos]) {
+            $db->insert('text_snippets', ['tenant_id' => $tid, 'title' => $t, 'body' => $b, 'mode' => $t === 'Angebot nachfassen' ? 'insert' : 'append', 'channel' => $ch,
+                'area_id' => $area ?: null, 'valid_from' => $from, 'valid_until' => $until, 'position' => $pos, 'created_at' => $now, 'updated_at' => $now]);
+        }
+    }
 }

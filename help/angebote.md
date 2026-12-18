@@ -28,6 +28,7 @@ Angebote entstehen immer aus einer Verkaufschance. Sie haben Positionen mit Steu
 - `valid_until` **Gültig bis** – bis dahin funktioniert auch der Annahme-Link. Ohne Datum gilt der Link 60 Tage.
 - `scope_text` **Leistungsbeschreibung** – was genau geliefert wird; erscheint im Dokument.
 - `to_email` **Empfänger** – an wen der Link geht.
+- `snippet_id` **Textbaustein** – übernimmt einen gültigen Vertriebsbaustein in die Nachricht (siehe [Textbausteine](/anleitung/textbausteine)).
 - `message` **Persönliche Nachricht (optional)** – kurzer Begleittext in der Mail.
 - `template_id` **Dokumentvorlage** – erscheint, wenn es mehrere [Dokumentvorlagen](/anleitung/dokumentvorlagen) gibt; leer heißt Standardvorlage.
 

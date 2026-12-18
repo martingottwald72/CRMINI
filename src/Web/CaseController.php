@@ -11,6 +11,7 @@ use App\Core\Mailer;
 use App\Marketing\Messages;
 use App\Service\Cases;
 use App\Service\Mailboxes;
+use App\Support\Snippets;
 use App\Support\Notifications;
 
 /** Kundenservice: Ticket-Warteschlange, Bearbeitung mit Verlauf, Antworten, interne Notizen, SLA. */
@@ -105,7 +106,8 @@ final class CaseController
             'members' => Support::members($c), 'areas' => $db->all('SELECT id, name FROM areas WHERE tenant_id = ? ORDER BY position', [$tid]),
             'kb' => array_values($kb), 'canEdit' => $c->authz()->can('case', 'update', $case), 'canAssign' => $c->authz()->can('case', 'assign', $case),
             'surveys' => $db->all('SELECT * FROM survey_responses WHERE tenant_id = ? AND case_id = ?', [$tid, $case['id']]),
-            'snippets' => $db->all('SELECT id, title, body FROM text_snippets WHERE tenant_id = ? ORDER BY title', [$tid]),
+            'snippets' => Snippets::forUse($db, $tid, 'insert', 'service', $case['area_id'] ? (int)$case['area_id'] : null),
+            'appended' => array_column(Snippets::forUse($db, $tid, 'append', 'service', $case['area_id'] ? (int)$case['area_id'] : null), 'title'),
             'contracts' => $this->contractOptions($c, $case),
             'mergedInto' => $case['merged_into_id'] ? Support::visible($c, 'case', $case['merged_into_id'], 'x.id, x.number, x.subject') : null,
             'canMerge' => $c->authz()->can('case', 'merge', $case) && !in_array($case['status'], ['closed'], true),
@@ -118,7 +120,9 @@ final class CaseController
         $body = $c->req->input('body');
         if ($sid = (int)$c->req->input('snippet_id')) {
             // Ohne JavaScript: gewählten Textbaustein anhängen (mit JavaScript ist er bereits im Textfeld)
-            $sn = $c->db()->value('SELECT body FROM text_snippets WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $sid]) ?? throw new HttpException(422, 'Unbekannter Textbaustein.');
+            // nur heute gültige Bausteine des Bereichs (E-036)
+            $usable = array_column(Snippets::forUse($c->db(), $c->tenantId(), 'insert', 'service', $case['area_id'] ? (int)$case['area_id'] : null), 'body', 'id');
+            $sn = $usable[$sid] ?? throw new HttpException(422, 'Dieser Textbaustein ist nicht (mehr) gültig.');
             if (!str_contains($body, trim(self::fillSnippet($c, $case, (string)$sn)))) {
                 $body = trim($body . "\n\n" . self::fillSnippet($c, $case, (string)$sn));
             }
@@ -240,7 +244,8 @@ final class CaseController
             $k = $c->db()->one('SELECT first_name, last_name FROM contacts WHERE tenant_id = ? AND id = ?', [$c->tenantId(), $case['contact_id']]);
             $name = trim(($k['first_name'] ?? '') . ' ' . ($k['last_name'] ?? ''));
         }
-        return strtr($text, ['{{name}}' => $name ?: 'Kundin, Kunde', '{{ticket}}' => (string)$case['number'], '{{agent}}' => (string)($c->user['name'] ?? '')]);
+        $vars = Snippets::vars($c->db(), $c->tenantId(), ['contact_id' => $case['contact_id']]);
+        return Snippets::render($text, ['name' => $name ?: 'Kundin, Kunde', 'ticket' => (string)$case['number'], 'agent' => (string)($c->user['name'] ?? '')] + $vars);
     }
 
     /** Verträge des Kunden im Sichtbereich (Zuordnung im Ticket). */
