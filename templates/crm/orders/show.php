@@ -24,7 +24,6 @@ if ($c->authz()->has('contract.create')) {
       <dt>Verkaufschance</dt><dd><a href="<?= e($c->t('/opportunities/' . $o['opportunity_id'])) ?>">öffnen</a></dd>
       <dt>Grundlage</dt><dd><?= $quote ? '<a href="' . e($c->t('/quotes/' . $quote['id'])) . '">Angebot ' . e($quote['number']) . '</a>, Version ' . (int)$quote['version_no'] : 'Wert der Verkaufschance (kein angenommenes Angebot)' ?></dd>
     </dl>
-    <p class="muted small">Rechnungsstellung und Zahlungen sind nicht Teil des CRM.</p>
   </section>
   <section class="card" aria-labelledby="h-p">
     <h2 id="h-p">Beratungsprojekt</h2>
@@ -33,4 +32,18 @@ if ($c->authz()->has('contract.create')) {
     <?php else: ?><p class="muted">Kein Projekt verknüpft.</p><?php endif ?>
   </section>
 </div>
+<?php if ($invoices !== null): ?>
+<section class="card" aria-labelledby="h-inv">
+  <h2 id="h-inv">Rechnungen</h2>
+  <?php if (!$invoices): ?><p class="muted">Noch keine Rechnung zu diesem Auftrag.</p><?php else: ?>
+  <ul class="plain"><?php foreach ($invoices as $r): ?>
+    <li><a href="<?= e($c->t('/invoices/' . $r['id'])) ?>"><?= e(\App\Billing\Invoices::label($r) . ' ' . ($r['number'] ?: '(Entwurf)')) ?></a> · <?= e(\App\Billing\Invoices::statusLabel($r)) ?> · <?= e(fmt_money((int)$r['gross_cents'], $r['currency'])) ?> brutto</li>
+  <?php endforeach ?></ul>
+  <p class="muted small">Berechnet: <?= e(fmt_money($invoicedNet, $o['currency'])) ?> von <?= e(fmt_money((int)$o['amount_cents'], $o['currency'])) ?> netto.</p>
+  <?php endif ?>
+  <?php if ($canInvoice && $o['status'] !== 'cancelled'): ?>
+  <form method="post" action="<?= e($c->t('/orders/' . $o['id'] . '/invoices')) ?>"><?= $c->csrf() ?><button class="btn btn-primary" type="submit"><?= $invoices ? 'Weitere Rechnung erstellen' : 'Rechnung erstellen' ?></button></form>
+  <?php endif ?>
+</section>
+<?php endif ?>
 <?= $view->partial('partials/attachments', ['c' => $c, 'resource' => 'order', 'id' => (int)$o['id'], 'row' => $o]) ?>

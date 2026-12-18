@@ -1,6 +1,6 @@
 <?php use App\Service\Cases; use App\Marketing\Scoring; use App\Workflow\Catalog; ?>
 <?= $view->partial('partials/page-header', ['title' => 'Einstellungen', 'sub' => 'Bereiche, Service-Level, Lead-Scoring, Vertriebsziele und E-Mail-Eingang.',
-    'actions' => $can['tenant'] ? '<a class="btn" href="' . e($c->t('/settings/pipelines')) . '">Pipelines &amp; Phasen</a><a class="btn" href="' . e($c->t('/settings/fields')) . '">Eigene Felder</a>' : '']) ?>
+    'actions' => $can['tenant'] ? '<a class="btn" href="' . e($c->t('/settings/pipelines')) . '">Pipelines &amp; Phasen</a><a class="btn" href="' . e($c->t('/settings/fields')) . '">Eigene Felder</a><a class="btn" href="' . e($c->t('/settings/invoicing')) . '">Rechnungen</a>' : '']) ?>
 <?php if ($can['tenant']): ?>
 <section class="card" id="area" aria-labelledby="h-areas"><h2 id="h-areas">Bereiche (Anfragekategorien)</h2>
   <p class="muted small">Eingehende Anfragen (E-Mail, Formular, Ticket) werden über die Empfängeradresse oder Schlüsselwörter einem Bereich zugeordnet. Vertriebsbereiche erzeugen Leads, Servicebereiche Tickets.</p>
