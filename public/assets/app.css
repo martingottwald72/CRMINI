@@ -419,7 +419,8 @@ mark { background: #fff1b8; color: inherit; border-radius: 2px; padding: 0 1px; 
 body { background: var(--page-bg); }
 .sidebar { background: var(--side-bg); color: var(--side-fg); border-right-color: color-mix(in srgb, var(--side-fg) 12%, transparent); }
 .brand { color: var(--side-fg); letter-spacing: -.01em; }
-.brand::after { content: ""; display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--accent-2); vertical-align: middle; }
+/* Punkt gehört zum Standard-Schriftzug „CRMini“; bei eigenem Logo (.brand-logo) entfällt er. */
+.brand:not(.brand-logo)::after { content: ""; display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--accent-2); vertical-align: middle; }
 .sidebar .muted, .sidebar-foot .muted { color: var(--side-muted); }
 .tenant-switch, .sidebar-foot { border-color: color-mix(in srgb, var(--side-fg) 12%, transparent); }
 .tenant-switch summary { background: var(--side-hover); color: var(--side-fg); }
@@ -478,7 +479,7 @@ textarea.code { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, C
 body.embed { background: transparent; }
 main.embed { padding: var(--sp-3); max-width: none; }
 /* Eigenes Logo oben links (E-033). Helle Fläche, damit dunkle Logos auch auf dunklen Seitenleisten lesbar bleiben. */
-.brand-logo::before { content: none; }
+.brand-logo::before, .brand-logo::after { content: none; }
 .brand-logo img { display: block; max-width: 100%; max-height: 56px; width: auto; height: auto; object-fit: contain; background: #fff; padding: 6px 8px; border-radius: var(--radius-sm); }
 main.plain .brand-logo img { max-height: 72px; padding: 0; }
 .logo-preview { display: inline-block; padding: var(--sp-3); border: 1px dashed var(--border); border-radius: var(--radius-sm); background: #fff; margin-bottom: var(--sp-3); }
