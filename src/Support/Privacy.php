@@ -156,6 +156,13 @@ final class Privacy
             $db->run("UPDATE activities SET subject = '(gelöscht)', body = NULL, body_html = NULL, deleted_at = COALESCE(deleted_at, ?), updated_at = ? WHERE tenant_id = ? AND (contact_id IN ($pc) OR lead_id IN ($pl))
                       AND opportunity_id IS NULL AND project_id IS NULL AND case_id IS NULL", [$now, $now, $tid, ...$c, ...$l]);
             $db->run("UPDATE survey_responses SET comment = NULL WHERE tenant_id = ? AND contact_id IN ($pc)", [$tid, ...$c]);
+            // Formulareingänge der Person: Antworten je Feld (E-042) löschen, Eingang leeren; auch über die Kontaktverknüpfung des Mail-Catchers
+            $subIds = array_map('intval', array_column($db->all("SELECT id FROM form_submissions WHERE tenant_id = ? AND (contact_id IN ($pc)"
+                . ($s['email'] ? ' OR LOWER(email) = ?' : '') . ')', [$tid, ...$c, ...($s['email'] ? [$s['email']] : [])]), 'id'));
+            foreach (array_chunk($subIds, 500) as $chunk) {
+                $db->run('DELETE FROM form_answers WHERE tenant_id = ? AND submission_id IN (' . Db::placeholders(count($chunk)) . ')', [$tid, ...$chunk]);
+                $db->run("UPDATE form_submissions SET data = '{}', email = NULL, topics = NULL, contact_id = NULL WHERE tenant_id = ? AND id IN (" . Db::placeholders(count($chunk)) . ')', [$tid, ...$chunk]);
+            }
             if ($s['email']) {
                 $db->run("UPDATE form_submissions SET data = '{}', email = NULL WHERE tenant_id = ? AND LOWER(email) = ?", [$tid, $s['email']]);
                 $db->run('UPDATE case_messages SET from_email = NULL WHERE tenant_id = ? AND LOWER(from_email) = ?', [$tid, $s['email']]);

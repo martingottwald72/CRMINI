@@ -198,6 +198,7 @@ final class PublicController
     private function formPage(Ctx $c, array $f, array $vars, int $status = 200): Response
     {
         $embed = $c->req->q('embed') === '1' || ($c->req->post['embed'] ?? '') === '1';
+        $vars += ['fields' => \App\Marketing\FormDesigner::fields($c->db(), $f), 'lists' => Forms::offeredLists($c->db(), $f), 'result' => null];
         $r = $c->render('public/form', ['title' => $f['name'], 'f' => $f, 'embed' => $embed, 'brandTenantId' => (int)$f['tenant_id'], 'brandTenantName' => (string)$f['tenant_name']] + $vars, $status, $embed ? 'layout-embed' : 'layout-plain');
         $r->headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors *; base-uri 'none'; object-src 'none'";
         return $r;
@@ -213,32 +214,53 @@ final class PublicController
         try {
             // Bestätigungsmail sofort versenden; misslingt das, bleibt sie in der Warteschlange bzw. wird als fehlgeschlagen vermerkt (Cronjob als Rückfall)
             $sendNow = fn(int $id) => Messages::dispatch($c->db(), $c->app->mailer, (string)$c->app->cfg['url'], 1, $id);
-            $done = Forms::submit($c->db(), $f, $c->req->post, $sendNow);
+            $done = Forms::submit($c->db(), $f, $c->req->post, $sendNow, $result);
         } catch (HttpException $e) {
             if ($e->status !== 422) {
                 throw $e;
             }
             return $this->formShow($c, $e->getMessage(), $c->req->post);
         }
-        return $this->formPage($c, $f, ['error' => null, 'old' => [], 'done' => $done]);
+        return $this->formPage($c, $f, ['error' => null, 'old' => [], 'done' => $done, 'result' => $result]);
     }
 
-    /** Bestätigungsseite (GET ändert nichts – Mail-Scanner rufen Links vorab auf). */
-    public function formConfirmShow(Ctx $c): Response
+    /** Bestätigungsseite (GET ändert nichts – Mail-Scanner rufen Links vorab auf). Mail-Catcher: Themenwahl (E-042). */
+    public function formConfirmShow(Ctx $c, ?string $error = null, ?array $picked = null): Response
     {
-        $sub = $c->db()->one('SELECT id, confirmed_at FROM form_submissions WHERE confirm_token_hash = ?', [hash('sha256', (string)($c->params['token'] ?? ''))]);
-        if (!$sub) {
+        $token = (string)($c->params['token'] ?? '');
+        $p = Forms::pending($c->db(), $token);
+        if (!$p) {
             return $this->page($c, 'public/message', ['title' => 'Link ungültig', 'text' => 'Der Bestätigungslink ist ungültig oder abgelaufen.'], 404);
         }
-        return $this->page($c, 'public/confirm', ['title' => 'Anfrage bestätigen', 'token' => (string)$c->params['token'], 'done' => (bool)$sub['confirmed_at']]);
+        $form = $p['form'];
+        $newsletter = $form['target'] === 'newsletter';
+        $lists = $newsletter && ($form['topic_choice'] ?? 'confirm') === 'confirm' ? Forms::offeredLists($c->db(), $form) : [];
+        if (count($lists) < 2) {
+            $lists = [];
+        }
+        $default = array_map('intval', json_decode((string)$p['sub']['topics'], true) ?: []);
+        return $this->page($c, 'public/confirm', ['title' => $newsletter ? 'Anmeldung bestätigen' : 'Anfrage bestätigen', 'token' => $token, 'done' => (bool)$p['sub']['confirmed_at'],
+            'newsletter' => $newsletter, 'lists' => $lists, 'picked' => $picked ?? $default, 'text' => (string)($form['confirm_text'] ?? ''), 'error' => $error,
+            'brandTenantId' => (int)$form['tenant_id'], 'brandTenantName' => (string)$form['tenant_name']], $error ? 422 : 200);
     }
 
     public function formConfirm(Ctx $c): Response
     {
         $this->limit($c, 'confirm');
-        $f = Forms::confirm($c->db(), (string)($c->params['token'] ?? ''));
-        return $this->page($c, 'public/message', ['title' => $f ? 'Bestätigt' : 'Link ungültig',
-            'text' => $f ? 'Vielen Dank – Ihre Anfrage ist bestätigt. Wir melden uns in Kürze.' : 'Der Bestätigungslink ist ungültig oder abgelaufen.'], $f ? 200 : 404);
+        $token = (string)($c->params['token'] ?? '');
+        $topics = isset($c->req->post['topics_shown']) ? $c->req->inputIds('topics') : null;
+        try {
+            $f = Forms::confirm($c->db(), $token, $topics);
+        } catch (HttpException $e) {
+            if ($e->status !== 422) {
+                throw $e;
+            }
+            return $this->formConfirmShow($c, $e->getMessage(), $topics ?? []);
+        }
+        $newsletter = $f && $f['target'] === 'newsletter';
+        return $this->page($c, 'public/message', ['title' => $f ? ($newsletter ? 'Anmeldung bestätigt' : 'Bestätigt') : 'Link ungültig',
+            'text' => $f ? ($newsletter ? 'Vielen Dank – Ihre Newsletter-Anmeldung ist bestätigt. Sie können sich mit jedem Newsletter über den Abmeldelink wieder abmelden.'
+                : 'Vielen Dank – Ihre Anfrage ist bestätigt. Wir melden uns in Kürze.') : 'Der Bestätigungslink ist ungültig oder abgelaufen.'] + ($f ? ['brandTenantId' => (int)$f['tenant_id'], 'brandTenantName' => (string)$f['tenant_name']] : []), $f ? 200 : 404);
     }
 
     /** Zählpixel der Öffnungsmessung: liefert immer ein transparentes 1×1-GIF (auch bei unbekanntem Token). */

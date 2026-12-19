@@ -14,6 +14,7 @@
 | D2 Dokumente ausbauen | Zahlungsbedingungen (Einstellungen, Unternehmensstamm, Angebot, Rechnung), formatierte Textblöcke, Farbe/Größe je Bereich, Angebotsdokument bearbeiten und beim Versand einfrieren, Logo-Angaben (E-041) | ✅ 18.12.2026 lokal (SQLite) |
 | T Textbausteine | Gültigkeit, Bereich, Einsatzbereich, automatisch an Mails anhängen, eigene Verwaltungsseite (E-036) | ✅ 17.12.2026 lokal (SQLite) |
 | R Rechnungen | Rechnung aus Auftrag, ZUGFeRD/XRechnung, Festschreiben (GoBD), Storno, Versand, Zahlungsstatus (E-039) | ✅ 18.12.2026 lokal (SQLite), E-Rechnungen mit Mustang/veraPDF geprüft |
+| F Formulardesigner | Eigene Felder, Bereiche, Trennlinien, Seitenumbrüche, Umfragen und Tests mit Punkten, Ergebnisse je Frage und CSV-Export; Mail-Catcher mit Double-Opt-In und Themenwahl als Ablauf Kategorie → Anmeldung → Newsletter (E-042) | ✅ 19.12.2026 lokal (SQLite) |
 | 5 Abnahme & Betrieb | ~~MariaDB-Testlauf~~ (✅ lokal + CI), Trigger-Recht im KAS prüfen, Cronjob `tick`, MFA, Ops-Endpunkte, `release:deploy`, Backups, App-Signierung (Apple-Entwicklerkonto), erstes freigegebenes Deployment | ⏳ |
 
 ## Nächste Schritte nach dem Vollausbau
@@ -23,7 +24,7 @@
 3. Apple-Entwicklerkonto: Team-ID und Bundle-ID festlegen, App-Store-Connect-Eintrag, Datenschutzangaben (siehe Privacy Manifest)
 4. SMTP-Zugang je Mandant und E-Mail-Weiterleitung für den Eingang (info@/vertrieb@ → Webhook)
 5. Danach Etappe 5 (MFA, Ops-Endpunkte, Deployment)
-6. Newsletter (E-037) gebaut: Verteiler, Editor, Anhänge, Planung, Abmeldung. Geplanter Versand braucht den Cronjob aus Punkt 2. Offen: Bounce-Verarbeitung, Double-Opt-In-Anmeldeformular je Verteiler, Impressum im Mailfuß
+6. Newsletter (E-037) gebaut: Verteiler, Editor, Anhänge, Planung, Abmeldung. Geplanter Versand braucht den Cronjob aus Punkt 2. Offen: Bounce-Verarbeitung, Impressum im Mailfuß. Double-Opt-In-Anmeldung über Mail-Catcher seit E-042
 
 ## Ehemals nächste Schritte (Etappe 4) – erledigt im Vollausbau
 

@@ -214,6 +214,8 @@ final class MailingListController
         if ($seg && !$c->db()->value("SELECT 1 FROM segments WHERE tenant_id = ? AND id = ? AND entity = 'contact'", [$c->tenantId(), $seg])) {
             throw new HttpException(422, 'Bitte eine Zielgruppe über Kontakte wählen.');
         }
-        return ['name' => mb_substr($c->req->input('name'), 0, 120), 'description' => mb_substr($c->req->input('description'), 0, 255) ?: null, 'segment_id' => $seg ?: null];
+        return ['name' => mb_substr($c->req->input('name'), 0, 120), 'description' => mb_substr($c->req->input('description'), 0, 255) ?: null, 'segment_id' => $seg ?: null,
+            // Newsletter-Kategorie (E-042): Bezeichnung und Beschreibung für Abonnenten im Mail-Catcher
+            'public_name' => mb_substr($c->req->input('public_name'), 0, 120) ?: null, 'public_description' => mb_substr($c->req->input('public_description'), 0, 255) ?: null];
     }
 }

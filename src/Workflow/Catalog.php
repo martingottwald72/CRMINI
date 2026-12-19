@@ -35,6 +35,7 @@ final class Catalog
         'campaign.member_responded' => ['Kampagnenteilnehmer hat reagiert', 'campaign_member', false],
         'campaign.member_clicked' => ['Kampagnenteilnehmer hat geklickt', 'campaign_member', false],
         'form.submitted' => ['Webformular bestätigt (neuer Lead)', 'lead', false],
+        'newsletter.subscribed' => ['Newsletter-Anmeldung bestätigt (Mail-Catcher)', 'contact', false],
         'survey.answered' => ['Umfrage beantwortet (NPS/CSAT)', 'survey', false],
         'activity.overdue' => ['Aufgabe überfällig', 'activity', true],
     ];

@@ -13,6 +13,10 @@ Ein Verteiler ist eine Liste von Kontakten, z. B. „Kunden-Info“ oder „Vera
 - `name` **Name** – sichtbar für Empfänger beim Abmelden.
 - `description` **Beschreibung (intern)** – wofür der Verteiler gedacht ist.
 - `segment_id` **Zielgruppe dynamisch einbeziehen** – optional: alle Treffer einer Zielgruppe gehören beim Versand automatisch dazu, zusätzlich zu den von Hand gewählten Kontakten.
+- `public_name` **Name für Abonnenten (Themenauswahl)** – jeder Verteiler ist zugleich eine **Newsletter-Kategorie**. Dieser Name erscheint im Mail-Catcher und auf der Bestätigungsseite (leer: wie der Name).
+- `public_description` **Kurzbeschreibung für Abonnenten** – z. B. „einmal im Monat, Neuigkeiten und Termine“.
+
+Abonnenten sammeln Sie mit einem **Mail-Catcher** auf Ihrer Website (siehe Kapitel *Formulare und Formulardesigner*): Nach bestätigtem Double-Opt-In stehen sie mit Werbeeinwilligung in den gewählten Kategorien.
 
 **Kontakte auswählen:** Suchen Sie nach Name, E-Mail oder Firma und filtern Sie nach Ort, Schlagwort und Einwilligung. Haken setzen und **Ausgewählte aufnehmen** – oder **Alle Treffer aufnehmen**. Sie sehen und wählen nur Kontakte in Ihrem Sichtbereich.
 

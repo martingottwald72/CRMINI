@@ -45,7 +45,7 @@ Sonderfälle: Auftrag anlegen braucht `order.create` **und** `project.create` so
 
 ## Vollausbau (E-018)
 
-Neue Ressourcen im Scope-Modell: `campaign`, `case` (eigen = verantwortlich **oder zuständig**), `contract`, `product`, `kb`. Fachadministration: `marketing.admin` (Zielgruppen, Vorlagen, Formulare inkl. Einbindungscode, Scoring), `marketing.send` (Kampagne starten), `import.run`, `service.admin` (SLA), `workflow.admin`, `reports.read`, `privacy.admin` (Datenschutzanfragen; nur Systemrolle Administration).
+Neue Ressourcen im Scope-Modell: `campaign`, `case` (eigen = verantwortlich **oder zuständig**), `contract`, `product`, `kb`. Fachadministration: `marketing.admin` (Zielgruppen, Vorlagen, Formulare inkl. Designer, Mail-Catcher, Ergebnisse/CSV-Export und Einbindungscode, Scoring), `marketing.send` (Kampagne starten), `import.run`, `service.admin` (SLA), `workflow.admin`, `reports.read`, `privacy.admin` (Datenschutzanfragen; nur Systemrolle Administration).
 
 Servicedesk (E-035): Servicepostfächer verwalten, prüfen, abrufen und Test-Eingang über `service.admin`; Kennzahlen über `reports.read` (Sichtbereich `case.read`); KI-Export über `case.export` (Sichtbereich des Exportrechts, protokolliert).
 

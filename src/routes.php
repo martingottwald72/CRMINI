@@ -197,6 +197,13 @@ return static function (App $app): void {
         $app->route('GET', "$t/$path/{id}", [$ctl, 'edit'], $mk);
         $app->route('POST', "$t/$path/{id}", [$ctl, 'update'], $mk);
     }
+    // Formulardesigner (E-042)
+    $app->route('POST', "$t/forms/{id}/fields", [WebFormController::class, 'fields'], $mk);
+    $app->route('POST', "$t/forms/{id}/copy", [WebFormController::class, 'copy'], $mk);
+    $app->route('GET', "$t/forms/{id}/preview", [WebFormController::class, 'preview'], $mk);
+    $app->route('GET', "$t/forms/{id}/results", [WebFormController::class, 'results'], $mk);
+    $app->route('GET', "$t/forms/{id}/results.csv", [WebFormController::class, 'export'], $mk);
+    $app->route('GET', "$t/newsletters/catchers", [WebFormController::class, 'catchers'], $mk);
     $app->route('GET', "$t/forms/{id}/embed", [WebFormController::class, 'embed'], $mk);
     $app->route('GET', "$t/forms/{id}/embed/preview", [WebFormController::class, 'embedPreview'], $mk);
     // Newsletter und Verteiler (E-037)
