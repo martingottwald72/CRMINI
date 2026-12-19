@@ -34,7 +34,7 @@ Workflows erledigen Routine automatisch nach dem Muster **Wenn (Auslöser) → f
 | Bereich | Auslöser |
 |---|---|
 | Leads | Lead angelegt · Lead-Status geändert · Lead seit 3 Tagen unbearbeitet · Webformular bestätigt (neuer Lead) |
-| Kontakte & Unternehmen | Kontakt angelegt · Lebenszyklus des Kontakts geändert (z. B. Marketing-qualifiziert) · Unternehmen angelegt · Kunde seit X Tagen ohne Kontakt (Kundenpflege) |
+| Kontakte & Unternehmen | Kontakt angelegt · Newsletter-Anmeldung bestätigt (Mail-Catcher) · Lebenszyklus des Kontakts geändert (z. B. Marketing-qualifiziert) · Unternehmen angelegt · Kunde seit X Tagen ohne Kontakt (Kundenpflege) |
 | Vertrieb | Verkaufschance angelegt · Phase der Chance geändert · Chance gewonnen · Chance verloren · Chance seit 14 Tagen ohne Aktivität · Angebot angenommen · Angebot abgelehnt · Auftrag angelegt · Projekt abgeschlossen |
 | Verträge | Vertrag angelegt · Vertragsverlängerung steht an · Vertrag gekündigt |
 | Service | Ticket angelegt · Ticket-Status geändert · Ticket-SLA überschritten · Umfrage beantwortet (NPS/CSAT) |

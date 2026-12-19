@@ -354,4 +354,54 @@
       if (list) { list.innerHTML = items.join('') + (msg ? '<li class="field-error">' + esc(msg) + '</li>' : ''); }
     });
   });
+  // Formulardesigner (E-042): mehrseitige Formulare seitenweise zeigen. Ohne JavaScript stehen alle Seiten untereinander.
+  document.querySelectorAll('form[data-paged]').forEach(function (form) {
+    var pages = Array.prototype.slice.call(form.querySelectorAll('.form-page'));
+    if (pages.length < 2) { return; }
+    var current = 0;
+    var groupOk = function (page) {
+      var ok = true;
+      page.querySelectorAll('fieldset[data-required]').forEach(function (fs) {
+        var boxes = fs.querySelectorAll('input[type="checkbox"]');
+        if (!boxes.length) { return; }
+        var any = Array.prototype.some.call(boxes, function (b) { return b.checked; });
+        boxes[0].setCustomValidity(any ? '' : 'Bitte wählen Sie mindestens eine Antwort.');
+        if (!any && ok) { boxes[0].reportValidity(); ok = false; }
+      });
+      return ok;
+    };
+    var valid = function (page) {
+      var ctrls = page.querySelectorAll('input, select, textarea');
+      for (var i = 0; i < ctrls.length; i++) {
+        if (!ctrls[i].checkValidity()) { ctrls[i].reportValidity(); return false; }
+      }
+      return groupOk(page);
+    };
+    var show = function (n, focus) {
+      current = n;
+      pages.forEach(function (p, i) { p.hidden = i !== n; });
+      if (focus) {
+        var h = pages[n].querySelector('.form-progress');
+        if (h) { h.setAttribute('tabindex', '-1'); h.focus(); }
+      }
+    };
+    form.querySelectorAll('[data-page-next], [data-page-prev]').forEach(function (b) { b.hidden = false; });
+    form.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-page-next], [data-page-prev]');
+      if (!b) { return; }
+      if (b.hasAttribute('data-page-next')) {
+        if (valid(pages[current])) { show(current + 1, true); }
+      } else {
+        show(current - 1, true);
+      }
+    });
+    form.addEventListener('submit', function (ev) {
+      if (!groupOk(pages[current])) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+    }, true);
+    form.addEventListener('change', function (ev) {
+      var fs = ev.target.type === 'checkbox' ? ev.target.closest('fieldset[data-required]') : null;
+      if (fs) { fs.querySelectorAll('input[type="checkbox"]').forEach(function (b) { b.setCustomValidity(''); }); }
+    });
+    show(0, false);
+  });
 })();

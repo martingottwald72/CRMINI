@@ -70,6 +70,8 @@ $base = $c->t('/lists/' . $list['id']);
         ['name', 'Name', 'text', 'required' => true, 'max' => 120, 'half' => true],
         ['segment_id', 'Zielgruppe dynamisch einbeziehen', 'select', 'options' => $segments, 'empty' => '– keine –', 'half' => true],
         ['description', 'Beschreibung (intern)', 'text', 'max' => 255],
+        ['public_name', 'Name für Abonnenten (Themenauswahl)', 'text', 'max' => 120, 'half' => true, 'hint' => 'Leer: wie der Name. Erscheint im Mail-Catcher und auf der Bestätigungsseite.'],
+        ['public_description', 'Kurzbeschreibung für Abonnenten', 'text', 'max' => 255, 'half' => true, 'hint' => 'z. B. „einmal im Monat, Neuigkeiten und Termine“.'],
     ]]) ?>
     <div class="form-actions"><button class="btn" type="submit">Speichern</button><a class="btn-link small" href="<?= e($c->t('/segments')) ?>">Zielgruppen verwalten</a></div>
   </form>

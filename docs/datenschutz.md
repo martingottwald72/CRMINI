@@ -13,7 +13,7 @@ Keine Rechtsberatung. Vor Einsatz mit echten Kundendaten mit einer fachkundigen 
 | --- | --- |
 | Berichtigung | Bearbeiten im CRM, Audit-Eintrag |
 | Auskunft (Art. 15) | Kontakt/Lead → „Datenschutz“ → Auskunft als JSON: alle Kontakte und Leads mit derselben E-Mail, Einwilligungen, Kampagnen, Mails, Aktivitäten, Tickets mit Nachrichten, Chancen, Verträge, Bewertungen, Formulareingaben, Dateien, eigene Felder (Recht `privacy.admin`, E-021) |
-| Löschung (Art. 17) | Anonymisierung der Person samt Dubletten gleicher Adresse: Namen, Kontaktdaten, Notizen, Formulareingaben, Mailinhalte, Dateien, eigene Felder, Ticketinhalte und -nachrichten, verknüpfte Leads; Namen, Telefon und Ort in Verlauf, Benachrichtigungen und Protokoll der Person geschwärzt, E-Mail-Adressen mandantenweit, Sync-Antwortspeicher gelöscht (E-024); Geschäftsunterlagen bleiben ohne Personenbezug; Widerspruch bleibt als Prüfsumme; Audit-Eintrag |
+| Löschung (Art. 17) | Anonymisierung der Person samt Dubletten gleicher Adresse: Namen, Kontaktdaten, Notizen, Formulareingaben samt Antworten je Feld, Mailinhalte, Dateien, eigene Felder, Ticketinhalte und -nachrichten, verknüpfte Leads; Namen, Telefon und Ort in Verlauf, Benachrichtigungen und Protokoll der Person geschwärzt, E-Mail-Adressen mandantenweit, Sync-Antwortspeicher gelöscht (E-024); Geschäftsunterlagen bleiben ohne Personenbezug; Widerspruch bleibt als Prüfsumme; Audit-Eintrag |
 | Mandantenkündigung | Sperre → Export bereitstellen → Löschfrist → Löschung durch den Betreiber unter *Plattformbetrieb* (Kürzel + Betriebsschlüssel, E-034); dabei automatische Sicherung unter `storage/backups/tenants/`, die `tick` nach 30 Tagen entfernt; Protokoll in `platform_audit` |
 | Protokolle | minimal: Aktion, Ressource, ID, Zeit, Akteur – keine Inhalte |
 
@@ -29,7 +29,7 @@ Keine Rechtsberatung. Vor Einsatz mit echten Kundendaten mit einer fachkundigen 
 
 ## Marketing & Service (Vollausbau)
 
-- **Einwilligung** (Art. 6 Abs. 1 lit. a, Art. 7 DSGVO; § 7 UWG): Status am Kontakt/Lead, jede Änderung mit Zeitpunkt, Herkunft und Person in `consent_log`. Import übernimmt Einwilligungen nur mit Herkunftsangabe; Webformulare nutzen Double-Opt-In (Bestätigungslink 14 Tage gültig).
+- **Einwilligung** (Art. 6 Abs. 1 lit. a, Art. 7 DSGVO; § 7 UWG): Status am Kontakt/Lead, jede Änderung mit Zeitpunkt, Herkunft und Person in `consent_log`. Import übernimmt Einwilligungen nur mit Herkunftsangabe; Webformulare und Mail-Catcher nutzen Double-Opt-In (Bestätigungslink 14 Tage gültig); Mail-Catcher protokollieren zusätzlich die gewählten Newsletter-Kategorien (E-042).
 - **Widerruf/Abmeldung**: Link in jeder Werbe-Mail, Bestätigung per Klick (POST), Sperrliste als SHA-256 der Adresse (auch nach Löschung des Kontakts wirksam). Newsletter (E-037): wahlweise nur vom Verteiler abmelden (Einwilligung bleibt, protokolliert) oder ganz; Ein-Klick-Abmeldung im Postfach (`List-Unsubscribe`, RFC 8058) wirkt wie der vollständige Widerruf. Auskunft enthält Verteiler-Mitgliedschaften, Anonymisierung entfernt sie. Bilder im Newsletter sind über einen Zufallsschlüssel öffentlich abrufbar – keine personenbezogenen Bilder verwenden.
 - **Öffnungsmessung nur als Opt-in** (E-026): standardmäßig aus; eingeschaltet nur für Werbe-Mails an Personen mit Einwilligung. Der Einwilligungstext muss die Messung von Öffnungen und Klicks nennen. Klickzählung je Mandant abschaltbar. Datenauskunft enthält den Öffnungszeitpunkt.
 - **Testmandant**: kein Versand jeglicher Mails.
