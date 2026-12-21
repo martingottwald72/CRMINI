@@ -12,6 +12,16 @@ Native SwiftUI-App (eine Codebasis für macOS 14+, iOS 17+, iPadOS 17+), offline
 
 Lokaler Server: `./bin/start-lokal.sh deine@adresse.de` im Projektordner (siehe Haupt-README) (App Transport Security erlaubt unverschlüsselte Verbindungen nur zu lokalen Adressen).
 
+## Mac-App ohne Xcode herunterladen
+
+GitHub baut die Mac-App bei jedem Lauf des Workflows „Apple-App“ (Universal: Apple Silicon und Intel, ad hoc signiert, App Sandbox).
+
+1. Im Repository auf **Actions › Apple-App (macOS, iOS, iPadOS)** gehen. Für einen frischen Build: **Run workflow** (Branch `main`).
+2. Den letzten grünen Lauf öffnen, unten unter *Artifacts* **CRMini-Mac-App** herunterladen (30 Tage verfügbar).
+3. Darin liegen `CRMini-mac.zip`, `LIESMICH.txt` (Installation) und `SHA256.txt`.
+
+Die App ist noch nicht notarisiert: beim ersten Start einmal unter *Systemeinstellungen › Datenschutz & Sicherheit* auf **Dennoch öffnen** klicken. Signierte und notarisierte Version für Kunden: Etappe 5 (Apple-Entwicklerkonto, Developer-ID-Zertifikat).
+
 ## Aufbau
 
 | Ordner | Inhalt |
